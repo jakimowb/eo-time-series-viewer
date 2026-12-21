@@ -18,19 +18,19 @@
     <normaloff>:/eotimeseriesviewer/icons/IconTimeSeries.svg</normaloff>:/eotimeseriesviewer/icons/IconTimeSeries.svg</iconset>
   </property>
   <property name="toolButtonStyle">
-   <enum>Qt::ToolButtonFollowStyle</enum>
+   <enum>Qt::ToolButtonStyle::ToolButtonFollowStyle</enum>
   </property>
   <property name="documentMode">
    <bool>false</bool>
   </property>
   <property name="tabShape">
-   <enum>QTabWidget::Rounded</enum>
+   <enum>QTabWidget::TabShape::Rounded</enum>
   </property>
   <property name="dockNestingEnabled">
    <bool>true</bool>
   </property>
   <property name="dockOptions">
-   <set>QMainWindow::AllowNestedDocks|QMainWindow::AllowTabbedDocks</set>
+   <set>QMainWindow::DockOption::AllowNestedDocks|QMainWindow::DockOption::AllowTabbedDocks</set>
   </property>
   <widget class="MapWidget" name="mMapWidget">
    <property name="sizePolicy">
@@ -46,7 +46,7 @@
     </size>
    </property>
    <property name="focusPolicy">
-    <enum>Qt::NoFocus</enum>
+    <enum>Qt::FocusPolicy::NoFocus</enum>
    </property>
   </widget>
   <widget class="QStatusBar" name="mStatusBar">
@@ -70,16 +70,8 @@
    </property>
   </widget>
   <widget class="QMenuBar" name="mMenuBar">
-   <property name="geometry">
-    <rect>
-     <x>0</x>
-     <y>0</y>
-     <width>910</width>
-     <height>30</height>
-    </rect>
-   </property>
    <property name="contextMenuPolicy">
-    <enum>Qt::ActionsContextMenu</enum>
+    <enum>Qt::ContextMenuPolicy::ActionsContextMenu</enum>
    </property>
    <property name="defaultUp">
     <bool>false</bool>
@@ -900,7 +892,7 @@
     <string>Select Features</string>
    </property>
    <property name="menuRole">
-    <enum>QAction::TextHeuristicRole</enum>
+    <enum>QAction::MenuRole::TextHeuristicRole</enum>
    </property>
    <property name="iconVisibleInMenu">
     <bool>false</bool>

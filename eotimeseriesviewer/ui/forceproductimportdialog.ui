@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>399</width>
-    <height>154</height>
+    <height>171</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -26,18 +26,12 @@
     </widget>
    </item>
    <item row="0" column="1">
-    <widget class="QgsFileWidget" name="mFileWidget">
+    <widget class="QgsFileWidget" name="mFileWidget" native="true">
      <property name="toolTip">
       <string>Root Folder with FORCE datasets. Will be searched recursively for data of the specified product type.</string>
      </property>
-     <property name="dialogTitle">
+     <property name="dialogTitle" stdset="0">
       <string>Import FORCE product</string>
-     </property>
-     <property name="storageMode">
-      <enum>QgsFileWidget::GetDirectory</enum>
-     </property>
-     <property name="options">
-      <set>QFileDialog::HideNameFilterDetails|QFileDialog::ReadOnly|QFileDialog::ShowDirsOnly</set>
      </property>
     </widget>
    </item>
@@ -49,18 +43,15 @@
     </widget>
    </item>
    <item row="1" column="1">
-    <widget class="QgsFileWidget" name="mTileIdWidget">
+    <widget class="QgsFileWidget" name="mTileIdWidget" native="true">
      <property name="toolTip">
       <string>List of tile IDs to search in.</string>
      </property>
-     <property name="dialogTitle">
+     <property name="dialogTitle" stdset="0">
       <string>Import FORCE product</string>
      </property>
-     <property name="filter">
+     <property name="filter" stdset="0">
       <string>Text files (*.txt);;All files (*.*)</string>
-     </property>
-     <property name="storageMode">
-      <enum>QgsFileWidget::GetFile</enum>
      </property>
     </widget>
    </item>
@@ -168,10 +159,10 @@
         <string/>
        </property>
        <property name="textFormat">
-        <enum>Qt::MarkdownText</enum>
+        <enum>Qt::TextFormat::MarkdownText</enum>
        </property>
        <property name="alignment">
-        <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
+        <set>Qt::AlignmentFlag::AlignLeft|Qt::AlignmentFlag::AlignVCenter</set>
        </property>
       </widget>
      </item>
@@ -184,10 +175,10 @@
         </sizepolicy>
        </property>
        <property name="orientation">
-        <enum>Qt::Horizontal</enum>
+        <enum>Qt::Orientation::Horizontal</enum>
        </property>
        <property name="standardButtons">
-        <set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set>
+        <set>QDialogButtonBox::StandardButton::Cancel|QDialogButtonBox::StandardButton::Ok</set>
        </property>
       </widget>
      </item>

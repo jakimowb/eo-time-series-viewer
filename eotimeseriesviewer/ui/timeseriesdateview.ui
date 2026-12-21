@@ -26,19 +26,19 @@
    <string>Frame</string>
   </property>
   <property name="frameShape">
-   <enum>QFrame::NoFrame</enum>
+   <enum>QFrame::Shape::NoFrame</enum>
   </property>
   <property name="frameShadow">
-   <enum>QFrame::Plain</enum>
+   <enum>QFrame::Shadow::Plain</enum>
   </property>
   <layout class="QVBoxLayout" name="verticalLayout_2">
    <property name="spacing">
     <number>2</number>
    </property>
    <property name="sizeConstraint">
-    <enum>QLayout::SetFixedSize</enum>
+    <enum>QLayout::SizeConstraint::SetFixedSize</enum>
    </property>
-   <property name="margin">
+   <property name="margin" stdset="0">
     <number>2</number>
    </property>
    <item>
@@ -54,7 +54,7 @@
 &lt;date&gt;</string>
      </property>
      <property name="alignment">
-      <set>Qt::AlignCenter</set>
+      <set>Qt::AlignmentFlag::AlignCenter</set>
      </property>
      <property name="wordWrap">
       <bool>true</bool>
@@ -106,7 +106,7 @@ width: 10px;
       <bool>false</bool>
      </property>
      <property name="textDirection">
-      <enum>QProgressBar::BottomToTop</enum>
+      <enum>QProgressBar::Direction::BottomToTop</enum>
      </property>
      <property name="format">
       <string notr="true"/>
@@ -116,7 +116,7 @@ width: 10px;
    <item>
     <spacer name="verticalSpacer">
      <property name="orientation">
-      <enum>Qt::Vertical</enum>
+      <enum>Qt::Orientation::Vertical</enum>
      </property>
      <property name="sizeHint" stdset="0">
       <size>
