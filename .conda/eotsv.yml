@@ -5,8 +5,9 @@ name: eotsv
 channels:
   - conda-forge
 dependencies:
-  - python>=3.10
-  - qgis>=3.40
+  - python>=3.12
+  - bandit
+  - qgis>=4.2
   - gitpython
   - scipy
   - markdown
@@ -17,6 +18,8 @@ dependencies:
   - sphinx-tabs
   - pytest
   - matplotlib
+  - pyqtgraph
+  - spyndex
   - pytest-cov
   - pytest-xdist
   - flake8
@@ -32,3 +35,5 @@ dependencies:
 
 variables:
   QT_MAC_WANTS_LAYER: 1
+  PYTHONNOUSERSITE: 1
+  PYQTGRAPH_QT_LIB: PyQt6
