@@ -115,11 +115,11 @@ class MapLoadingInfoItem(QgsMapCanvasItem):
             if True:
                 options = QStyleOptionProgressBar()
                 options.rect = QRect(0, 0, painter.window().width(), 25)
-                options.textAlignment = Qt.AlignCenter
+                options.textAlignment = Qt.AlignmentFlag.AlignCenter
                 options.progress = 0
                 options.maximum = 0
                 options.minimum = 0
-                QApplication.style().drawControl(QStyle.CE_ProgressBar, options, painter)
+                QApplication.style().drawControl(QStyle.ControlElement.CE_ProgressBar, options, painter)
 
 
 class MapCanvasInfoItem(QgsMapCanvasItem):
@@ -135,7 +135,7 @@ class MapCanvasInfoItem(QgsMapCanvasItem):
         self.mInfoText: Dict[Qt.Alignment, Optional[str]] = dict()
         self.mWrapChar = '\n'
         self.mTextFormat = QgsTextFormat()
-        self.mTextFormat.setSizeUnit(QgsUnitTypes.RenderPixels)
+        self.mTextFormat.setSizeUnit(QgsUnitTypes.RenderUnit.RenderPixels)
         self.mTextFormat.setFont(QFont('Helvetica', pointSize=10))
         self.mTextFormat.setColor(QColor('yellow'))
 
@@ -151,7 +151,7 @@ class MapCanvasInfoItem(QgsMapCanvasItem):
     def wrapChar(self) -> str:
         return self.mWrapChar
 
-    def setInfoText(self, text: Optional[Any], alignment: Qt.Alignment = Qt.AlignTop | Qt.AlignHCenter):
+    def setInfoText(self, text: Optional[Any], alignment: Qt.Alignment = Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter):
         if text in [None, '']:
             self.mInfoText[alignment] = None
         else:
@@ -202,11 +202,11 @@ class MapCanvasInfoItem(QgsMapCanvasItem):
         # text = text.split('\\n')
         r = QgsTextRenderer()
 
-        painter.setBrush(Qt.NoBrush)
-        painter.setPen(Qt.NoPen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(Qt.PenStyle.NoPen)
 
         context = QgsRenderContext()
-        context.setFlag(QgsRenderContext.Antialiasing, True)
+        context.setFlag(QgsRenderContext.Flag.Antialiasing, True)
 
         # taken from QGIS Repo src/core/qgspallabeling.cpp
         m2p = QgsMapToPixel(1, 0, 0, 0, 0, 0)
@@ -219,67 +219,67 @@ class MapCanvasInfoItem(QgsMapCanvasItem):
 
         textFormat = self.mTextFormat
         assert isinstance(textFormat, QgsTextFormat)
-        th = r.textHeight(context, textFormat, text, QgsTextRenderer.Rect)
+        th = r.textHeight(context, textFormat, text, QgsTextRenderer.DrawMode.Rect)
         tw = r.textWidth(context, textFormat, text)
 
         # area to place the text inside
         rect = QRectF()
         x = 0.5 * vp.width()
         y = 0.5 * vp.height()
-        hAlign = QgsTextRenderer.AlignCenter
+        hAlign = QgsTextRenderer.HAlignment.AlignCenter
 
         # horizontal position
-        if bool(flags & Qt.AlignLeft):
+        if bool(flags & Qt.AlignmentFlag.AlignLeft):
             x = padding
-            hAlign = QgsTextRenderer.AlignLeft
+            hAlign = QgsTextRenderer.HAlignment.AlignLeft
 
-        elif bool(flags & Qt.AlignHCenter):
+        elif bool(flags & Qt.AlignmentFlag.AlignHCenter):
             x = 0.5 * vp.width()
-            hAlign = QgsTextRenderer.AlignCenter
+            hAlign = QgsTextRenderer.HAlignment.AlignCenter
 
-        elif bool(flags & Qt.AlignRight):
+        elif bool(flags & Qt.AlignmentFlag.AlignRight):
             x = vp.width() - padding
-            hAlign = QgsTextRenderer.AlignRight
+            hAlign = QgsTextRenderer.HAlignment.AlignRight
 
         # vertical position
-        if bool(flags & Qt.AlignTop):
+        if bool(flags & Qt.AlignmentFlag.AlignTop):
             y = padding + th - 0.5 * (th / nl)
 
-        elif bool(flags & Qt.AlignVCenter):
+        elif bool(flags & Qt.AlignmentFlag.AlignVCenter):
             y = 0.5 * (vp.height() + th)
 
-        elif bool(flags & Qt.AlignBottom):
+        elif bool(flags & Qt.AlignmentFlag.AlignBottom):
             y = vp.height() - padding  # - th
 
         poo = QPointF(x, y)
         r.drawText(poo, rotation, hAlign, text, context, textFormat)
 
     def setUpperLeft(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignTop | Qt.AlignLeft)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
 
     def setMiddleLeft(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignVCenter | Qt.AlignLeft)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
 
     def setLowerLeft(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignBottom | Qt.AlignLeft)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft)
 
     def setUpperCenter(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignTop | Qt.AlignHCenter)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
 
     def setMiddleCenter(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignVCenter | Qt.AlignHCenter)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignHCenter)
 
     def setLowerCenter(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignBottom | Qt.AlignHCenter)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter)
 
     def setUpperRight(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignTop | Qt.AlignRight)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
 
     def setMiddleRight(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignVCenter | Qt.AlignRight)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight)
 
     def setLowerRight(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignBottom | Qt.AlignRight)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
 
     def clearInfoText(self):
         self.mInfoText.clear()
@@ -316,7 +316,7 @@ class MapCanvasMapTools(QObject):
         self.mtFullExtentMapTool = FullExtentMapTool(canvas)
         self.mtCursorLocation = CursorLocationMapTool(canvas, True)
 
-        self.mtAddFeature = QgsMapToolAddFeature(canvas, cadDock, mode=QgsMapToolCapture.CaptureNone)
+        self.mtAddFeature = QgsMapToolAddFeature(canvas, cadDock, mode=QgsMapToolCapture.CaptureMode.CaptureNone)
         self.mtSelectFeature = QgsMapToolSelect(canvas)
 
     def activate(self, mapToolKey, **kwds):
@@ -438,8 +438,8 @@ class MapCanvas(QgsMapCanvas):
         self.mUserInputWidget = QgsUserInputWidget(self)
         self.mUserInputWidget.setObjectName('UserInputDockWidget')
         self.mUserInputWidget.setAnchorWidget(self)
-        self.mUserInputWidget.setAnchorWidgetPoint(QgsFloatingWidget.TopRight)
-        self.mUserInputWidget.setAnchorPoint(QgsFloatingWidget.TopRight)
+        self.mUserInputWidget.setAnchorWidgetPoint(QgsFloatingWidget.AnchorPoint.TopRight)
+        self.mUserInputWidget.setAnchorPoint(QgsFloatingWidget.AnchorPoint.TopRight)
 
         # self.mProgressBar = QProgressBar()
         # self.mUserInputWidget.addUserInputWidget(self.mProgressBar)
@@ -451,10 +451,10 @@ class MapCanvas(QgsMapCanvas):
 
         self.mSourcesInLoading: Dict[str, datetime.datetime] = dict()
 
-        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         bg = EOTSVSettingsManager.settings().mapBackgroundColor
         self.setCanvasColor(bg)
-        self.setContextMenuPolicy(Qt.DefaultContextMenu)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.DefaultContextMenu)
 
         self.extentsChanged.connect(self.onExtentsChanged)
 
@@ -561,7 +561,7 @@ class MapCanvas(QgsMapCanvas):
 
         tsd = self.tsd()
         if isinstance(tsd, TimeSeriesDate):
-            varDate = tsd.dtg().date().toString(Qt.ISODate)
+            varDate = tsd.dtg().date().toString(Qt.DateFormat.ISODate)
             varDOY = tsd.doy()
             varSensor = tsd.sensor().name()
 
@@ -1256,7 +1256,7 @@ class MapCanvas(QgsMapCanvas):
             if has_sensor_id(lyr):
                 lyr2 = lyr.clone()
                 tprop: QgsRasterLayerTemporalProperties = lyr2.temporalProperties()
-                tprop.setMode(QgsRasterLayerTemporalProperties.ModeFixedTemporalRange)
+                tprop.setMode(QgsRasterLayerTemporalProperties.TemporalMode.ModeFixedTemporalRange)
                 tprop.setIsActive(True)
                 dtg = self.tsd().dtg()
                 dt1 = QDateTime(dtg.date(), QTime(0, 0))
@@ -1282,8 +1282,8 @@ class MapCanvas(QgsMapCanvas):
 
     def mousePressEvent(self, event: QMouseEvent):
         self.setProperty(KEY_LAST_CLICKED, time.time())
-        bLeft: bool = event.button() == Qt.LeftButton
-        bRight: bool = event.button() == Qt.RightButton
+        bLeft: bool = event.button() == Qt.MouseButton.LeftButton
+        bRight: bool = event.button() == Qt.MouseButton.RightButton
 
         modifiers = QApplication.keyboardModifiers()
         mt: QgsMapTool = self.mapTool()
@@ -1292,22 +1292,22 @@ class MapCanvas(QgsMapCanvas):
             super(MapCanvas, self).mousePressEvent(event)
             if bRight and \
                     isinstance(mt, (QgsMapToolAddFeature,)) \
-                    and not bool(mt.flags() & QgsMapTool.ShowContextMenu) \
-                    and bool(modifiers & Qt.ControlModifier):
+                    and not bool(mt.flags() & QgsMapTool.Flag.ShowContextMenu) \
+                    and bool(modifiers & Qt.KeyboardModifier.ControlModifier):
                 menu = QMenu()
                 # mt.populateContextMenu(menu)
                 self.populateContextMenu(menu, event.pos())
                 menu.setToolTipsVisible(True)
-                menu.exec_(event.globalPos())
+                menu.exec(event.globalPos())
         else:
             if bRight:
                 if isinstance(mt, QgsMapTool):
-                    if bool(mt.flags() & QgsMapTool.ShowContextMenu) or bool(modifiers & Qt.ControlModifier):
+                    if bool(mt.flags() & QgsMapTool.Flag.ShowContextMenu) or bool(modifiers & Qt.KeyboardModifier.ControlModifier):
                         menu = QMenu()
                         menu.setToolTipsVisible(True)
                         mt.populateContextMenu(menu)
                         self.populateContextMenu(menu, event.pos())
-                        menu.exec_(event.globalPos())
+                        menu.exec(event.globalPos())
                         return
 
             super().mousePressEvent(event)
@@ -1395,16 +1395,16 @@ class MapCanvas(QgsMapCanvas):
             ce = QgsContrastEnhancement(dp.dataType(band))
             d = (stats.maximumValue - stats.minimumValue)
             if stretchType == 'linear_minmax':
-                ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.StretchToMinimumMaximum)
+                ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
                 ce.setMinimumValue(stats.minimumValue + d * stretchArgs.get('p', 0))
                 ce.setMaximumValue(stats.maximumValue - d * stretchArgs.get('p', 0))
             elif stretchType == 'gaussian':
-                ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.StretchToMinimumMaximum)
+                ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
                 ce.setMinimumValue(stats.mean - stats.stdDev * stretchArgs.get('n', 3))
                 ce.setMaximumValue(stats.mean + stats.stdDev * stretchArgs.get('n', 3))
             else:
                 # stretchType == 'linear_minmax':
-                ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.StretchToMinimumMaximum)
+                ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
                 ce.setMinimumValue(stats.minimumValue)
                 ce.setMaximumValue(stats.maximumValue)
 
@@ -1525,7 +1525,7 @@ class CanvasBoundingBoxItem(QgsGeometryRubberBand):
         self.mCanvasExtents = dict()
         self.mShow = True
         self.mShowTitles = True
-        self.setIconType(QgsGeometryRubberBand.ICON_NONE)
+        self.setIconType(QgsGeometryRubberBand.IconType.ICON_NONE)
 
     def connectCanvas(self, canvas):
         assert isinstance(canvas, QgsMapCanvas)
@@ -1563,7 +1563,7 @@ class CanvasBoundingBoxItem(QgsGeometryRubberBand):
         super(CanvasBoundingBoxItem, self).paint(painter)
 
         if self.mShowTitles and self.mShow:
-            painter.setPen(Qt.blue)
+            painter.setPen(Qt.GlobalColor.blue)
             painter.setFont(QFont("Arial", 30))
 
             for canvas, t in self.mCanvasExtents.items():

@@ -189,11 +189,11 @@ class TimeSeriesSource(object):
             return cls.fromGDALDataset(source)
 
     FIELDS = QgsFields()
-    FIELDS.append(QgsField(MKeySource, QMetaType.QString))
-    FIELDS.append(QgsField(MKeyName, QMetaType.QString))
-    FIELDS.append(QgsField(MKeyProvider, QMetaType.QString))
-    FIELDS.append(QgsField(MKeySensor, QMetaType.QString))
-    FIELDS.append(QgsField(MKeyDateTime, QMetaType.QDateTime))
+    FIELDS.append(QgsField(MKeySource, QMetaType.Type.QString))
+    FIELDS.append(QgsField(MKeyName, QMetaType.Type.QString))
+    FIELDS.append(QgsField(MKeyProvider, QMetaType.Type.QString))
+    FIELDS.append(QgsField(MKeySensor, QMetaType.Type.QString))
+    FIELDS.append(QgsField(MKeyDateTime, QMetaType.Type.QDateTime))
 
     def __init__(self,
                  source: str,
@@ -307,7 +307,7 @@ class TimeSeriesSource(object):
              self.MKeyName: self.mName,
              self.MKeyProvider: self.mProvider,
              self.MKeySensor: json.loads(self.mSid),
-             self.MKeyDateTime: self.mDTG.toString(Qt.ISODate),
+             self.MKeyDateTime: self.mDTG.toString(Qt.DateFormat.ISODate),
              self.MKeyExtent: self.mFeature.geometry().asWkt(),
              self.MKeyDimensions: self.mDims,
              self.MKeyCrs: self.mCrs.toWkt(),
@@ -335,8 +335,8 @@ class TimeSeriesSource(object):
         lyr = QgsRasterLayer(self.mSource, self.mName, self.mProvider, options=loptions)
         tprop: QgsRasterLayerTemporalProperties = lyr.temporalProperties()
         tprop.setIsActive(True)
-        tprop.setMode(QgsRasterLayerTemporalProperties.ModeFixedTemporalRange)
-        lyr.setCustomProperty(ImageDateUtils.PROPERTY_KEY, self.dtg().toString(Qt.ISODate))
+        tprop.setMode(QgsRasterLayerTemporalProperties.TemporalMode.ModeFixedTemporalRange)
+        lyr.setCustomProperty(ImageDateUtils.PROPERTY_KEY, self.dtg().toString(Qt.DateFormat.ISODate))
         lyr.setCustomProperty(SensorInstrument.PROPERTY_KEY, self.sid())
         tprop.setFixedTemporalRange(QgsDateTimeRange(self.dtg(), self.dtg()))
         return lyr
@@ -469,7 +469,7 @@ class TimeSeriesDate(QObject):
         dtg0: QDateTime = self.dateTimeRange().begin()
         d0: QDate = dtg0.date()
 
-        scope.setVariable('date', dtg0.toString(Qt.ISODate))
+        scope.setVariable('date', dtg0.toString(Qt.DateFormat.ISODate))
         scope.setVariable('doy', ImageDateUtils.doiFromDateTime(dtg0))
         scope.setVariable('decimalYear', ImageDateUtils.decimalYear(dtg0))
         scope.setVariable('sensor', self.sensor().name())
@@ -508,10 +508,10 @@ class TimeSeriesDate(QObject):
         """
         visible = [tss.isVisible() for tss in self]
         if all(visible):
-            return Qt.Checked
+            return Qt.CheckState.Checked
         if any(visible):
-            return Qt.PartiallyChecked
-        return Qt.Unchecked
+            return Qt.CheckState.PartiallyChecked
+        return Qt.CheckState.Unchecked
 
     def sensor(self) -> SensorInstrument:
         """

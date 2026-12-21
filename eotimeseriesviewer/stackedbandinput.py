@@ -282,9 +282,9 @@ class InputStackTableModel(QAbstractTableModel):
     def flags(self, index):
         if index.isValid():
             columnName = self.columnName(index)
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             if columnName in [self.cn_name, self.cn_wl]:  # allow check state
-                flags = flags | Qt.ItemIsEditable
+                flags = flags | Qt.ItemFlag.ItemIsEditable
 
             return flags
             # return item.qt_flags(index.column())
@@ -293,13 +293,13 @@ class InputStackTableModel(QAbstractTableModel):
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal:
+        if orientation == Qt.Orientation.Horizontal:
             cname = self.mColumnNames[col]
-            if role == Qt.DisplayRole:
+            if role == Qt.ItemDataRole.DisplayRole:
                 return cname
-            elif role == Qt.ToolTipRole:
+            elif role == Qt.ItemDataRole.ToolTipRole:
                 return self.mColumnTooltips.get(cname)
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col + 1
         return None
 
@@ -378,14 +378,14 @@ class InputStackTableModel(QAbstractTableModel):
         assert isinstance(info, InputStackInfo)
         cname = self.columnName(index)
 
-        if role in [Qt.DisplayRole, Qt.ToolTipRole]:
+        if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole]:
             if cname == self.cn_source:
                 return info.path
             if cname == self.cn_dates:
                 dates = info.dates()
-                if role == Qt.DisplayRole:
+                if role == Qt.ItemDataRole.DisplayRole:
                     return len(dates)
-                if role == Qt.ToolTipRole:
+                if role == Qt.ItemDataRole.ToolTipRole:
                     if len(dates) == 0:
                         return 'No dates identified. Can not use this image as input'
                     else:
@@ -409,7 +409,7 @@ class InputStackTableModel(QAbstractTableModel):
             elif cname == self.cn_name:
                 return info.outputBandName
 
-        if role == Qt.EditRole:
+        if role == Qt.ItemDataRole.EditRole:
             if cname == self.cn_wl:
                 if '' in info.mMetaData.keys():
                     return info.mMetaData[''].get('wavelength')
@@ -419,7 +419,7 @@ class InputStackTableModel(QAbstractTableModel):
             elif cname == self.cn_name:
                 return info.outputBandName
 
-        if role == Qt.BackgroundColorRole:
+        if role == Qt.ItemDataRole.BackgroundRole:
             if cname in [self.cn_name, self.cn_wl]:
                 return QColor('yellow')
 
@@ -434,7 +434,7 @@ class InputStackTableModel(QAbstractTableModel):
         cname = self.columnName(index)
 
         changed = False
-        if role == Qt.EditRole:
+        if role == Qt.ItemDataRole.EditRole:
             if cname == self.cn_name:
                 if isinstance(value, str) and len(value) > 0:
                     info.outputBandName = value
@@ -471,12 +471,12 @@ class OutputImageModel(QAbstractTableModel):
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal:
-            if role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal:
+            if role == Qt.ItemDataRole.DisplayRole:
                 return self.mColumnNames[col]
-            elif role == Qt.ToolTipRole:
+            elif role == Qt.ItemDataRole.ToolTipRole:
                 return self.mColumnTooltips[col]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col + 1
         return None
 
@@ -642,12 +642,12 @@ class OutputImageModel(QAbstractTableModel):
 
         col = index.column()
         vrt: OutputVRTDescription = self.index2vrt(index)
-        if role in [Qt.DisplayRole, Qt.ToolTipRole]:
+        if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole]:
             if col == self.cPath:
                 return vrt.mPath
             if col == self.cDate:
                 return str(vrt.mDate)
-        if role == Qt.ForegroundRole and col == self.cPath:
+        if role == Qt.ItemDataRole.ForegroundRole and col == self.cPath:
             if not vrt.isValid():
                 return QColor('red')
 
@@ -716,7 +716,7 @@ class StackedBandInputDialog(QDialog):
         loadUi(DIR_UI / 'stackedinputdatadialog.ui', self)
 
         self.setWindowTitle('Stacked Time Series Data Input')
-        self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
         self.mWrittenFiles = []
 
         self.tableModelInputStacks = InputStackTableModel()
@@ -732,7 +732,7 @@ class StackedBandInputDialog(QDialog):
         self.tableModelOutputImages.rowsRemoved.connect(self.updateOutputInfo)
         self.tableModelOutputImages.dataChanged.connect(self.updateOutputInfo)
         self.tableViewOutputImages.setModel(self.tableModelOutputImages)
-        self.tableViewOutputImages.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.tableViewOutputImages.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
 
         self.buttonGroupDateMode.buttonClicked.connect(self.updateOutputs)
         self.buttonGroupOutputLocation.buttonClicked.connect(self.updateOutputs)
@@ -741,7 +741,7 @@ class StackedBandInputDialog(QDialog):
         self.tbFilePrefix.textChanged.connect(self.tableModelOutputImages.setOutputPrefix)
         self.tbFilePrefix.setText('img')
 
-        self.fileWidgetOutputDir.setStorageMode(QgsFileWidget.GetDirectory)
+        self.fileWidgetOutputDir.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
         self.fileWidgetOutputDir.fileChanged.connect(self.updateOutputs)
 
         sm = self.tableViewSourceStacks.selectionModel()
@@ -807,7 +807,7 @@ class StackedBandInputDialog(QDialog):
         if n > 0:
             nb = len(self.tableModelOutputImages.masterVRT_InputStacks)
             info = '{} output images with {} bands to {}'.format(n, nb, self.tableModelOutputImages.mOutputDir)
-        self.buttonBox.button(QDialogButtonBox.Save).setEnabled(n > 0)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Save).setEnabled(n > 0)
         self.tbInfoOutputImages.setText(info)
 
     def initActions(self):
@@ -821,8 +821,8 @@ class StackedBandInputDialog(QDialog):
         self.btnAddSourceStack.setDefaultAction(self.actionAddSourceStack)
         self.btnRemoveSourceStack.setDefaultAction(self.actionRemoveSourceStack)
 
-        self.buttonBox.button(QDialogButtonBox.Save).clicked.connect(self.accept)
-        self.buttonBox.button(QDialogButtonBox.Cancel).clicked.connect(self.close)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Save).clicked.connect(self.accept)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Cancel).clicked.connect(self.close)
 
     def onAddSource(self, *args):
         """

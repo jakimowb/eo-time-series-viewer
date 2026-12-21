@@ -341,7 +341,7 @@ class SensorMockupDataProvider(QgsRasterDataProvider):
         return self.mSensor
 
     def capabilities(self):
-        caps = QgsRasterInterface.Size | QgsRasterInterface.Identify | QgsRasterInterface.IdentifyValue
+        caps = QgsRasterInterface.Capability.Size | QgsRasterInterface.Capability.Identify | QgsRasterInterface.Capability.IdentifyValue
         if Qgis.versionInt() >= 33800:
             return Qgis.RasterInterfaceCapabilities(caps)
         else:

@@ -139,7 +139,7 @@ results = {'y':y2, 'x':x, 'pen': 'red', 'name':'linear'}"""
         if TestCase.runsInCI():
             d.show()
         else:
-            if d.exec_() == QDialog.Accepted:
+            if d.exec() == QDialog.DialogCode.Accepted:
                 d.updateModel(dpdiModel)
 
         self.showGui(w)

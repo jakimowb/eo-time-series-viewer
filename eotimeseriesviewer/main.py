@@ -113,7 +113,7 @@ class EOTimeSeriesViewerUI(QMainWindow):
         # I don't know why this is not possible in the QDesigner when QToolButtons are
         # placed outside a toolbar
 
-        area = Qt.LeftDockWidgetArea
+        area = Qt.DockWidgetArea.LeftDockWidgetArea
 
         # self.dockRendering = addDockWidget(docks.RenderingDockUI(self))
 
@@ -126,7 +126,7 @@ class EOTimeSeriesViewerUI(QMainWindow):
         # self.tabifyDockWidget(self.dockMapViews, self.dockRendering)
         # self.tabifyDockWidget(self.dockSensors, self.dockCursorLocation)
 
-        area = Qt.BottomDockWidgetArea
+        area = Qt.DockWidgetArea.BottomDockWidgetArea
         # from timeseriesviewer.mapvisualization import MapViewDockUI
         # self.dockMapViews = addDockWidget(MapViewDockUI(self))
 
@@ -144,7 +144,7 @@ class EOTimeSeriesViewerUI(QMainWindow):
 
         self.dockProfiles = self.addDockWidget(area, TemporalProfileDock(self))
 
-        area = Qt.BottomDockWidgetArea
+        area = Qt.DockWidgetArea.BottomDockWidgetArea
         # panel = SpectralLibraryPanel(self)
 
         # self.dockSpectralLibrary = self.addDockWidget(area, panel)
@@ -153,11 +153,11 @@ class EOTimeSeriesViewerUI(QMainWindow):
         # self.tabifyDockWidget(self.dockTimeSeries, self.dockProfiles)
         # self.tabifyDockWidget(self.dockTimeSeries, self.dockLabeling)
 
-        area = Qt.RightDockWidgetArea
+        area = Qt.DockWidgetArea.RightDockWidgetArea
 
         self.dockTaskManager = QgsDockWidget('Task Manager')
         self.dockTaskManager.setWidget(QgsTaskManagerWidget(QgsApplication.taskManager()))
-        self.dockTaskManager.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
+        self.dockTaskManager.setAllowedAreas(Qt.DockWidgetArea.LeftDockWidgetArea | Qt.DockWidgetArea.RightDockWidgetArea)
         self.dockTaskManager = self.addDockWidget(area, self.dockTaskManager)
 
         from eotimeseriesviewer.systeminfo import SystemInfoDock
@@ -257,10 +257,10 @@ class EOTimeSeriesViewerUI(QMainWindow):
 
 
 LUT_MESSAGELOGLEVEL = {
-    Qgis.Info: 'INFO',
-    Qgis.Critical: 'INFO',
-    Qgis.Warning: 'WARNING',
-    Qgis.Success: 'SUCCESS',
+    Qgis.MessageLevel.Info: 'INFO',
+    Qgis.MessageLevel.Critical: 'INFO',
+    Qgis.MessageLevel.Warning: 'WARNING',
+    Qgis.MessageLevel.Success: 'SUCCESS',
 }
 
 
@@ -268,9 +268,9 @@ def showMessage(message, title, level):
     v = QgsMessageViewer()
     v.setTitle(title)
     if message.startswith('<html>'):
-        v.setMessage(message, QgsMessageOutput.MessageHtml)
+        v.setMessage(message, QgsMessageOutput.MessageType.MessageHtml)
     else:
-        v.setMessage(message, QgsMessageOutput.MessageText)
+        v.setMessage(message, QgsMessageOutput.MessageType.MessageText)
     v.showMessage(True)
 
 
@@ -281,7 +281,7 @@ class TaskManagerStatusButton(QToolButton):
 
         self.mManager: QgsTaskManager = taskManager
         self.setAutoRaise(True)
-        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.setLayout(QHBoxLayout())
 
         self.mInfoLabel = QLabel('', parent=self)
@@ -413,7 +413,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         self.mTaskManager = QgsApplication.taskManager()
         self.mTaskManagerButton = TaskManagerStatusButton(self.mTaskManager, parent=self.mStatusBar, )
         self.mTaskManagerButton.setFont(statusBarFont)
-        self.mStatusBar.addPermanentWidget(self.mTaskManagerButton, 10, QgsStatusBar.AnchorLeft)
+        self.mStatusBar.addPermanentWidget(self.mTaskManagerButton, 10, QgsStatusBar.Anchor.AnchorLeft)
         self.mTaskManagerButton.clicked.connect(lambda *args: self.ui.dockTaskManager.raise_())
         # self.mMapLayerStore: EOTimeSeriesViewerProject = self.mapWidget().mapLayerStore()
 
@@ -598,7 +598,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         # self.profileDock.actionLoadProfileRequest.triggered.connect(self.activateIdentifyTemporalProfileMapTool)
 
         # connect buttons with actions
-        self.ui.actionAbout.triggered.connect(lambda: AboutDialogUI(self.ui).exec_())
+        self.ui.actionAbout.triggered.connect(lambda: AboutDialogUI(self.ui).exec())
 
         self.ui.actionSettings.triggered.connect(self.showSettingsDialog)
 
@@ -830,7 +830,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
                     result = QMessageBox.question(self.ui, 'Read Project data',
                                                   f'Load time series with<br>'
                                                   f'{n_src} rasters <br>from {n_sen} sensors?')
-                    if result == QMessageBox.Yes:
+                    if result == QMessageBox.StandardButton.Yes:
                         self.timeSeries().clear()
                     else:
                         data.pop('TimeSeries')
@@ -910,10 +910,10 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
 
         size = w.size()
         if b:
-            w.setSizePolicy(QSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed))
+            w.setSizePolicy(QSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed))
             w.setMinimumSize(size)
         else:
-            w.setSizePolicy(QSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred))
+            w.setSizePolicy(QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred))
             w.setMinimumSize(0, 0)
 
     def sensors(self) -> List[SensorInstrument]:
@@ -946,7 +946,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         progressDialog.setWindowTitle(title)
         progressDialog.setMinimumDuration(500)
         progressDialog.setValue(0)
-        progressDialog.setWindowFlags(progressDialog.windowFlags() & ~Qt.WindowContextHelpButtonHint)
+        progressDialog.setWindowFlags(progressDialog.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
         return progressDialog
 
     def deselectFeatures(self):
@@ -976,7 +976,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
             if isinstance(path, str):
                 d.setDirectory(path)
 
-            if d.exec() != QDialog.Accepted:
+            if d.exec() != QDialog.DialogCode.Accepted:
                 s = ""
                 return
 
@@ -1062,8 +1062,8 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         d.setStorageMode(QgsFileWidget.StorageMode.GetMultipleFiles)
         d.setWindowTitle(title)
         d.setFileFilter(filter)
-        d.exec_()
-        if d.result() == QDialog.Accepted:
+        d.exec()
+        if d.result() == QDialog.DialogCode.Accepted:
             details = d.selectedSublayerDetails()
             if len(details) > 0:
                 self.addTimeSeriesImages(details)
@@ -1336,7 +1336,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         from qgis.utils import iface
         d = iface.showOptionsDialog(currentPage=EOTSVSettingsWidgetFactory.defaultObjectName)
         if isinstance(d, QDialog):
-            d.exec_()
+            d.exec()
 
     def applySettings(self):
         """
@@ -1611,7 +1611,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         if isinstance(layer, QgsVectorLayer) and isinstance(fieldname, str):
             self.profileDock.loadTemporalProfile(spatialPoint, layer=layer, field=fieldname)
         else:
-            self.logMessage('Cannot load temporal profile: target layer undefined', LOG_MESSAGE_TAG, Qgis.Warning)
+            self.logMessage('Cannot load temporal profile: target layer undefined', LOG_MESSAGE_TAG, Qgis.MessageLevel.Warning)
 
     def initTemporalProfileLayer(self) -> Optional[QgsVectorLayer]:
         """
@@ -1728,11 +1728,11 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         """
 
         """
-        if level == Qgis.Critical:
+        if level == Qgis.MessageLevel.Critical:
             duration = 200
         else:
             duration = 50
-        if tag == LOG_MESSAGE_TAG and level in [Qgis.Critical, Qgis.Warning]:
+        if tag == LOG_MESSAGE_TAG and level in [Qgis.MessageLevel.Critical, Qgis.MessageLevel.Warning]:
             lines = message.splitlines()
             self.messageBar().pushMessage(tag, lines[0], message, level, duration)
 
@@ -1816,7 +1816,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         if tile_ids:
             d.setTileIDs(str(tile_ids))
 
-        if d.exec_() == QDialog.Accepted:
+        if d.exec() == QDialog.DialogCode.Accepted:
             settings = EOTSVSettingsManager.settings()
 
             settings.forceRootDir = Path(d.rootFolder())
@@ -1844,7 +1844,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         from eotimeseriesviewer.stackedbandinput import StackedBandInputDialog
 
         d = StackedBandInputDialog(parent=self.ui)
-        if d.exec_() == QDialog.Accepted:
+        if d.exec() == QDialog.DialogCode.Accepted:
             writtenFiles = d.saveImages()
             self.addTimeSeriesImages(writtenFiles)
 
@@ -1887,7 +1887,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
             for lyr in added_vector_layers:
                 if isinstance(lyr, QgsVectorLayer):
                     renderer = lyr.renderer()
-                    if lyr.geometryType() == QgsWkbTypes.PolygonGeometry and isinstance(renderer,
+                    if lyr.geometryType() == QgsWkbTypes.GeometryType.PolygonGeometry and isinstance(renderer,
                                                                                         QgsSingleSymbolRenderer):
                         renderer = renderer.clone()
                         symbol = renderer.symbol()
@@ -1958,11 +1958,11 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         self.ui.mActionAddFeature.setEnabled(isVector and layer.isEditable())
 
         if isVector:
-            if layer.geometryType() == QgsWkbTypes.PointGeometry:
+            if layer.geometryType() == QgsWkbTypes.GeometryType.PointGeometry:
                 icon = QIcon(':/images/themes/default/mActionCapturePoint.svg')
-            elif layer.geometryType() == QgsWkbTypes.LineGeometry:
+            elif layer.geometryType() == QgsWkbTypes.GeometryType.LineGeometry:
                 icon = QIcon(':/images/themes/default/mActionCaptureLine.svg')
-            elif layer.geometryType() == QgsWkbTypes.PolygonGeometry:
+            elif layer.geometryType() == QgsWkbTypes.GeometryType.PolygonGeometry:
                 icon = QIcon(':/images/themes/default/mActionCapturePolygon.svg')
             else:
                 icon = QIcon(':/images/themes/default/mActionCapturePolygon.svg')
@@ -2006,7 +2006,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         dock.SLW.sigOpenLayerPropertiesRequest.connect(lambda lid: self.onShowLayerProperties(lyr=lid))
         dock.SLW.sigOpenAttributeTableRequest.connect(lambda lid: self.showAttributeTable(lyr=lid))
 
-        self.ui.addDockWidget(Qt.BottomDockWidgetArea, dock)
+        self.ui.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
         self.ui.menuPanels.addAction(dock.toggleViewAction())
         dock.closed.connect(lambda *args, d=dock: self.removeDockWidget(d))
         dock.activateWindow()
@@ -2038,7 +2038,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         dock.setObjectName(f'LabelDockWidget{id(dock)}')
         dock.setVectorLayerTools(self.vectorLayerTools())
 
-        self.ui.addDockWidget(Qt.BottomDockWidgetArea, dock)
+        self.ui.addDockWidget(Qt.DockWidgetArea.BottomDockWidgetArea, dock)
         self.ui.menuPanels.addAction(dock.toggleViewAction())
         dock.closed.connect(lambda *args, d=dock: self.removeDockWidget(d))
 
@@ -2110,7 +2110,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
             d.close()
 
         d.algorithmFinished.connect(onExecuted)
-        d.exec_()
+        d.exec()
 
         if isinstance(layer, QgsVectorLayer) and TemporalProfileUtils.isProfileLayer(layer):
             self.addMapLayers([layer])
@@ -2154,7 +2154,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
                 # d.close()
 
             d.algorithmFinished.connect(onExecuted)
-            d.exec_()
+            d.exec()
 
         if isinstance(layer, QgsVectorLayer) and TemporalProfileUtils.isProfileLayer(layer):
             self.addMapLayers([layer])
@@ -2252,7 +2252,7 @@ class SaveAllMapsDialog(QDialog):
         assert isinstance(self.fileWidget, QgsFileWidget)
         assert isinstance(self.cbFileType, QComboBox)
 
-        self.fileWidget.setStorageMode(QgsFileWidget.GetDirectory)
+        self.fileWidget.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
 
         formats = [('Portable Network Graphics (*.png)', 'PNG'),
                    ('Joint Photographic Experts Group (*.jpg)', 'JPG'),
@@ -2269,13 +2269,13 @@ class SaveAllMapsDialog(QDialog):
 
         self.fileWidget.fileChanged.connect(self.validate)
 
-        self.buttonBox.button(QDialogButtonBox.Save).clicked.connect(lambda: self.setResult(QDialog.Accepted))
-        self.buttonBox.button(QDialogButtonBox.Cancel).clicked.connect(lambda: self.setResult(QDialog.Rejected))
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Save).clicked.connect(lambda: self.setResult(QDialog.DialogCode.Accepted))
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Cancel).clicked.connect(lambda: self.setResult(QDialog.DialogCode.Rejected))
         self.validate()
 
     def validate(self, *args):
         b = os.path.isdir(self.directory())
-        self.buttonBox.button(QDialogButtonBox.Save).setEnabled(b)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Save).setEnabled(b)
 
     def setDirectory(self, path: str):
         assert os.path.isdir(path)
@@ -2293,7 +2293,7 @@ class SaveAllMapsDialog(QDialog):
         Returns the selected file type
         :return:
         """
-        return self.cbFileType.currentData(Qt.UserRole)
+        return self.cbFileType.currentData(Qt.ItemDataRole.UserRole)
 
 
 def disconnect_signal(signal):

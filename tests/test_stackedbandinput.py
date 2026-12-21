@@ -183,10 +183,10 @@ class TestStackedInputs(EOTSVTestCase):
         dialog = StackedBandInputDialog()
         dialog.addSources(testdata)
 
-        r = dialog.exec_()
+        r = dialog.exec()
 
-        self.assertTrue(r in [QDialog.Rejected, QDialog.Accepted])
-        if r == QDialog.Accepted:
+        self.assertTrue(r in [QDialog.DialogCode.Rejected, QDialog.DialogCode.Accepted])
+        if r == QDialog.DialogCode.Accepted:
             dialog.saveImages()
             images = dialog.writtenFiles()
             self.assertTrue(len(images) > 0)

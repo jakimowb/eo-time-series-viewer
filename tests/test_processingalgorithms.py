@@ -80,8 +80,8 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
 
         # create with multiple fields
         parm = {alg.FIELD_NAMES: 'p1,p2 p3',
-                alg.OTHER_FIELDS: [{'name': 'myInt', 'type': QMetaType.Int},
-                                   {'name': 'myFloat', 'type': QMetaType.Double}]}
+                alg.OTHER_FIELDS: [{'name': 'myInt', 'type': QMetaType.Type.Int},
+                                   {'name': 'myFloat', 'type': QMetaType.Type.Double}]}
         results, success = alg.run(parm, context, feedback)
         self.assertTrue(success)
         lyr = QgsProcessingUtils.mapLayerFromString(results[alg.OUTPUT], context)
@@ -93,8 +93,8 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
         for f in ['p1', 'p2', 'p3']:
             self.assertTrue(TemporalProfileUtils.isProfileField(lyr.fields()[f]))
 
-        for n, t in [('myInt', QMetaType.Int),
-                     ('myFloat', QMetaType.Double)]:
+        for n, t in [('myInt', QMetaType.Type.Int),
+                     ('myFloat', QMetaType.Type.Double)]:
             self.assertTrue(n in lyr.fields().names())
             field: QgsField = lyr.fields()[n]
             if field.type() != t:
@@ -276,9 +276,9 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
             uri = "point?crs=epsg:4326&field=id:integer"
             vLyr = QgsVectorLayer(uri, "Scratch point layer", "memory")
         with edit(vLyr):
-            assert vLyr.addAttribute(QgsField('px_x', QMetaType.Int))
-            assert vLyr.addAttribute(QgsField('px_y', QMetaType.Int))
-            assert vLyr.addAttribute(QgsField('in_extent', QMetaType.Bool))
+            assert vLyr.addAttribute(QgsField('px_x', QMetaType.Type.Int))
+            assert vLyr.addAttribute(QgsField('px_y', QMetaType.Type.Int))
+            assert vLyr.addAttribute(QgsField('in_extent', QMetaType.Type.Bool))
 
             mapUnitsPerPixel = lyr.rasterUnitsPerPixelX()
             extent = lyr.extent()
@@ -411,7 +411,7 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
             alg = QgsApplication.processingRegistry().algorithmById(aid)
             self.assertIsInstance(alg, QgsProcessingAlgorithm, msg=f'Algorithm {aid} is not a QgsProcessingAlgorithm')
             d = AlgorithmDialog(alg)
-            d.exec_()
+            d.exec()
             d.close()
 
         w = ProcessingToolbox()

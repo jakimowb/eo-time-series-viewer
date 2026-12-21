@@ -43,7 +43,7 @@ class DateTimePlotDataItem(pg.PlotDataItem):
         self.mTemporalProfile: Optional[dict] = None
         self.mObservationIndices: Optional[np.ndarray] = None
         self.mSelectedPoints: List[SpotItem] = []
-        self.setFlag(QGraphicsItem.ItemIsSelectable, True)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
         self.mIsSelected: bool = False
         self.mDefaultStyle = PlotStyle.fromPlotDataItem(self)
         self.mSelectedStyle: Union[None, PlotStyle, Callable] = self.default_selection_style_function
@@ -224,7 +224,7 @@ class DateTimeViewBox(pg.ViewBox):
         self.mMenuXAxis = menuXAxis
 
         # self.mActionMoveToDate = self.menu.addAction(f'Move to {self.mCurrentDate.toString(Qt.ISODate)}')
-        self.mActionMoveToDate = QAction(f'Move to {self.mCurrentDate.toString(Qt.ISODate)}')
+        self.mActionMoveToDate = QAction(f'Move to {self.mCurrentDate.toString(Qt.DateFormat.ISODate)}')
         self.mActionMoveToDate.triggered.connect(lambda *args: self.moveToDate.emit(self.mCurrentDate, 'center'))
 
         # self.mActionMoveToProfile = self.menu.addAction('Move to profile location')
@@ -293,7 +293,7 @@ class DateTimeViewBox(pg.ViewBox):
         self.mCurrentDate = dtg
         # print(f'# Update actionMovetoDate: {dtg.toString(Qt.ISODate)}')
         self.mActionMoveToDate.setData(dtg)
-        self.mActionMoveToDate.setText(f'Move maps to {dtg.toString(Qt.ISODate)}')
+        self.mActionMoveToDate.setText(f'Move maps to {dtg.toString(Qt.DateFormat.ISODate)}')
 
     def raiseContextMenu(self, ev):
 
@@ -307,7 +307,7 @@ class DateTimeViewBox(pg.ViewBox):
         menu = self.getMenu(ev)
 
         self.scene().addParentContextMenus(self, menu, ev)
-        menu.exec_(ev.screenPos().toPoint())
+        menu.exec(ev.screenPos().toPoint())
 
 
 def copyProfiles(pdis: List[DateTimePlotDataItem], mode: str):
@@ -537,7 +537,7 @@ class DateTimePlotWidget(pg.PlotWidget):
         if isinstance(parent, DateTimePlotDataItem):
             parent: DateTimePlotDataItem
             # print(parent)
-            if bool(event.modifiers() & Qt.ControlModifier):
+            if bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier):
                 parent.addSelectedPoints(array)
             else:
                 parent.setSelectedPoints(array)
@@ -546,7 +546,7 @@ class DateTimePlotWidget(pg.PlotWidget):
                 for spotItem in array:
                     spotItem: SpotItem
                     k = (id(parent), spotItem.index())
-                    if bool(event.modifiers() & Qt.ControlModifier):
+                    if bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier):
                         if k in self.mClickedPositions:
                             self.mClickedPositions.pop(k)
                         else:
@@ -625,7 +625,7 @@ class DateTimePlotWidget(pg.PlotWidget):
 
         parentItem = item.parentItem()
         if isinstance(parentItem, DateTimePlotDataItem):
-            is_ctrl = bool(QgsApplication.instance().keyboardModifiers() & Qt.ControlModifier)
+            is_ctrl = bool(QgsApplication.instance().keyboardModifiers() & Qt.KeyboardModifier.ControlModifier)
             if is_ctrl:
                 parentItem.setSelected(not parentItem.isSelected())
             else:

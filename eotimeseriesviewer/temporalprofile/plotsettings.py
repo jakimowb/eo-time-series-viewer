@@ -94,14 +94,14 @@ class ProfileFieldItem(PropertyItem):
 
         field = self.field()
         missing_field = field in ['', None]
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
 
             if missing_field:
                 return '<select field>'
             else:
                 return self.mField
 
-        if role == Qt.ForegroundRole:
+        if role == Qt.ItemDataRole.ForegroundRole:
 
             if missing_field:
                 return QColor('red')
@@ -126,8 +126,8 @@ class ActionItem(QStandardItem):
 
     def setData(self, value, role=None, *args, **kwargs):
 
-        if role == Qt.CheckStateRole:
-            b = self.role == Qt.Checked
+        if role == Qt.ItemDataRole.CheckStateRole:
+            b = self.role == Qt.CheckState.Checked
             if self.mAction.isChecked() != b:
                 self.mAction.setChecked(b)
 
@@ -135,18 +135,18 @@ class ActionItem(QStandardItem):
 
         f = super().flags()
         if self.mAction.isCheckable():
-            f |= Qt.ItemIsUserCheckable
+            f |= Qt.ItemFlag.ItemIsUserCheckable
         return f
 
     def data(self, role):
 
-        if role == Qt.DecorationRole:
+        if role == Qt.ItemDataRole.DecorationRole:
             return self.mAction.icon()
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             return self.mAction.text()
-        if role == Qt.CheckStateRole:
-            return Qt.Checked if self.mAction.isChecked() else Qt.Unchecked
-        if role == Qt.ToolTipRole:
+        if role == Qt.ItemDataRole.CheckStateRole:
+            return Qt.CheckState.Checked if self.mAction.isChecked() else Qt.CheckState.Unchecked
+        if role == Qt.ItemDataRole.ToolTipRole:
             return self.mAction.toolTip()
         s = ""
 
@@ -176,13 +176,13 @@ class PythonCodeItem(PropertyItem):
 
     def data(self, role: int = ...) -> Any:
 
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             return self.mPythonExpression
 
-        if role == Qt.ToolTipRole:
+        if role == Qt.ItemDataRole.ToolTipRole:
             return self.mPythonExpression
 
-        if role == Qt.ForegroundRole:
+        if role == Qt.ItemDataRole.ForegroundRole:
             if not self.mIsValid:
                 return QColor('red')
 
@@ -235,7 +235,7 @@ class PlotSymbolItem(StyleItem):
         if style.markerSymbol is not None:
             h += style.markerSize
 
-            if style.markerPen.style() != Qt.NoPen:
+            if style.markerPen.style() != Qt.PenStyle.NoPen:
                 h += style.markerPen.width()
         return h
 
@@ -246,13 +246,13 @@ class LineStyleItem(StyleItem):
         super().__init__(*args, **kwds)
 
         # default line style
-        self.mPlotStyle.setLinePen(QPen(QColor('white'), 0, Qt.SolidLine))
+        self.mPlotStyle.setLinePen(QPen(QColor('white'), 0, Qt.PenStyle.SolidLine))
 
     def heightHint(self) -> int:
         style = self.plotStyle()
         h = 5
 
-        if style.linePen.style() != Qt.NoPen:
+        if style.linePen.style() != Qt.PenStyle.NoPen:
             h += style.linePen.width()
         return h
 
@@ -379,7 +379,7 @@ class TPVisSettings(PropertyItemGroup):
             p.end()
             for i, sensorItem in enumerate(sensorItems):
                 assert isinstance(sensorItem, TPVisSensor)
-                if not sensorItem.checkState() == Qt.Checked:
+                if not sensorItem.checkState() == Qt.CheckState.Checked:
                     continue
 
                 symbolStyle = sensorItem.symbolStyle()
@@ -470,7 +470,7 @@ class TPVisGroup(PropertyItemGroup):
 
         self.setUserTristate(False)
         self.setCheckable(True)
-        self.setCheckState(Qt.Checked)
+        self.setCheckState(Qt.CheckState.Checked)
         self.setDropEnabled(False)
         self.setDragEnabled(False)
 
@@ -531,7 +531,7 @@ class TPVisGroup(PropertyItemGroup):
             p.end()
             for i, sensorItem in enumerate(sensorItems):
                 assert isinstance(sensorItem, TPVisSensor)
-                if not sensorItem.checkState() == Qt.Checked:
+                if not sensorItem.checkState() == Qt.CheckState.Checked:
                     continue
 
                 symbolStyle = sensorItem.symbolStyle()
@@ -620,18 +620,18 @@ class TPVisGroup(PropertyItemGroup):
 
     def data(self, role: int = ...) -> Any:
 
-        if role in [Qt.DisplayRole, Qt.ToolTipRole, Qt.ForegroundRole]:
+        if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.ForegroundRole]:
             lyr = self.layer()
             is_vector = isinstance(lyr, QgsVectorLayer)
             is_tp_layer = is_vector and TemporalProfileUtils.isProfileLayer(lyr)
 
-            if role == Qt.DisplayRole:
+            if role == Qt.ItemDataRole.DisplayRole:
                 if is_vector:
                     return lyr.name()
                 else:
                     return '<select layer>'
 
-            if role == Qt.ToolTipRole:
+            if role == Qt.ItemDataRole.ToolTipRole:
                 text = []
 
                 if is_vector:
@@ -644,7 +644,7 @@ class TPVisGroup(PropertyItemGroup):
                     text.append('Missing vector layer. Select vector layer with field for temporal profiles')
                 return '<br>'.join(text)
 
-            if role == Qt.ForegroundRole:
+            if role == Qt.ItemDataRole.ForegroundRole:
                 if not is_tp_layer:
                     return QColor('red')
 
@@ -672,7 +672,7 @@ class TPVisGroup(PropertyItemGroup):
                 item.setSensor(sid)
                 if self.mTimeSeries is not None:
                     item.setTimeSeries(self.mTimeSeries)
-                item.setCheckState(Qt.Checked)
+                item.setCheckState(Qt.CheckState.Checked)
                 self.mSensorItems[sid] = item
 
                 if name:
@@ -693,7 +693,7 @@ class TPVisGroup(PropertyItemGroup):
         else:
             d['layer'] = None
 
-        d['show'] = self.checkState() == Qt.Checked
+        d['show'] = self.checkState() == Qt.CheckState.Checked
         d['field'] = self.field()
         d['line_style'] = self.mPLineStyle.plotStyle().map()
         d['sensors'] = [s.settingsMap() for s in self.mSensorItems.values()]
@@ -812,7 +812,7 @@ class TPVisSensor(PropertyItemGroup):
 
     def data(self, role: int = ...) -> Any:
 
-        if role in [Qt.DisplayRole, Qt.ToolTipRole, Qt.EditRole]:
+        if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.EditRole]:
             sid = self.mSensorID
             name = None
             if isinstance(self.mTimeSeries, TimeSeries):
@@ -829,10 +829,10 @@ class TPVisSensor(PropertyItemGroup):
             if name in [None, '']:
                 name = sid
 
-            if role in [Qt.DisplayRole, Qt.EditRole]:
+            if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole]:
                 return name
 
-            if role == Qt.ToolTipRole:
+            if role == Qt.ItemDataRole.ToolTipRole:
                 if name:
                     return f'Sensor: {name} <br>ID: {sid}'
                 else:
@@ -845,7 +845,7 @@ class TPVisSensor(PropertyItemGroup):
             self.setText(name)
 
     def sensorName(self) -> str:
-        return self.data(Qt.DisplayRole)
+        return self.data(Qt.ItemDataRole.DisplayRole)
 
     def layer(self) -> Optional[QgsVectorLayer]:
         parent = self.parent()
@@ -868,7 +868,7 @@ class TPVisSensor(PropertyItemGroup):
 
         d = {'sensor_id': self.sensorId(),
              'sensor_name': self.sensorName(),
-             'show': self.checkState() == Qt.Checked,
+             'show': self.checkState() == Qt.CheckState.Checked,
              'expression': band,
              'symbol_style': self.mPSymbol.plotStyle().map(),
              }
@@ -974,8 +974,8 @@ class PlotSettingsTreeModel(QStandardItemModel):
 
     def setData(self, index, value, role=None) -> bool:
 
-        if role == Qt.EditRole:
-            item = index.data(Qt.UserRole)
+        if role == Qt.ItemDataRole.EditRole:
+            item = index.data(Qt.ItemDataRole.UserRole)
             c = index.column()
             # change the name of a sensor directly as the SensorInstrument, if available
             if c == self.cName and isinstance(item, TPVisSensor):
@@ -1063,7 +1063,7 @@ class PlotSettingsTreeView(QTreeView):
 
     def __init__(self, *args, **kwds):
         super().__init__(*args, **kwds)
-        self.header().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.header().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.mProject: QgsProject = QgsProject.instance()
 
     def setProject(self, project: QgsProject):
@@ -1080,7 +1080,7 @@ class PlotSettingsTreeView(QTreeView):
 
             for r in range(0, model.rowCount()):
                 idx = model.index(r, 0)
-                item = idx.data(Qt.UserRole)
+                item = idx.data(Qt.ItemDataRole.UserRole)
                 if isinstance(item, PropertyItemBase) and item.firstColumnSpanned():
                     self.setFirstColumnSpanned(r, idx.parent(), True)
 
@@ -1088,7 +1088,7 @@ class PlotSettingsTreeView(QTreeView):
 
         for r in range(first, last + 1):
             idx = self.model().index(r, 0, parent=parent)
-            item = idx.data(Qt.UserRole)
+            item = idx.data(Qt.ItemDataRole.UserRole)
             if isinstance(item, PropertyItemGroup):
                 self.onRowsInserted(idx, 0, item.rowCount())
             if isinstance(item, PropertyItemBase) and item.firstColumnSpanned():
@@ -1104,7 +1104,7 @@ class PlotSettingsTreeView(QTreeView):
         """
         tp_layers = []
         for idx in self.selectionModel().selectedRows():
-            item = idx.data(Qt.UserRole)
+            item = idx.data(Qt.ItemDataRole.UserRole)
             if item is None:
                 continue
             if isinstance(item, PropertyLabel):
@@ -1129,7 +1129,7 @@ class PlotSettingsTreeView(QTreeView):
         items = []
 
         for idx in self.selectionModel().selectedRows():
-            item = idx.data(Qt.UserRole)
+            item = idx.data(Qt.ItemDataRole.UserRole)
             if isinstance(item, PropertyLabel):
                 item = item.propertyItem()
 
@@ -1181,7 +1181,7 @@ class PlotSettingsTreeView(QTreeView):
                 lambda *args, lyr=tp_layers[0]: showLayerPropertiesDialog(lyr, self, useQGISDialog=False))
 
         if not menu.isEmpty():
-            menu.exec_(self.viewport().mapToGlobal(event.pos()))
+            menu.exec(self.viewport().mapToGlobal(event.pos()))
 
     def addSpectralIndexMenu(self, menu: QMenu, code_items: List[PythonCodeItem]) -> QMenu:
         assert isinstance(menu, QMenu)
@@ -1261,7 +1261,7 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex):
         #  return super().paint(painter, option, index)
 
-        item: PropertyItem = index.data(Qt.UserRole)
+        item: PropertyItem = index.data(Qt.ItemDataRole.UserRole)
         # bc = QColor(self.plotControl().generalSettings().backgroundColor())
         bc = QColor('black')
         total_h = self.mTreeView.rowHeight(index)
@@ -1280,7 +1280,7 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
 
             elif isinstance(item, TPVisGroup):
                 # super().paint(painter, option, index)
-                if option.state & QStyle.State_Selected:
+                if option.state & QStyle.StateFlag.State_Selected:
                     # Set the background color to blue for selected items
                     # painter.save()
                     selection_color = option.palette.highlight().color()
@@ -1288,7 +1288,7 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
                     # painter.restore()
                     pass
                 to_paint = []
-                if index.flags() & Qt.ItemIsUserCheckable:
+                if index.flags() & Qt.ItemFlag.ItemIsUserCheckable:
                     to_paint.append(item.checkState())
 
                 if item.icon():
@@ -1298,8 +1298,8 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
 
                 # if not item.isComplete():
                 #    to_paint.append(QIcon(r':/images/themes/default/mIconWarning.svg'))
-                data = item.data(Qt.DisplayRole)
-                foreground_color = item.data(Qt.ForegroundRole)
+                data = item.data(Qt.ItemDataRole.DisplayRole)
+                foreground_color = item.data(Qt.ItemDataRole.ForegroundRole)
                 if data:
                     to_paint.append(data)
 
@@ -1316,17 +1316,17 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
                     if isinstance(p, Qt.CheckState):
                         # size = style.sizeFromContents(QStyle.PE_IndicatorCheckBox, o, QSize(), None)
                         o.rect = QRect(x0, y0, h, h)
-                        o.state = {Qt.Unchecked: QStyle.State_Off,
-                                   Qt.Checked: QStyle.State_On,
-                                   Qt.PartiallyChecked: QStyle.State_NoChange}[p]
-                        o.state = o.state | QStyle.State_Enabled
+                        o.state = {Qt.CheckState.Unchecked: QStyle.StateFlag.State_Off,
+                                   Qt.CheckState.Checked: QStyle.StateFlag.State_On,
+                                   Qt.CheckState.PartiallyChecked: QStyle.StateFlag.State_NoChange}[p]
+                        o.state = o.state | QStyle.StateFlag.State_Enabled
 
                         check_option = QStyleOptionButton()
                         check_option.state = o.state  # Checkbox is enabled
 
                         # Set the geometry of the checkbox within the item
                         check_option.rect = option.rect
-                        QApplication.style().drawControl(QStyle.CE_CheckBox, check_option, painter)
+                        QApplication.style().drawControl(QStyle.ControlElement.CE_CheckBox, check_option, painter)
 
                     elif isinstance(p, QPixmap):
                         o.rect = QRect(x0, y0, h, h)
@@ -1342,16 +1342,16 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
                         # Use the palette from option to get correct colors
                         palette = option.palette
                         # Determine the appropriate text role based on selection state
-                        if option.state & QStyle.State_Selected:
-                            textRole = QPalette.HighlightedText
+                        if option.state & QStyle.StateFlag.State_Selected:
+                            textRole = QPalette.ColorRole.HighlightedText
                         elif isinstance(foreground_color, QColor):
                             # If item has custom foreground color, use it
-                            palette.setColor(QPalette.Text, foreground_color)
-                            textRole = QPalette.Text
+                            palette.setColor(QPalette.ColorRole.Text, foreground_color)
+                            textRole = QPalette.ColorRole.Text
                         else:
-                            textRole = QPalette.Text
-                        enabled = option.state & QStyle.State_Enabled
-                        style.drawItemText(painter, o.rect, Qt.AlignLeft, palette, enabled, p, textRole=textRole)
+                            textRole = QPalette.ColorRole.Text
+                        enabled = option.state & QStyle.StateFlag.State_Enabled
+                        style.drawItemText(painter, o.rect, Qt.AlignmentFlag.AlignLeft, palette, enabled, p, textRole=textRole)
 
                     else:
                         raise NotImplementedError(f'Does not support painting of "{p}"')
@@ -1388,7 +1388,7 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
         nameStyleColumn = self.bridge().cnPlotStyle
 
         for c in range(self.mTreeView.model().columnCount()):
-            cname = self.mTreeView.model().headerData(c, Qt.Horizontal, Qt.DisplayRole)
+            cname = self.mTreeView.model().headerData(c, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole)
             if cname == nameStyleColumn:
                 for r in range(idx0, idx1 + 1):
                     idx = self.mTreeView.model().index(r, c, parent=parent)
@@ -1398,7 +1398,7 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
         # Get the default size hint
         default_size = super().sizeHint(option, index)
 
-        item = index.data(Qt.UserRole)
+        item = index.data(Qt.ItemDataRole.UserRole)
         if isinstance(item, StyleItem):
             y = max(default_size.height(), item.heightHint())
             return QSize(default_size.width(), y)
@@ -1413,7 +1413,7 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
         w = None
         editor = None
         if index.isValid():
-            item: QStandardItem = index.data(Qt.UserRole)
+            item: QStandardItem = index.data(Qt.ItemDataRole.UserRole)
 
             # default
             if isinstance(item, PropertyItem):
@@ -1444,7 +1444,7 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
         if not index.isValid():
             return
 
-        item = index.data(Qt.UserRole)
+        item = index.data(Qt.ItemDataRole.UserRole)
         if isinstance(item, PropertyItem):
             item.setEditorData(editor, index)
 
@@ -1472,11 +1472,11 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
 
     def setModelData(self, w: QWidget, model: QAbstractItemModel, index: QModelIndex):
 
-        item = index.data(Qt.UserRole)
+        item = index.data(Qt.ItemDataRole.UserRole)
         if isinstance(item, PropertyItem):
             item.setModelData(w, model, index)
         elif isinstance(item, TPVisGroup) and isinstance(w, TemporalProfileLayerFieldComboBox):
-            icon = w.currentData(Qt.DecorationRole)
+            icon = w.currentData(Qt.ItemDataRole.DecorationRole)
             w: TemporalProfileLayerFieldComboBox
             lyr, field = w.layerField()
             if isinstance(lyr, QgsVectorLayer) and field:
@@ -1493,7 +1493,7 @@ class PlotSettingsProxyModel(QSortFilterProxyModel):
     def __init__(self, *args, **kwds):
         super().__init__(*args, **kwds)
 
-        self.setFilterCaseSensitivity(Qt.CaseInsensitive)
+        self.setFilterCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
         self.setFilterKeyColumn(-1)  # search filter uses all columns
 
     def filterAcceptsRow(self, row: int, parent: QModelIndex):

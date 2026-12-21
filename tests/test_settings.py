@@ -72,7 +72,7 @@ class TestSettings(EOTSVTestCase):
         from qgis.utils import iface
         # registerOptionsWidgetFactory()
         d = iface.showOptionsDialog(currentPage='')
-        d.exec_()
+        d.exec()
         # unregisterOptionsWidgetFactory()
 
     def test_SensorMatching(self):

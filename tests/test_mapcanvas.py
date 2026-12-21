@@ -99,7 +99,7 @@ class TestMapCanvas(EOTSVTestCase):
     def test_mapcanvasInfoItem(self):
 
         mc = MapCanvas()
-        vl = TestObjects.createVectorLayer(QgsWkbTypes.Polygon)
+        vl = TestObjects.createVectorLayer(QgsWkbTypes.Type.Polygon)
         mc.setLayers([vl])
         mc.setDestinationCrs(vl.crs())
         mc.setExtent(mc.fullExtent())

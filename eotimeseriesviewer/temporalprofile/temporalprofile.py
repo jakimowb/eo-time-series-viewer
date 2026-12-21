@@ -26,7 +26,7 @@ from qgis.PyQt.QtWidgets import QComboBox, QGroupBox, QHBoxLayout, QLabel, QVBox
 from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsEditorWidgetSetup, \
     QgsFeature, QgsField, QgsFieldFormatter, QgsFieldFormatterRegistry, QgsFields, QgsIconUtils, QgsMapLayer, \
     QgsMapLayerModel, QgsPointXY, QgsProject, QgsRasterDataProvider, QgsRasterLayer, QgsTask, QgsVectorFileWriter, \
-    QgsVectorLayer
+    QgsVectorLayer, NULL
 from qgis.gui import QgsEditorConfigWidget, QgsEditorWidgetFactory, QgsEditorWidgetRegistry, QgsEditorWidgetWrapper, \
     QgsGui
 
@@ -89,7 +89,7 @@ class TemporalProfileEditorWidgetWrapper(QgsEditorWidgetWrapper):
         super(TemporalProfileEditorWidgetWrapper, self).__init__(vl, fieldIdx, editor, parent)
         self.mWidget: Optional[QWidget] = None
 
-        self.mLastValue: QVariant = QVariant()
+        self.mLastValue: QVariant = NULL
 
     def createWidget(self, parent: QWidget):
         # log('createWidget')
@@ -864,7 +864,7 @@ class LoadTemporalProfileSubTask(QgsTask):
             dtg = ImageDateUtils.dateTimeFromLayer(lyr)
             if not dtg:
                 return None, f'Unable to load date-time from {lyr}'
-            dtg = dtg.toString(Qt.ISODate)
+            dtg = dtg.toString(Qt.DateFormat.ISODate)
             # self.mdCache[lyr.source()] = (sid, dtg)
 
             if lyr.crs() == crs:
@@ -1111,9 +1111,9 @@ class TemporalProfileLayerFieldModel(QAbstractListModel):
     def rowCount(self, parent=QModelIndex()):
         return len(self.mItems)
 
-    def data(self, index: QModelIndex, role=Qt.DisplayRole):
+    def data(self, index: QModelIndex, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
-            return QVariant()
+            return NULL
 
         c = index.column()
         item = self.mItems[index.row()]
@@ -1124,24 +1124,24 @@ class TemporalProfileLayerFieldModel(QAbstractListModel):
             return None
 
         field: QgsField = layer.fields()[fieldName]
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             # Display "Layer Name - Field Name"
             return f'{layer.name()}: "{fieldName}"'
-        elif role == Qt.ToolTipRole:
+        elif role == Qt.ItemDataRole.ToolTipRole:
             # Tooltip: Layer Name, Layer ID, Field Name, Field Type
             return (f"Layer: {layer.name()}<br>"
                     f"ID: {layer.id().strip()})<br>"
                     f'Source: {layer.source()}<br>'
                     f'Field: "{field.name()}" {field.displayType(True)}')
-        elif role == Qt.DecorationRole:
+        elif role == Qt.ItemDataRole.DecorationRole:
             return QgsIconUtils.iconForLayer(layer)
-        elif role == Qt.UserRole:
+        elif role == Qt.ItemDataRole.UserRole:
             # Return the field name
             return layer, field
-        elif role == Qt.UserRole + 1:
+        elif role == Qt.ItemDataRole.UserRole + 1:
             # Return the layer
             return layer
-        elif role == Qt.UserRole + 2:
+        elif role == Qt.ItemDataRole.UserRole + 2:
             # Return the QgsField object
             return field
         return None
@@ -1149,9 +1149,9 @@ class TemporalProfileLayerFieldModel(QAbstractListModel):
     def roleNames(self):
         """Define custom roles for the model."""
         roles = super().roleNames()
-        roles[Qt.UserRole] = b"layer_field"
-        roles[Qt.UserRole + 1] = b"layer"
-        roles[Qt.UserRole + 2] = b"field"
+        roles[Qt.ItemDataRole.UserRole] = b"layer_field"
+        roles[Qt.ItemDataRole.UserRole + 1] = b"layer"
+        roles[Qt.ItemDataRole.UserRole + 2] = b"field"
         return roles
 
 
@@ -1182,7 +1182,7 @@ class TemporalProfileLayerFieldComboBox(QComboBox):
         if self.currentIndex() < 0:
             return None, None
         else:
-            return self.currentData(Qt.UserRole)
+            return self.currentData(Qt.ItemDataRole.UserRole)
 
     def setLayerField(self, layer: Union[QgsVectorLayer, str], field: Union[QgsField, str]) -> bool:
         if isinstance(layer, QgsMapLayer):
@@ -1192,7 +1192,7 @@ class TemporalProfileLayerFieldComboBox(QComboBox):
             field = field.name()
 
         for i in range(self.count()):
-            lyr, fn = self.itemData(i, Qt.UserRole)
+            lyr, fn = self.itemData(i, Qt.ItemDataRole.UserRole)
             lyr = lyr.id()
             fn = fn.name()
             if lyr == layer and fn == field:

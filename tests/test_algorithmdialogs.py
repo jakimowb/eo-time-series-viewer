@@ -28,7 +28,7 @@ class AlgorithmDialogTests(EOTSVTestCase):
         context.setProject(eotsv.project())
 
         d = AlgorithmDialog(alg, context=context, iface=eotsv)
-        d.exec_()
+        d.exec()
 
         results = d.results()
         layer = QgsProcessingUtils.mapLayerFromString(results[ReadTemporalProfiles.OUTPUT], context)
@@ -59,7 +59,7 @@ class AlgorithmDialogTests(EOTSVTestCase):
         context.setProject(eotsv.project())
 
         d = BatchAlgorithmDialog(alg, context=context, iface=eotsv)
-        d.exec_()
+        d.exec()
 
         self.showGui(eotsv.ui)
         eotsv.close()

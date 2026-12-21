@@ -10,11 +10,10 @@ from typing import Any, List, Optional
 from osgeo import gdal
 from qgis.gui import QgsColorButton, QgsFileWidget, QgsFilterLineEdit, QgsOptionsPageWidget, QgsOptionsWidgetFactory
 from qgis.PyQt.QtCore import pyqtSignal, QAbstractTableModel, QItemSelection, QItemSelectionModel, QModelIndex, \
-    QSortFilterProxyModel, Qt
+    QSortFilterProxyModel, Qt, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QIcon
 # PyQGIS
 from qgis.core import QgsApplication
-from qgis.PyQt.Qt import QUrl
 
 from eotimeseriesviewer.spectralindices import SpectralIndexBandIdentifierModel, SpectralIndexConstantModel, \
     SpectralIndexModel, SpectralIndexProxyModel
@@ -60,9 +59,9 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
         self.cbSensorMatchingWavelength.setToolTip(SensorMatching.tooltip(SensorMatching.WL))
         self.cbSensorMatchingSensorName.setToolTip(SensorMatching.tooltip(SensorMatching.NAME))
 
-        self.mFileWidgetScreenshots.setStorageMode(QgsFileWidget.GetDirectory)
-        self.mFileWidgetRasterSources.setStorageMode(QgsFileWidget.GetDirectory)
-        self.mFileWidgetVectorSources.setStorageMode(QgsFileWidget.GetDirectory)
+        self.mFileWidgetScreenshots.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
+        self.mFileWidgetRasterSources.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
+        self.mFileWidgetVectorSources.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
 
         self.mSensorSpecsModel = SensorSettingsTableModel()
         self.mSensorSpecsProxyModel = QSortFilterProxyModel()
@@ -103,7 +102,7 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
 
         # load previously saved settings
         self.loadSettings()
-        self.listWidget.setCurrentRow(0, QItemSelectionModel.Select)
+        self.listWidget.setCurrentRow(0, QItemSelectionModel.SelectionFlag.Select)
 
     def updateShortcutsLabel(self):
         shortcuts = self.spectralIndexModel.shortcuts()
@@ -118,7 +117,7 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
         if filter is None:
             filter = self.mSpectralIndexFilter.text()
 
-        caseSense = Qt.CaseSensitive if self.btnSpectralIndexFilterCaseSensitive.isChecked() else Qt.CaseInsensitive
+        caseSense = Qt.CaseSensitivity.CaseSensitive if self.btnSpectralIndexFilterCaseSensitive.isChecked() else Qt.CaseSensitivity.CaseInsensitive
         self.spectralIndexProxyModel.setFilterCaseSensitivity(caseSense)
 
         if self.btnSpectralIndexFilterUseRegEx.isChecked():
@@ -134,7 +133,7 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
         toRemove = []
         for r in sm.selectedRows():
             srcIdx = self.tableViewSensorSettings.model().mapToSource(r)
-            sensor = srcIdx.data(role=Qt.UserRole)
+            sensor = srcIdx.data(role=Qt.ItemDataRole.UserRole)
             if isinstance(sensor, SensorInstrument):
                 toRemove.append(sensor)
         if len(toRemove) > 0:
@@ -413,18 +412,18 @@ class SensorSettingsTableModel(QAbstractTableModel):
         return len(self.columnNames())
 
     def flags(self, index: QModelIndex):
-        flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+        flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
         cn = self.columnNames()[index.column()]
         if cn == self.mCNName:
-            flags = flags | Qt.ItemIsEditable
+            flags = flags | Qt.ItemFlag.ItemIsEditable
 
         return flags
 
     def headerData(self, section, orientation, role):
         assert isinstance(section, int)
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.columnNames()[section]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return section + 1
         else:
             return None
@@ -461,22 +460,22 @@ class SensorSettingsTableModel(QAbstractTableModel):
         sensor = self.sensor(index)
         cn = self.columnNames()[index.column()]
 
-        if role in [Qt.DisplayRole, Qt.EditRole]:
+        if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole]:
             if cn == self.mCNName:
                 return sensor.name()
             if cn == self.mCNKey:
                 return self.sensorIDDisplayString(sensor)
 
-        if role in [Qt.ToolTipRole]:
+        if role in [Qt.ItemDataRole.ToolTipRole]:
             if cn == self.mCNName:
                 return sensor.name()
             if cn == self.mCNKey:
                 return sensor.id().replace(', "', '\n "')
 
-        if role == Qt.BackgroundColorRole and not (self.flags(index) & Qt.ItemIsEditable):
+        if role == Qt.ItemDataRole.BackgroundRole and not (self.flags(index) & Qt.ItemFlag.ItemIsEditable):
             return QColor('gray')
 
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             return sensor
 
         return None

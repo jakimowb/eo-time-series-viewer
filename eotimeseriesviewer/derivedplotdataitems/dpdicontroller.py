@@ -254,7 +254,7 @@ class DPDIControllerModel(QObject):
         if isinstance(self.mExampleFolder, Path):
             d.setExampleFolder(self.mExampleFolder)
 
-        if d.exec_() == QDialog.Accepted:
+        if d.exec() == QDialog.DialogCode.Accepted:
             d.updateModel(self)
 
     def setExampleFolder(self, path: Union[str, Path]):
@@ -507,7 +507,7 @@ class DPDIControllerSettingsDialog(QDialog):
 
         loadUi(UI_DIR / 'dpdicontrollersettingsdialog.ui', self)
         self.setWindowTitle('Derived Plot Data Item Settings')
-        self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
 
         path_help = UI_DIR / 'controllerhelp.md'
         if path_help.is_file():
@@ -536,7 +536,7 @@ class DPDIControllerSettingsDialog(QDialog):
 
         self.buttonBox.accepted.connect(self.accept)
         self.buttonBox.rejected.connect(self.reject)
-        self.buttonBox.button(QDialogButtonBox.Apply).clicked.connect(self.controllerChanged)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(self.controllerChanged)
 
         self.connectControllerModel(model)
 
@@ -607,10 +607,10 @@ class DPDIControllerSettingsDialog(QDialog):
                 a: QAction = menu.addAction(udf_file.name)
                 a.setToolTip(f'Load {udf_file}')
                 a.triggered.connect(lambda *args, f=udf_file: self.loadUDF(f))
-            self.btnLoadUDF.setPopupMode(QToolButton.MenuButtonPopup)
+            self.btnLoadUDF.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
             self.btnLoadUDF.setMenu(menu)
         else:
-            self.btnLoadUDF.setPopupMode(QToolButton.DelayedPopup)
+            self.btnLoadUDF.setPopupMode(QToolButton.ToolButtonPopupMode.DelayedPopup)
 
     def currentUDFWidget(self) -> Optional[DPDIControllerSettingsWidget]:
         w = self.mTabWidget.currentWidget()

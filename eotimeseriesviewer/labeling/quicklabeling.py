@@ -236,10 +236,10 @@ def setQuickClassInfo(vectorLayer: QgsVectorLayer,
 
         if isinstance(classInfo, ClassInfo):
             value = None
-            if field.type() == QMetaType.QString:
+            if field.type() == QMetaType.Type.QString:
                 value = str(classInfo.name())
-            elif field.type() in [QMetaType.Int, QMetaType.Long, QMetaType.LongLong,
-                                  QMetaType.UInt, QMetaType.ULong, QMetaType.ULongLong]:
+            elif field.type() in [QMetaType.Type.Int, QMetaType.Type.Long, QMetaType.Type.LongLong,
+                                  QMetaType.Type.UInt, QMetaType.Type.ULong, QMetaType.Type.ULongLong]:
                 value = classInfo.label()
 
             if value is not None:

@@ -157,12 +157,12 @@ class SpectralIndexConstantModel(QAbstractTableModel):
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal:
-            if role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal:
+            if role == Qt.ItemDataRole.DisplayRole:
                 return self.mColumnNames.get(col)
-            if role == Qt.ToolTipRole:
+            if role == Qt.ItemDataRole.ToolTipRole:
                 return self.mColumnToolTips.get(col)
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return str(col)
         return None
 
@@ -172,11 +172,11 @@ class SpectralIndexConstantModel(QAbstractTableModel):
             return None
 
         info = self.mConstantDefinitions[list(self.mConstantDefinitions.keys())[index.row()]]
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             return info
 
         c = index.column()
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             if c == self.cIdentifier:
                 return info['short_name']
             if c == self.cDescription:
@@ -233,10 +233,10 @@ class SpectralIndexBandIdentifierModel(QAbstractTableModel):
     def flags(self, index):
         if index.isValid():
             # c = index.column()
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             return flags
             # return item.qt_flags(index.column())
-        return Qt.NoItemFlags
+        return Qt.ItemFlag.NoItemFlags
 
     def data(self, index: QModelIndex, role: Qt.ItemDataRole):
 
@@ -244,11 +244,11 @@ class SpectralIndexBandIdentifierModel(QAbstractTableModel):
             return None
 
         info = self.mAcronyms[index.row()]
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             return info
 
         c = index.column()
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             if c == self.cIdentifier:
                 return info.identifier
             if c == self.cName:
@@ -269,12 +269,12 @@ class SpectralIndexBandIdentifierModel(QAbstractTableModel):
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal:
-            if role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal:
+            if role == Qt.ItemDataRole.DisplayRole:
                 return self.mColumnNames.get(col)
-            if role == Qt.ToolTipRole:
+            if role == Qt.ItemDataRole.ToolTipRole:
                 return self.mColumnToolTips.get(col)
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return str(col)
         return None
 
@@ -429,17 +429,17 @@ class SpectralIndexModel(QAbstractTableModel):
 
     def flags(self, index: QModelIndex):
         if index.isValid():
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             if index.column() == self.cShortName:
-                flags = flags | Qt.ItemIsUserCheckable
+                flags = flags | Qt.ItemFlag.ItemIsUserCheckable
             return flags
-        return Qt.NoItemFlags
+        return Qt.ItemFlag.NoItemFlags
 
     def headerData(self, section, orientation, role=None):
 
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.mColumnNames[section]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return section + 1
         return None
 
@@ -453,9 +453,9 @@ class SpectralIndexModel(QAbstractTableModel):
         sidx: dict = self._indices[row]
 
         changed = False
-        if col == self.cShortName and role == Qt.CheckStateRole:
+        if col == self.cShortName and role == Qt.ItemDataRole.CheckStateRole:
             short_name = sidx['short_name']
-            if value == Qt.Checked:
+            if value == Qt.CheckState.Checked:
                 self.mShortcuts.add(short_name)
             else:
                 if short_name in self.mShortcuts:
@@ -475,7 +475,7 @@ class SpectralIndexModel(QAbstractTableModel):
 
         sidx: dict = self._indices[row]
 
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             if col == self.cShortName:
                 return sidx.get('short_name')
             if col == self.cLongName:
@@ -490,7 +490,7 @@ class SpectralIndexModel(QAbstractTableModel):
                 # return f'<a href="{uri}">{uri}</a>'
             if col == self.cFormula:
                 return sidx.get('formula')
-        if role == Qt.ToolTipRole:
+        if role == Qt.ItemDataRole.ToolTipRole:
             uri = sidx.get('reference')
             tt = [
                 f'<b>{sidx.get("short_name")}</b>',
@@ -502,10 +502,10 @@ class SpectralIndexModel(QAbstractTableModel):
             ]
             return '<br>'.join(tt)
 
-        if role == Qt.CheckStateRole:
+        if role == Qt.ItemDataRole.CheckStateRole:
             if col == self.cShortName:
                 sn = sidx.get('short_name')
-                return Qt.Checked if sn in self.mShortcuts else Qt.Unchecked
+                return Qt.CheckState.Checked if sn in self.mShortcuts else Qt.CheckState.Unchecked
 
         return None
 

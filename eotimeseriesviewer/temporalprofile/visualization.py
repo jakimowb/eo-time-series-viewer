@@ -101,7 +101,7 @@ class _SensorPoints(pg.PlotDataItem):
 
     # On right-click, raise the context menu
     def mouseClickEvent(self, ev):
-        if ev.button() == Qt.RightButton:
+        if ev.button() == Qt.MouseButton.RightButton:
             if self.raiseContextMenu(ev):
                 ev.accept()
 
@@ -135,7 +135,7 @@ class _SensorPoints(pg.PlotDataItem):
 
             alpha = QWidgetAction(self.menu)
             alphaSlider = QSlider()
-            alphaSlider.setOrientation(Qt.Horizontal)
+            alphaSlider.setOrientation(Qt.Orientation.Horizontal)
             alphaSlider.setMaximum(255)
             alphaSlider.setValue(255)
             alphaSlider.valueChanged.connect(self.setAlpha)
@@ -569,7 +569,7 @@ class TemporalProfileVisualization(QObject):
             m = self.mTreeView.model()
             for r in range(m.rowCount()):
                 idx = m.index(r, 0)
-                item = m.data(idx, Qt.UserRole)
+                item = m.data(idx, Qt.ItemDataRole.UserRole)
                 if isinstance(item, TPVisGroup) and item.mLayerID == lid:
                     sm: QItemSelectionModel = self.mTreeView.selectionModel()
                     sm.select(idx,
@@ -596,7 +596,7 @@ class TemporalProfileVisualization(QObject):
         indices = self.mTreeView.selectedIndexes()
         selected = []
         for idx in indices:
-            item = idx.data(Qt.UserRole)
+            item = idx.data(Qt.ItemDataRole.UserRole)
             if isinstance(item, TPVisGroup) and item not in selected:
                 selected.append(item)
         return selected

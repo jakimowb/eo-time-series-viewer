@@ -2,7 +2,7 @@
 
 
 export CI=True
-export PYQTGRAPH_QT_LIB=PyQt5
+export PYQTGRAPH_QT_LIB=PyQt6
 export QT_QPA_PLATFORM=offscreen
 # export QT_DEBUG_PLUGINS=True
 # export QT_FATAL_WARNINGS=True
@@ -12,9 +12,7 @@ REPO_ROOT=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )/.
 cd $REPO_ROOT
 
 export PYTHONPATH="${PYTHONPATH}"\
-":$(pwd)"\
-":/usr/share/qgis/python/plugins"
-
+":$(pwd)"
 cd $REPO_ROOT
 pwd
 rm -Rf test-outputs

@@ -37,4 +37,4 @@ def run():
 
 if __name__ == '__main__':
     run()
-    QgsApplication.instance().exec_()
+    QgsApplication.instance().exec()

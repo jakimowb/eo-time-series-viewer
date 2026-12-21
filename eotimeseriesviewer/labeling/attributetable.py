@@ -25,10 +25,10 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
         self.mActionPreviousFeature: QAction = QAction('Previous Feature', parent=self)
         self.mActionNextFeature.setIcon(QIcon(':/images/themes/default/mActionArrowDown.svg'))
         self.mActionPreviousFeature.setIcon(QIcon(':/images/themes/default/mActionArrowUp.svg'))
-        self.mActionNextFeature.setShortcuts([QKeySequence(QKeySequence.MoveToNextLine),
-                                              QKeySequence(Qt.Key_S)])
-        self.mActionPreviousFeature.setShortcuts([QKeySequence(QKeySequence.MoveToPreviousLine),
-                                                  QKeySequence(Qt.Key_W)])
+        self.mActionNextFeature.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToNextLine),
+                                              QKeySequence(Qt.Key.Key_S)])
+        self.mActionPreviousFeature.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToPreviousLine),
+                                                  QKeySequence(Qt.Key.Key_W)])
 
         self.mActionNextFeature.triggered.connect(self.onGotoNextFeature)
         self.mActionPreviousFeature.triggered.connect(self.onGotoPreviousFeature)
@@ -145,8 +145,8 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
 
     def onShowContextMenu(self, menu: QMenu, idx: QModelIndex):
 
-        fid = idx.data(QgsAttributeTableModel.FeatureIdRole)
-        fieldIdx = idx.data(QgsAttributeTableModel.FieldIndexRole)
+        fid = idx.data(QgsAttributeTableModel.CustomRole.FeatureIdRole)
+        fieldIdx = idx.data(QgsAttributeTableModel.CustomRole.FieldIndexRole)
         lyr = self.mLayer
         if not isinstance(lyr, QgsVectorLayer):
             return
@@ -176,7 +176,7 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
 
                 # add temporal options
                 if isinstance(datetime, QDateTime):
-                    date_string = datetime.toString(Qt.ISODate)
+                    date_string = datetime.toString(Qt.DateFormat.ISODate)
                     a1 = QAction('Move time to', menu)
                     a1.setToolTip(f'Moves the current date to {date_string}')
                     a1.triggered.connect(lambda *args, d=datetime:
@@ -197,15 +197,15 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
 
     def selectBehaviour(self) -> QgsVectorLayer.SelectBehavior:
         if self.mOptionSelectionSetSelection.isChecked():
-            return QgsVectorLayer.SetSelection
+            return QgsVectorLayer.SelectBehavior.SetSelection
         elif self.mOptionSelectionAddToSelection.isChecked():
-            return QgsVectorLayer.AddToSelection
+            return QgsVectorLayer.SelectBehavior.AddToSelection
         elif self.mOptionSelectionIntersectSelection.isChecked():
-            return QgsVectorLayer.IntersectSelection
+            return QgsVectorLayer.SelectBehavior.IntersectSelection
         elif self.mOptionRemoveFromSelection.isChecked():
-            return QgsVectorLayer.RemoveFromSelection
+            return QgsVectorLayer.SelectBehavior.RemoveFromSelection
         else:
-            return QgsVectorLayer.SetSelection
+            return QgsVectorLayer.SelectBehavior.SetSelection
 
     def onSelectBehaviourOptionTriggered(self):
 
@@ -328,9 +328,9 @@ class LabelAttributeTableModel(QAbstractTableModel):
             field = self.mVectorLayer.fields().at(i)
             idx = self.field2index(field)
 
-            self.setData(self.createIndex(idx.row(), 2), attributeType, role=Qt.EditRole)
+            self.setData(self.createIndex(idx.row(), 2), attributeType, role=Qt.ItemDataRole.EditRole)
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role is None or not index.isValid():
             return None
 
@@ -343,7 +343,7 @@ class LabelAttributeTableModel(QAbstractTableModel):
         setup = self.mVectorLayer.editorWidgetSetup(index.row())
         assert isinstance(setup, QgsEditorWidgetSetup)
 
-        if role == Qt.DisplayRole or role == Qt.ToolTipRole:
+        if role == Qt.ItemDataRole.DisplayRole or role == Qt.ItemDataRole.ToolTipRole:
             if columnName == self.cnField:
                 value = field.name()
             elif columnName == self.cnFieldType:
@@ -353,7 +353,7 @@ class LabelAttributeTableModel(QAbstractTableModel):
                 value = fac.name()
             else:
                 s = ""
-        elif role == Qt.UserRole:
+        elif role == Qt.ItemDataRole.UserRole:
             value = setup
         return value
 
@@ -370,7 +370,7 @@ class LabelAttributeTableModel(QAbstractTableModel):
         assert isinstance(setup, QgsEditorWidgetSetup)
 
         changed = False
-        if columnName == self.cnLabel and role == Qt.EditRole:
+        if columnName == self.cnLabel and role == Qt.ItemDataRole.EditRole:
             if isinstance(value, str):
                 setup = QgsEditorWidgetSetup(value, {})
                 self.mVectorLayer.setEditorWidgetSetup(index.row(), setup)
@@ -389,18 +389,18 @@ class LabelAttributeTableModel(QAbstractTableModel):
 
     def flags(self, index):
         if index.isValid():
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             if self.columnName(index) == self.cnLabel:
-                flags = flags | Qt.ItemIsEditable
+                flags = flags | Qt.ItemFlag.ItemIsEditable
             return flags
         return None
 
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.mColumnNames[col]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col
         return None
 
@@ -461,10 +461,10 @@ class LabelAttributeTypeWidgetDelegate(QStyledItemDelegate):
         w = None
         if index.isValid() and isinstance(model, LabelAttributeTableModel):
             if cname == model.cnLabel and isinstance(editor, QComboBox):
-                key = model.data(index, role=Qt.UserRole)
+                key = model.data(index, role=Qt.ItemDataRole.UserRole)
                 i = -1
                 for i in range(editor.count()):
-                    if editor.itemData(i, role=Qt.UserRole) == key:
+                    if editor.itemData(i, role=Qt.ItemDataRole.UserRole) == key:
                         editor.setCurrentIndex(i)
                         break
 
@@ -475,4 +475,4 @@ class LabelAttributeTypeWidgetDelegate(QStyledItemDelegate):
         cname = model.columnName(index)
         if index.isValid() and isinstance(model, LabelAttributeTableModel):
             if cname == model.cnLabel and isinstance(w, QComboBox):
-                model.setData(index, w.currentData(Qt.UserRole), Qt.EditRole)
+                model.setData(index, w.currentData(Qt.ItemDataRole.UserRole), Qt.ItemDataRole.EditRole)

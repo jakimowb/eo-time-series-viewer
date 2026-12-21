@@ -22,7 +22,6 @@ import inspect
 import os
 from pathlib import Path
 
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotDataItem
 from qgis.PyQt.QtGui import QIcon
 from qgis.core import Qgis, QgsApplication
 
@@ -85,10 +84,10 @@ def debugLog(msg: str = '', skip_prefix: bool = False):
             prefix = f'{stack_class}.{FOI.function}: {os.path.basename(FOI.filename)}:{FOI.lineno}:'
 
         msg = f'DEBUG::{prefix}{msg}'
-        QgsApplication.messageLog().logMessage(msg, tag=LOG_MESSAGE_TAG, level=Qgis.Info)
+        QgsApplication.messageLog().logMessage(msg, tag=LOG_MESSAGE_TAG, level=Qgis.MessageLevel.Info)
 
 
-def messageLog(msg, level=Qgis.Info):
+def messageLog(msg, level=Qgis.MessageLevel.Info):
     """
     Writes a log message to the QGIS EO TimeSeriesViewer log
     :param msg: log message string

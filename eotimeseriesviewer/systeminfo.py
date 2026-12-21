@@ -96,9 +96,9 @@ class MapLayerRegistryModel(QAbstractTableModel):
         return [self.cID, self.cPID, self.cName, self.cType, self.cSrc]
 
     def headerData(self, col, orientation, role):
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.columnNames()[col]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col
         return None
 
@@ -107,7 +107,7 @@ class MapLayerRegistryModel(QAbstractTableModel):
             """
         self.layoutAboutToBeChanged.emit()
         columnName = self.columnNames()[col]
-        rev = order == Qt.DescendingOrder
+        rev = order == Qt.SortOrder.DescendingOrder
         sortedLyers = None
 
         if columnName == self.cName:
@@ -151,7 +151,7 @@ class MapLayerRegistryModel(QAbstractTableModel):
         lyrs = [self.idx2lyr(i) for i in indices]
         return [l for l in lyrs if isinstance(l, QgsMapLayer)]
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role is None or not index.isValid():
             return None
 
@@ -159,7 +159,7 @@ class MapLayerRegistryModel(QAbstractTableModel):
         lyr = self.idx2lyr(index)
         value = None
         assert isinstance(lyr, QgsMapLayer)
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             if columnName == self.cPID:
                 value = id(lyr)
             elif columnName == self.cID:
@@ -171,7 +171,7 @@ class MapLayerRegistryModel(QAbstractTableModel):
             elif columnName in self.cType:
                 value = re.sub('[\'<>]', '', str(type(lyr))).split('.')[-1]
 
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             value = lyr
 
         return value
@@ -179,7 +179,7 @@ class MapLayerRegistryModel(QAbstractTableModel):
     def flags(self, index):
         if index.isValid():
             columnName = self.columnNames()[index.column()]
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             return flags
         return None
 
@@ -217,9 +217,9 @@ class DataLoadingModel(QAbstractTableModel):
         return [self.cName, self.cSamples, self.cLast, self.cMaxAll, self.cAvgAll, self.cMax10, self.cAvg10]
 
     def headerData(self, col, orientation, role):
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.variableNames()[col]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col
         return None
 
@@ -228,7 +228,7 @@ class DataLoadingModel(QAbstractTableModel):
             """
         self.layoutAboutToBeChanged.emit()
         columnName = self.variableNames()[col]
-        rev = order == Qt.DescendingOrder
+        rev = order == Qt.SortOrder.DescendingOrder
         sortedNames = None
         if columnName == self.cName:
             sortedNames = sorted(self.mLoadingTimes.keys(), reverse=rev)
@@ -265,7 +265,7 @@ class DataLoadingModel(QAbstractTableModel):
             return None
         return list(self.mLoadingTimes.keys())[index.row()]
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role is None or not index.isValid():
             return None
 
@@ -273,7 +273,7 @@ class DataLoadingModel(QAbstractTableModel):
         name = self.idx2type(index)
         lTimes = self.mLoadingTimes[name]
         value = None
-        if role in [Qt.DisplayRole, Qt.EditRole]:
+        if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole]:
             if columnName == self.cName:
                 value = name
             elif columnName == self.cSamples:
@@ -291,7 +291,7 @@ class DataLoadingModel(QAbstractTableModel):
                 elif columnName == self.cLast:
                     value = float(lTimes[-1].astype(float))
 
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             value = lTimes
 
         return value
@@ -299,7 +299,7 @@ class DataLoadingModel(QAbstractTableModel):
     def flags(self, index):
         if index.isValid():
             columnName = self.variableNames()[index.column()]
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             return flags
         return None
 
@@ -373,14 +373,14 @@ class SystemInfoDock(QgsDockWidget):
                 elif row != idx.row():
                     lines.append(line)
                     line = []
-                line.append(model.data(idx, role=Qt.DisplayRole))
+                line.append(model.data(idx, role=Qt.ItemDataRole.DisplayRole))
             lines.append(line)
         elif key == 'TABLE':
             for row in range(model.rowCount()):
                 line = []
                 for col in range(model.columnCount()):
                     idx = model.createIndex(row, col)
-                    line.append(model.data(idx, role=Qt.DisplayRole))
+                    line.append(model.data(idx, role=Qt.ItemDataRole.DisplayRole))
             lines.append(line)
         return lines
 

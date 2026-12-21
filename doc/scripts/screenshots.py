@@ -5,8 +5,8 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PyQt5.QtCore import QDateTime, QMetaType, Qt
-from PyQt5.QtWidgets import QDockWidget, QListWidget
+from qgis.PyQt.QtCore import QDateTime, QMetaType, Qt
+from qgis.PyQt.QtWidgets import QDockWidget, QListWidget
 from qgis.PyQt.QtCore import QSize
 from qgis.PyQt.QtWidgets import QApplication, QWidget
 from qgis._core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsField, QgsFields, \
@@ -48,7 +48,7 @@ class CreateScreenshots(EOTSVTestCase):
                 sensorRE = sensor
 
     def test_main_gui(self):
-        DOI = QDateTime.fromString('2014-06-24', Qt.ISODate)
+        DOI = QDateTime.fromString('2014-06-24', Qt.DateFormat.ISODate)
         EOI = QgsRectangle(681557.9600758770247921, -752579.3792036195518449,
                            682637.9600758770247921, -751717.1211391034303233)
         SOI = QSize(1200, 650)
@@ -116,7 +116,7 @@ class CreateScreenshots(EOTSVTestCase):
 
     def test_quick_labeling(self):
 
-        DOI = QDateTime.fromString('2014-06-24', Qt.ISODate)
+        DOI = QDateTime.fromString('2014-06-24', Qt.DateFormat.ISODate)
         eotsv = EOTimeSeriesViewer()
         eotsv.loadExampleTimeSeries(loadAsync=False)
 
@@ -143,7 +143,7 @@ class CreateScreenshots(EOTSVTestCase):
 
     def test_quick_labeling_tp(self):
 
-        DOI = QDateTime.fromString('2014-06-24', Qt.ISODate)
+        DOI = QDateTime.fromString('2014-06-24', Qt.DateFormat.ISODate)
         eotsv = EOTimeSeriesViewer()
         eotsv.loadExampleTimeSeries(loadAsync=False)
 
@@ -169,7 +169,7 @@ class CreateScreenshots(EOTSVTestCase):
         eotsv.close()
 
     def test_quick_labeling_label_groups(self):
-        DOI = QDateTime.fromString('2014-06-24', Qt.ISODate)
+        DOI = QDateTime.fromString('2014-06-24', Qt.DateFormat.ISODate)
         eotsv = EOTimeSeriesViewer()
         eotsv.loadExampleTimeSeries(loadAsync=False)
         eotsv.setMapsPerMapView(4, 1)
@@ -198,24 +198,24 @@ class CreateScreenshots(EOTSVTestCase):
         lyr.setName('land_clearing')
         with edit(lyr):
             lyr.addAttribute(createQuickLabelField(
-                LabelShortcutType.Date, 'def_date', QMetaType.QDate,
+                LabelShortcutType.Date, 'def_date', QMetaType.Type.QDate,
                 group='deforestation'))
             lyr.addAttribute(createQuickLabelField(
-                LabelShortcutType.SourceImage, 'def_img', QMetaType.QString,
+                LabelShortcutType.SourceImage, 'def_img', QMetaType.Type.QString,
                 group='deforestation'))
             lyr.addAttribute(createQuickLabelField(
-                LabelShortcutType.Date, 'bur_date', QMetaType.QDate,
+                LabelShortcutType.Date, 'bur_date', QMetaType.Type.QDate,
                 group='burning'))
             lyr.addAttribute(createQuickLabelField(
-                LabelShortcutType.SourceImage, 'bur_img', QMetaType.QString,
+                LabelShortcutType.SourceImage, 'bur_img', QMetaType.Type.QString,
                 group='burning'))
             lyr.addAttribute(createQuickLabelField(
-                LabelShortcutType.Date, 'til_date', QMetaType.QDate,
+                LabelShortcutType.Date, 'til_date', QMetaType.Type.QDate,
                 group='tilling'))
             lyr.addAttribute(createQuickLabelField(
-                LabelShortcutType.SourceImage, 'til_img', QMetaType.QString,
+                LabelShortcutType.SourceImage, 'til_img', QMetaType.Type.QString,
                 group='tilling'))
-            lyr.addAttribute(QgsField('note', QMetaType.QString))
+            lyr.addAttribute(QgsField('note', QMetaType.Type.QString))
 
         eotsv.addMapLayers([lyr])
 
@@ -231,7 +231,7 @@ class CreateScreenshots(EOTSVTestCase):
 
     def test_FORCE_Data(self):
 
-        DOI = QDateTime.fromString('2017-07-18', Qt.ISODate)
+        DOI = QDateTime.fromString('2017-07-18', Qt.DateFormat.ISODate)
         EOI = QgsRectangle(4328373.3628286831080914, 3192912.9115299843251705,
                            4330201.7091372087597847, 3194741.2578385099768639)
         SOI = QSize(1200, 650)

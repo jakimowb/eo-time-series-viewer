@@ -352,7 +352,7 @@ class PlotSettingsTests(EOTSVTestCase):
         dock.mVis.removeAllLayerConnections()
 
         # combine dock and panel with a splitter
-        splitter = QSplitter(Qt.Horizontal)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(dock)
         splitter.addWidget(panel)
 
