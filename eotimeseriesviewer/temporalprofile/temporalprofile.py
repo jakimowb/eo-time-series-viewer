@@ -11,16 +11,10 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from uuid import uuid4
 
 import numpy as np
+from PyQt6.QtCore import QMetaType
 from osgeo import gdal, osr
 from osgeo.ogr import OGRERR_NONE
-
-from eotimeseriesviewer.dateparser import ImageDateUtils
-from eotimeseriesviewer.qgispluginsupport.qps.qgisenums import QMETATYPE_QSTRING, QMETATYPE_QVARIANTMAP
-from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import UnitLookup
-from eotimeseriesviewer.sensors import sensorIDFromLayer, create_sensor_id
-from eotimeseriesviewer.spectralindices import spectral_index_acronyms, spectral_indices
-from eotimeseriesviewer.tasks import EOTSVTask
-from qgis.PyQt.QtCore import NULL, pyqtSignal, QAbstractListModel, QModelIndex, QSortFilterProxyModel, Qt, QVariant
+from qgis.PyQt.QtCore import pyqtSignal, QAbstractListModel, QModelIndex, QSortFilterProxyModel, Qt, QVariant
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QComboBox, QGroupBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsEditorWidgetSetup, \
@@ -29,6 +23,12 @@ from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoo
     QgsVectorLayer, NULL
 from qgis.gui import QgsEditorConfigWidget, QgsEditorWidgetFactory, QgsEditorWidgetRegistry, QgsEditorWidgetWrapper, \
     QgsGui
+
+from eotimeseriesviewer.dateparser import ImageDateUtils
+from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import UnitLookup
+from eotimeseriesviewer.sensors import sensorIDFromLayer, create_sensor_id
+from eotimeseriesviewer.spectralindices import spectral_index_acronyms, spectral_indices
+from eotimeseriesviewer.tasks import EOTSVTask
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 
 TPF_EDITOR_WIDGET_KEY = 'Temporal Profile'
 TPF_COMMENT = 'Temporal profile data'
-TPF_TYPE = QMETATYPE_QVARIANTMAP
+TPF_TYPE = QMetaType.Type.QVariantMap
 TPF_TYPENAME = 'JSON'
 TPF_SUBTYPE = 10
 TPL_NAME = 'Temporal Profile Layer'
@@ -282,7 +282,7 @@ class TemporalProfileEditorWidgetFactory(QgsEditorWidgetFactory):
         assert isinstance(field, QgsField)
         if TemporalProfileUtils.isProfileField(field):
             return 20
-        elif field.type() in [QMETATYPE_QVARIANTMAP, QMETATYPE_QSTRING]:
+        elif field.type() in [QMetaType.Type.QVariantMap, QMetaType.Type.QString]:
             return 5
         else:
             return 0
@@ -409,7 +409,7 @@ class TemporalProfileUtils(object):
                          feature: QgsFeature,
                          sensor_expressions: Dict[str, Any],
                          sensor_specs: Optional[Dict[str, Any]] = None) \
-            -> dict:
+        -> dict:
         """
         Applies the sensor expressions to the temporal profile data and returns the results
         in a dictionary, i.e. timestamps, y-values, and sensor indices
@@ -639,14 +639,14 @@ class TemporalProfileUtils(object):
         return data
 
     @classmethod
-    def createProfileField(cls, name: str, field_type=QMETATYPE_QVARIANTMAP) -> QgsField:
+    def createProfileField(cls, name: str, field_type=QMetaType.Type.QVariantMap) -> QgsField:
         """
         Creates a QgsField for temporal profiles
         :param name: field name (e.g. 'profile')
         :return: QgsField
         """
-        assert field_type in [QMETATYPE_QVARIANTMAP, QMETATYPE_QSTRING]
-        field = QgsField(name, type=QMETATYPE_QVARIANTMAP, typeName=TPF_TYPENAME, subType=TPF_SUBTYPE)
+        assert field_type in [QMetaType.Type.QVariantMap, QMetaType.Type.QString]
+        field = QgsField(name, type=QMetaType.Type.QVariantMap, typeName=TPF_TYPENAME, subType=TPF_SUBTYPE)
         field.setEditorWidgetSetup(cls.widgetSetup())
         field.setComment(TPF_COMMENT)
         return field
@@ -714,7 +714,7 @@ class TemporalProfileUtils(object):
 
         fields = QgsFields()
         fields.append(TemporalProfileUtils.createProfileField('profile'))
-        fields.append(QgsField(name='notes', type=QMETATYPE_QSTRING))
+        fields.append(QgsField(name='notes', type=QMetaType.Type.QString))
 
         wkbType = Qgis.WkbType.Point
         crs = QgsCoordinateReferenceSystem('EPSG:4326')

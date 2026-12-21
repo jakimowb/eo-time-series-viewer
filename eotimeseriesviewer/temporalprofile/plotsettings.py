@@ -3,19 +3,7 @@ import json
 import logging
 from typing import Any, Dict, List, Optional, Union
 
-from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import showLayerPropertiesDialog
-from eotimeseriesviewer.qgispluginsupport.qps.plotstyling.plotstyling import PlotStyle, PlotStyleButton, \
-    PlotStyleDialog, PlotStyleWidget
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph.graphicsItems.ScatterPlotItem import drawSymbol
-from eotimeseriesviewer.qgispluginsupport.qps.speclib.gui.spectrallibraryplotmodelitems import PlotStyleItem, \
-    PropertyItem, PropertyItemBase, PropertyItemGroup, PropertyLabel, QgsPropertyItem, QgsPropertyItemBool
-from eotimeseriesviewer.sensors import SensorInstrument
-from eotimeseriesviewer.settings.settings import EOTSVSettingsManager
-from eotimeseriesviewer.spectralindices import spectral_indices
-from eotimeseriesviewer.temporalprofile.datetimeplot import DateTimePlotWidget
-from eotimeseriesviewer.temporalprofile.pythoncodeeditor import FieldPythonExpressionWidget
-from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileLayerFieldComboBox, TemporalProfileUtils
-from eotimeseriesviewer.timeseries.timeseries import TimeSeries
+from pyqtgraph.graphicsItems.ScatterPlotItem import drawSymbol
 from qgis.PyQt.QtCore import QObject
 from qgis.PyQt.QtCore import pyqtSignal, QAbstractItemModel, QModelIndex, QRect, QSize, QSortFilterProxyModel, Qt
 from qgis.PyQt.QtGui import QColor, QContextMenuEvent, QFontMetrics, QIcon, QPainter, QPainterPath, QPalette, QPen, \
@@ -26,6 +14,19 @@ from qgis.core import QgsExpressionContext, QgsExpressionContextGenerator, QgsEx
     QgsExpressionContextUtils, QgsFeature, QgsField, QgsFieldModel, QgsGeometry, QgsProject, QgsProperty, \
     QgsPropertyDefinition, QgsVectorLayer
 from qgis.gui import QgsFieldExpressionWidget
+
+from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import showLayerPropertiesDialog
+from eotimeseriesviewer.qgispluginsupport.qps.plotstyling.plotstyling import PlotStyle, PlotStyleButton, \
+    PlotStyleDialog, PlotStyleWidget
+from eotimeseriesviewer.qgispluginsupport.qps.speclib.gui.spectrallibraryplotmodelitems import PlotStyleItem, \
+    PropertyItem, PropertyItemBase, PropertyItemGroup, PropertyLabel, QgsPropertyItem, QgsPropertyItemBool
+from eotimeseriesviewer.sensors import SensorInstrument
+from eotimeseriesviewer.settings.settings import EOTSVSettingsManager
+from eotimeseriesviewer.spectralindices import spectral_indices
+from eotimeseriesviewer.temporalprofile.datetimeplot import DateTimePlotWidget
+from eotimeseriesviewer.temporalprofile.pythoncodeeditor import FieldPythonExpressionWidget
+from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileLayerFieldComboBox, TemporalProfileUtils
+from eotimeseriesviewer.timeseries.timeseries import TimeSeries
 
 logger = logging.getLogger(__name__)
 
@@ -1351,7 +1352,8 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
                         else:
                             textRole = QPalette.ColorRole.Text
                         enabled = option.state & QStyle.StateFlag.State_Enabled
-                        style.drawItemText(painter, o.rect, Qt.AlignmentFlag.AlignLeft, palette, enabled, p, textRole=textRole)
+                        style.drawItemText(painter, o.rect, Qt.AlignmentFlag.AlignLeft, palette, enabled, p,
+                                           textRole=textRole)
 
                     else:
                         raise NotImplementedError(f'Does not support painting of "{p}"')

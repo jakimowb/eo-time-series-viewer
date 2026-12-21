@@ -44,13 +44,13 @@ from qgis.core import Qgis, QgsContrastEnhancement, QgsCoordinateReferenceSystem
 from qgis.core import QgsApplication
 from qgis.gui import QgisInterface, QgsAdvancedDigitizingDockWidget, QgsFloatingWidget, QgsGeometryRubberBand, \
     QgsMapCanvas, QgsMapCanvasItem, QgsMapTool, QgsMapToolCapture, QgsMapToolPan, QgsMapToolZoom, QgsUserInputWidget
+
 from .labeling.quicklabeling import addQuickLabelMenu
 from .mapvis.tasks import LoadMapCanvasLayers
 from .qgispluginsupport.qps.crosshair.crosshair import CrosshairDialog, CrosshairMapCanvasItem, CrosshairStyle
 from .qgispluginsupport.qps.layerproperties import showLayerPropertiesDialog
 from .qgispluginsupport.qps.maptools import CursorLocationMapTool, FullExtentMapTool, MapToolCenter, \
     PixelScaleExtentMapTool, QgsMapToolAddFeature, QgsMapToolSelect, QgsMapToolSelectionHandler
-from .qgispluginsupport.qps.qgisenums import QGIS_RASTERBANDSTATISTIC
 from .qgispluginsupport.qps.utils import filenameFromString, findParent, SpatialExtent, SpatialPoint
 from .sensors import has_sensor_id, sensorIDFromLayer, SensorMockupDataProvider, SensorInstrument
 from .settings.settings import EOTSVSettingsManager
@@ -151,7 +151,8 @@ class MapCanvasInfoItem(QgsMapCanvasItem):
     def wrapChar(self) -> str:
         return self.mWrapChar
 
-    def setInfoText(self, text: Optional[Any], alignment: Qt.Alignment = Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter):
+    def setInfoText(self, text: Optional[Any],
+                    alignment: Qt.Alignment = Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter):
         if text in [None, '']:
             self.mInfoText[alignment] = None
         else:
@@ -360,7 +361,7 @@ class MapCanvasMapTools(QObject):
         # if undefined, set a current vector layer
         if mapToolKey in [MapTools.SelectFeature, MapTools.SelectFeatureByPolygon, MapTools.SelectFeatureByRadius,
                           MapTools.SelectFeatureByFreehand] \
-                and self.mCanvas.currentLayer() is None:
+            and self.mCanvas.currentLayer() is None:
             for vl in self.mCanvas.layers():
                 if isinstance(vl, QgsVectorLayer):
                     self.mCanvas.setCurrentLayer(vl)
@@ -1291,9 +1292,9 @@ class MapCanvas(QgsMapCanvas):
         if Qgis.QGIS_VERSION >= '3.16':
             super(MapCanvas, self).mousePressEvent(event)
             if bRight and \
-                    isinstance(mt, (QgsMapToolAddFeature,)) \
-                    and not bool(mt.flags() & QgsMapTool.Flag.ShowContextMenu) \
-                    and bool(modifiers & Qt.KeyboardModifier.ControlModifier):
+                isinstance(mt, (QgsMapToolAddFeature,)) \
+                and not bool(mt.flags() & QgsMapTool.Flag.ShowContextMenu) \
+                and bool(modifiers & Qt.KeyboardModifier.ControlModifier):
                 menu = QMenu()
                 # mt.populateContextMenu(menu)
                 self.populateContextMenu(menu, event.pos())
@@ -1302,7 +1303,8 @@ class MapCanvas(QgsMapCanvas):
         else:
             if bRight:
                 if isinstance(mt, QgsMapTool):
-                    if bool(mt.flags() & QgsMapTool.Flag.ShowContextMenu) or bool(modifiers & Qt.KeyboardModifier.ControlModifier):
+                    if bool(mt.flags() & QgsMapTool.Flag.ShowContextMenu) or bool(
+                        modifiers & Qt.KeyboardModifier.ControlModifier):
                         menu = QMenu()
                         menu.setToolTipsVisible(True)
                         mt.populateContextMenu(menu)
@@ -1387,7 +1389,7 @@ class MapCanvas(QgsMapCanvas):
 
             with warnings.catch_warnings():
                 warnings.filterwarnings('ignore', category=DeprecationWarning)
-                stats: QgsRasterBandStats = dp.bandStatistics(band, QGIS_RASTERBANDSTATISTIC.All, extent, 256)
+                stats: QgsRasterBandStats = dp.bandStatistics(band, Qgis.RasterBandStatistic.All, extent, 256)
 
             if math.nan in [stats.minimumValue, stats.maximumValue]:
                 return None
@@ -1395,16 +1397,19 @@ class MapCanvas(QgsMapCanvas):
             ce = QgsContrastEnhancement(dp.dataType(band))
             d = (stats.maximumValue - stats.minimumValue)
             if stretchType == 'linear_minmax':
-                ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
+                ce.setContrastEnhancementAlgorithm(
+                    QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
                 ce.setMinimumValue(stats.minimumValue + d * stretchArgs.get('p', 0))
                 ce.setMaximumValue(stats.maximumValue - d * stretchArgs.get('p', 0))
             elif stretchType == 'gaussian':
-                ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
+                ce.setContrastEnhancementAlgorithm(
+                    QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
                 ce.setMinimumValue(stats.mean - stats.stdDev * stretchArgs.get('n', 3))
                 ce.setMaximumValue(stats.mean + stats.stdDev * stretchArgs.get('n', 3))
             else:
                 # stretchType == 'linear_minmax':
-                ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
+                ce.setContrastEnhancementAlgorithm(
+                    QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
                 ce.setMinimumValue(stats.minimumValue)
                 ce.setMaximumValue(stats.maximumValue)
 

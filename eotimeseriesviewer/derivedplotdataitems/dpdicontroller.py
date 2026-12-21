@@ -5,16 +5,16 @@ from pathlib import Path
 from typing import Any, Dict, Generator, List, Optional, Tuple, Union
 
 import numpy as np
-
-from eotimeseriesviewer.dateparser import ImageDateUtils
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotDataItem
-from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
+from pyqtgraph import PlotDataItem
 from qgis.PyQt.QtCore import pyqtSignal, QObject, Qt
 from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QCheckBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMenu, QTabWidget, \
     QVBoxLayout, QWidget, QDialogButtonBox
 from qgis.PyQt.QtWidgets import QToolButton
 from qgis.gui import QgsCodeEditorPython, QgsMessageBar
+
+from eotimeseriesviewer.dateparser import ImageDateUtils
+from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
 
 
 def dpdiInputData(pdi: PlotDataItem) -> dict[str, Any]:

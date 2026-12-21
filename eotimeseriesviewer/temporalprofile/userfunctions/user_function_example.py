@@ -34,7 +34,7 @@ results = {
 #      for the full list of options
 #
 #   b) a PyQtGraph PlotDataItem or derived class, e.g.,
-#      ``from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotDataItem``
+#      ``from pyqtgraph PlotDataItem``
 #
 #   c) A list of (a) or (b). This allows returning multiple plot data items,
 #      e.g., to plot temporal segments

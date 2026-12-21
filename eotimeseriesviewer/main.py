@@ -27,9 +27,24 @@ import webbrowser
 from pathlib import Path
 from typing import Dict, List, Match, Optional, Pattern, Tuple, Union
 
+import qgis.utils
+from qgis.PyQt.QtCore import QMetaType
+from qgis.PyQt.QtCore import pyqtSignal, pyqtSlot, QDateTime, QFile, QObject, QRect, QSize, Qt
+from qgis.PyQt.QtGui import QCloseEvent, QIcon
+from qgis.PyQt.QtWidgets import QAction, QApplication, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog, \
+    QHBoxLayout, QLabel, QMainWindow, QMenu, QProgressBar, QProgressDialog, QSizePolicy, QToolBar, QToolButton, QWidget
+from qgis.PyQt.QtWidgets import QMessageBox
+from qgis.PyQt.QtXml import QDomCDATASection, QDomDocument, QDomElement
+from qgis.core import edit, Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, \
+    QgsExpressionContext, QgsFeature, QgsField, QgsFields, QgsFillSymbol, QgsGeometry, QgsMapLayer, QgsMessageOutput, \
+    QgsPointXY, QgsProcessingContext, QgsProcessingFeedback, QgsProcessingMultiStepFeedback, QgsProcessingRegistry, \
+    QgsProcessingUtils, QgsProject, QgsProjectArchive, QgsProviderRegistry, QgsRasterLayer, QgsSingleSymbolRenderer, \
+    QgsTask, QgsTaskManager, QgsVectorLayer, QgsWkbTypes, QgsZipUtils
+from qgis.gui import QgisInterface, QgsDockWidget, QgsFileWidget, QgsLayerTreeView, QgsMapCanvas, QgsMessageBar, \
+    QgsMessageViewer, QgsStatusBar, QgsTaskManagerWidget
+
 import eotimeseriesviewer
 import eotimeseriesviewer.labeling
-import qgis.utils
 from eotimeseriesviewer import DIR_UI, DOCUMENTATION, LOG_MESSAGE_TAG
 from eotimeseriesviewer.about import AboutDialogUI
 from eotimeseriesviewer.dateparser import DateTimePrecision
@@ -37,14 +52,13 @@ from eotimeseriesviewer.docks import LabelDockWidget, SpectralLibraryDockWidget
 from eotimeseriesviewer.forceinputs import FindFORCEProductsTask, FORCEProductImportDialog
 from eotimeseriesviewer.mapcanvas import MapCanvas
 from eotimeseriesviewer.mapvisualization import MapView, MapViewDock, MapWidget
-from eotimeseriesviewer.processing.algorithmdialog import AlgorithmDialog
 from eotimeseriesviewer.processing.processingalgorithms import CreateEmptyTemporalProfileLayer, EOTSVProcessingProvider, \
     ReadTemporalProfiles
 from eotimeseriesviewer.qgispluginsupport.qps.cursorlocationvalue import CursorLocationInfoDock
 from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import showLayerPropertiesDialog, pasteStyleFromClipboard, \
     pasteStyleToClipboard
 from eotimeseriesviewer.qgispluginsupport.qps.maptools import MapTools
-from eotimeseriesviewer.qgispluginsupport.qps.qgisenums import QMETATYPE_INT, QMETATYPE_QDATE, QMETATYPE_QSTRING
+from eotimeseriesviewer.qgispluginsupport.qps.reimplementation.algorithmwidget import AlgorithmWidget
 from eotimeseriesviewer.qgispluginsupport.qps.speclib.core import create_profile_field, profile_field_list, \
     is_spectral_library
 from eotimeseriesviewer.qgispluginsupport.qps.speclib.core.spectrallibrary import SpectralLibraryUtils
@@ -64,19 +78,6 @@ from eotimeseriesviewer.timeseries.timeseries import TimeSeries, \
 from eotimeseriesviewer.timeseries.widgets import TimeSeriesDock, TimeSeriesTreeView, TimeSeriesWidget
 from eotimeseriesviewer.utils import fixMenuButtons
 from eotimeseriesviewer.vectorlayertools import EOTSVVectorLayerTools
-from qgis.PyQt.QtCore import pyqtSignal, pyqtSlot, QDateTime, QFile, QObject, QRect, QSize, Qt
-from qgis.PyQt.QtGui import QCloseEvent, QIcon
-from qgis.PyQt.QtWidgets import QAction, QApplication, QComboBox, QDialog, QDialogButtonBox, QDockWidget, QFileDialog, \
-    QHBoxLayout, QLabel, QMainWindow, QMenu, QProgressBar, QProgressDialog, QSizePolicy, QToolBar, QToolButton, QWidget
-from qgis.PyQt.QtWidgets import QMessageBox
-from qgis.PyQt.QtXml import QDomCDATASection, QDomDocument, QDomElement
-from qgis.core import edit, Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, \
-    QgsExpressionContext, QgsFeature, QgsField, QgsFields, QgsFillSymbol, QgsGeometry, QgsMapLayer, QgsMessageOutput, \
-    QgsPointXY, QgsProcessingContext, QgsProcessingFeedback, QgsProcessingMultiStepFeedback, QgsProcessingRegistry, \
-    QgsProcessingUtils, QgsProject, QgsProjectArchive, QgsProviderRegistry, QgsRasterLayer, QgsSingleSymbolRenderer, \
-    QgsTask, QgsTaskManager, QgsVectorLayer, QgsWkbTypes, QgsZipUtils
-from qgis.gui import QgisInterface, QgsDockWidget, QgsFileWidget, QgsLayerTreeView, QgsMapCanvas, QgsMessageBar, \
-    QgsMessageViewer, QgsStatusBar, QgsTaskManagerWidget
 
 logger = logging.getLogger(__name__)
 
@@ -84,9 +85,9 @@ DEBUG = False
 
 SPECTRA_PROFILE_FIELDS = QgsFields()
 SPECTRA_PROFILE_FIELDS.append(create_profile_field('profiles'))
-SPECTRA_PROFILE_FIELDS.append(QgsField('date', QMETATYPE_QDATE))
-SPECTRA_PROFILE_FIELDS.append(QgsField('doy', QMETATYPE_INT))
-SPECTRA_PROFILE_FIELDS.append(QgsField('sensor', QMETATYPE_QSTRING))
+SPECTRA_PROFILE_FIELDS.append(QgsField('date', QMetaType.Type.QDate))
+SPECTRA_PROFILE_FIELDS.append(QgsField('doy', QMetaType.Type.Int))
+SPECTRA_PROFILE_FIELDS.append(QgsField('sensor', QMetaType.Type.QString))
 
 
 class EOTimeSeriesViewerUI(QMainWindow):
@@ -157,7 +158,8 @@ class EOTimeSeriesViewerUI(QMainWindow):
 
         self.dockTaskManager = QgsDockWidget('Task Manager')
         self.dockTaskManager.setWidget(QgsTaskManagerWidget(QgsApplication.taskManager()))
-        self.dockTaskManager.setAllowedAreas(Qt.DockWidgetArea.LeftDockWidgetArea | Qt.DockWidgetArea.RightDockWidgetArea)
+        self.dockTaskManager.setAllowedAreas(
+            Qt.DockWidgetArea.LeftDockWidgetArea | Qt.DockWidgetArea.RightDockWidgetArea)
         self.dockTaskManager = self.addDockWidget(area, self.dockTaskManager)
 
         from eotimeseriesviewer.systeminfo import SystemInfoDock
@@ -1298,7 +1300,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         # in any case, replace a mockup layer with a real layer instance
         # to let the properties dialog make image stats calculations on real images
         if (isinstance(lyr, QgsRasterLayer) and lyr.isValid()
-                and lyr.dataProvider().name() == SensorMockupDataProvider.__name__):
+            and lyr.dataProvider().name() == SensorMockupDataProvider.__name__):
             sid = lyr.source()
 
             newLyr = None
@@ -1482,7 +1484,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
 
     @pyqtSlot(SpatialPoint, QgsMapCanvas)
     def loadCurrentSpectralProfile(self, spatialPoint: SpatialPoint, mapCanvas: QgsMapCanvas) \
-            -> List[Tuple[Dict, QgsExpressionContext]]:
+        -> List[Tuple[Dict, QgsExpressionContext]]:
         """
         Loads SpectralProfiles from a location defined by `spatialPoint`
         :param spatialPoint: SpatialPoint
@@ -1611,7 +1613,8 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         if isinstance(layer, QgsVectorLayer) and isinstance(fieldname, str):
             self.profileDock.loadTemporalProfile(spatialPoint, layer=layer, field=fieldname)
         else:
-            self.logMessage('Cannot load temporal profile: target layer undefined', LOG_MESSAGE_TAG, Qgis.MessageLevel.Warning)
+            self.logMessage('Cannot load temporal profile: target layer undefined', LOG_MESSAGE_TAG,
+                            Qgis.MessageLevel.Warning)
 
     def initTemporalProfileLayer(self) -> Optional[QgsVectorLayer]:
         """
@@ -1628,7 +1631,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
             if isinstance(lyr, QgsVectorLayer):
                 lyr.setName('Temporal Profiles')
                 with edit(lyr):
-                    lyr.addAttribute(QgsField('notes', QMETATYPE_QSTRING))
+                    lyr.addAttribute(QgsField('notes', QMetaType.Type.QString))
                 # self.addMapLayers([lyr])
                 self.mTemporalProfileLayerInitialized = True
                 return lyr
@@ -1888,7 +1891,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
                 if isinstance(lyr, QgsVectorLayer):
                     renderer = lyr.renderer()
                     if lyr.geometryType() == QgsWkbTypes.GeometryType.PolygonGeometry and isinstance(renderer,
-                                                                                        QgsSingleSymbolRenderer):
+                                                                                                     QgsSingleSymbolRenderer):
                         renderer = renderer.clone()
                         symbol = renderer.symbol()
                         if isinstance(symbol, QgsFillSymbol):
@@ -2099,7 +2102,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         context.setProject(self.project())
 
         layer = None
-        d = AlgorithmDialog(alg, context=context, iface=self)
+        d = AlgorithmWidget(alg, context=context, iface=self)
 
         def onExecuted(success, results):
             nonlocal layer
@@ -2140,7 +2143,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
                 layer = QgsProcessingUtils.mapLayerFromString(results[alg.OUTPUT], context)
                 s = ""
         else:
-            d = AlgorithmDialog(alg, context=context)
+            d = AlgorithmWidget(alg, context=context)
 
             def onExecuted(success, results):
                 nonlocal layer
@@ -2269,8 +2272,10 @@ class SaveAllMapsDialog(QDialog):
 
         self.fileWidget.fileChanged.connect(self.validate)
 
-        self.buttonBox.button(QDialogButtonBox.StandardButton.Save).clicked.connect(lambda: self.setResult(QDialog.DialogCode.Accepted))
-        self.buttonBox.button(QDialogButtonBox.StandardButton.Cancel).clicked.connect(lambda: self.setResult(QDialog.DialogCode.Rejected))
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Save).clicked.connect(
+            lambda: self.setResult(QDialog.DialogCode.Accepted))
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Cancel).clicked.connect(
+            lambda: self.setResult(QDialog.DialogCode.Rejected))
         self.validate()
 
     def validate(self, *args):

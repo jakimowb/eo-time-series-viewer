@@ -11,8 +11,9 @@ Define the data to generateadditional plot curves.
 | `_pdi_`   | `pg.PlotDataItem` from which all data is taken                                                                                    |
 
 # Output
+
 The output is defined in a variable ``results``
-and contains data to create PlotDataItems.  It can be of the following types:
+and contains data to create PlotDataItems. It can be of the following types:
 
 a) dictionary:
 
@@ -25,17 +26,17 @@ results = {
 }
 ````
 
-b) a PyQtGraph PlotDataItem 
+b) a PyQtGraph PlotDataItem
 
 ````python
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotDataItem
+from pyqtgraph PlotDataItem
 results = 
 ````   
 
 c) A list of (a) or (b). This allows defining multiple plot segments
 
 ````python
-results = [{'x':x, 'y':y * 0.75, 'name': 'profile1'},
-           PlotDataItem(x=x, y=y*1.25, name = 'profile2')
+results = [{'x': x, 'y': y * 0.75, 'name': 'profile1'},
+           PlotDataItem(x=x, y=y * 1.25, name='profile2')
            ]
 ````

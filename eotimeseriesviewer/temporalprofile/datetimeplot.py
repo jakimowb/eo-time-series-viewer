@@ -6,25 +6,25 @@ from datetime import datetime
 from typing import Any, Callable, Dict, Generator, Iterable, List, Optional, Tuple, Union
 
 import numpy as np
-
-from eotimeseriesviewer.dateparser import ImageDateUtils
-from eotimeseriesviewer.derivedplotdataitems.dpdicontroller import DPDIControllerModel
-from eotimeseriesviewer.labeling.quicklabeling import addQuickLabelMenu
-from eotimeseriesviewer.qgispluginsupport.qps.plotstyling.plotstyling import PlotStyle
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph import pyqtgraph as pg
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotDataItem, ScatterPlotItem, SpotItem
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph.GraphicsScene.mouseEvents import HoverEvent, \
+import pyqtgraph as pg
+from pyqtgraph import PlotDataItem, ScatterPlotItem, SpotItem
+from pyqtgraph.GraphicsScene.mouseEvents import HoverEvent, \
     MouseClickEvent
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph.graphicsItems.ViewBox.ViewBoxMenu import ViewBoxMenu
-from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialPoint
-from eotimeseriesviewer.temporalprofile.plotitems import MapDateRangeItem
-from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileUtils
+from pyqtgraph.graphicsItems.ViewBox.ViewBoxMenu import ViewBoxMenu
 from qgis.PyQt.QtCore import pyqtSignal, QDateTime, QMimeData, QPointF, Qt
 from qgis.PyQt.QtGui import QAction, QClipboard, QColor
 from qgis.PyQt.QtGui import QPen
 from qgis.PyQt.QtWidgets import QDateTimeEdit, QFrame, QGraphicsItem, QGridLayout, QMenu, QRadioButton, QWidget, \
     QWidgetAction
 from qgis.core import QgsApplication, QgsVectorLayer
+
+from eotimeseriesviewer.dateparser import ImageDateUtils
+from eotimeseriesviewer.derivedplotdataitems.dpdicontroller import DPDIControllerModel
+from eotimeseriesviewer.labeling.quicklabeling import addQuickLabelMenu
+from eotimeseriesviewer.qgispluginsupport.qps.plotstyling.plotstyling import PlotStyle
+from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialPoint
+from eotimeseriesviewer.temporalprofile.plotitems import MapDateRangeItem
+from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileUtils
 
 
 class DateTimePlotDataItem(pg.PlotDataItem):
