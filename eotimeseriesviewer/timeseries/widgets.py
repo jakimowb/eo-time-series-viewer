@@ -7,9 +7,8 @@ from eotimeseriesviewer import DIR_UI
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi, SpatialExtent
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSource
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
-from qgis.PyQt.QtCore import pyqtSignal, QDir, QItemSelectionModel, QMimeData, QModelIndex, QRegExp, \
-    QSortFilterProxyModel, \
-    Qt, QUrl
+from qgis.PyQt.QtCore import pyqtSignal, QDir, QItemSelectionModel, QMimeData, QModelIndex, \
+    QSortFilterProxyModel, Qt, QUrl
 from qgis.PyQt.QtGui import QContextMenuEvent, QCursor, QDragEnterEvent, QDragMoveEvent, QDropEvent
 from qgis.PyQt.QtWidgets import QAbstractItemView, QAction, QMainWindow, QMenu, QToolBar, QTreeView
 from qgis.PyQt.QtWidgets import QHeaderView
@@ -206,22 +205,7 @@ class TimeSeriesFilterModel(QSortFilterProxyModel):
     def __init__(self, *args, **kwds):
         super().__init__(*args, **kwds)
         self.setRecursiveFilteringEnabled(True)
-        # self.setSortRole(Qt.EditRole)
-        # self.setDynamicSortFilter(True)
-
-    def filterAcceptsRow(self, sourceRow, sourceParent):
-        reg = self.filterRegExp()
-        if reg.isEmpty():
-            return True
-
-        for c in range(self.sourceModel().columnCount()):
-            idx = self.sourceModel().index(sourceRow, c, parent=sourceParent)
-            value = idx.data(Qt.ItemDataRole.DisplayRole)
-            value = str(value)
-            if reg.indexIn(value) >= 0:
-                return True
-
-        return False
+        self.setFilterKeyColumn(-1)  # Search all columns.
 
 
 class TimeSeriesWidget(QMainWindow):
@@ -258,8 +242,7 @@ class TimeSeriesWidget(QMainWindow):
             sensitivity = Qt.CaseSensitivity.CaseInsensitive
         self.mTSProxyModel.setFilterCaseSensitivity(sensitivity)
         if useRegex:
-            rx = QRegExp(expression, sensitivity)
-            self.mTSProxyModel.setFilterRegExp(rx)
+            self.mTSProxyModel.setFilterRegularExpression(expression)
         else:
             self.mTSProxyModel.setFilterWildcard(expression)
 
