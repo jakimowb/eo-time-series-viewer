@@ -25,10 +25,9 @@ import re
 import uuid
 from collections import OrderedDict
 from pathlib import Path
-from xml.etree import ElementTree
 from typing import List, Optional
-from xml.etree.ElementTree import Element
 
+from defusedxml import ElementTree
 from osgeo import gdal
 import numpy as np
 from qgis.gui import QgisInterface, QgsFileWidget, QgsFilterLineEdit
@@ -686,7 +685,7 @@ class OutputImageModel(QAbstractTableModel):
 
             stackSourceXMLTemplate = copy.deepcopy(self.masterVRT_SourceBandTemplates[stackIndex])
 
-            node: Element = stackSourceXMLTemplate.find('SourceFilename')
+            node = stackSourceXMLTemplate.find('SourceFilename')
             if node.attrib['relativeToVRT'] == '1':
                 pathSrc = Path(f'/vsimem/{node.text}')
             else:

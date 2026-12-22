@@ -35,7 +35,7 @@ LOG_MESSAGE_TAG = TITLE
 HOMEPAGE = 'https://eo-time-series-viewer.readthedocs.io'
 DOCUMENTATION = 'http://eo-time-series-viewer.readthedocs.io/en/latest/'
 ISSUE_TRACKER = 'https://github.com/jakimowb/eo-time-series-viewer/issues'
-DEPENDENCIES = ['numpy', 'osgeo.gdal']
+DEPENDENCIES = ['defusedxml', 'numpy', 'osgeo.gdal']
 
 DEBUG: bool = str(os.environ.get('DEBUG', '1')).lower() in ['true', '1', 'yes']
 

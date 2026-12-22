@@ -22,8 +22,8 @@ import os
 import pathlib
 import uuid
 from pathlib import Path
-from xml.etree import ElementTree
 
+from defusedxml import ElementTree
 from osgeo import gdal, osr
 from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsMapToPixel,
                        QgsRasterLayer, QgsRectangle)

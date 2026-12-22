@@ -20,10 +20,10 @@ import os
 import unittest
 import uuid
 from pathlib import Path
-from xml.etree.ElementTree import Element
 from typing import List
 
 import numpy as np
+from defusedxml import ElementTree
 from osgeo import gdal, gdal_array, osr
 
 from qgis.PyQt.QtWidgets import QApplication, QDialog
@@ -167,7 +167,10 @@ class TestStackedInputs(EOTSVTestCase):
         self.assertIsInstance(xml, str)
 
         eTree = m.vrtXML(outInfo, asElementTree=True)
-        self.assertIsInstance(eTree, Element)
+        parsed = ElementTree.fromstring(xml)
+        self.assertIsInstance(eTree, type(parsed))
+        self.assertEqual(eTree.tag, 'VRTDataset')
+        self.assertEqual(ElementTree.tostring(eTree), ElementTree.tostring(parsed))
 
     @unittest.skipIf(EOTSVTestCase.runsInCI(), 'Blocking Dialog')
     def test_dialog(self):

@@ -9,6 +9,7 @@ dependencies:
   - bandit
   - qgis>=4.2
   - gitpython
+  - defusedxml
   - scipy
   - markdown
   - myst-parser
