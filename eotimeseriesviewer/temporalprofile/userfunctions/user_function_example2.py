@@ -3,13 +3,11 @@ import numpy as np
 
 from pyqtgraph import mkPen, PlotDataItem
 
-x = globals()['x']
-y = globals()['y']
-assert isinstance(x, np.ndarray)
-assert isinstance(y, np.ndarray)
+x: np.ndarray = globals()['x']
+y: np.ndarray = globals()['y']
 # x = time stamps used for plotting, float
 # y = profile values, e.g., calculated NDVI values
-# dates = the time as numpy np.ndarray
+# dates = the time as NumPy np.ndarray
 
 # this example returns two segments
 i = int(len(x) / 2)

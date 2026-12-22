@@ -144,6 +144,13 @@ class ProfileFunctionTestCases(EOTSVTestCase):
                 else:
                     self.assertTrue(np.all(np.isnan(result)))
 
+    def test_band_expression_rejects_statements(self):
+        for source in ['b(1); y = b(2)', 'b(1)\nimport os']:
+            with self.subTest(source=source):
+                code, error = TemporalProfileUtils.prepareBandExpression(source)
+                self.assertIsNone(code)
+                self.assertTrue(error)
+
     def test_profile_python_function(self):
 
         tpData = TestObjects.createTemporalProfileDict()

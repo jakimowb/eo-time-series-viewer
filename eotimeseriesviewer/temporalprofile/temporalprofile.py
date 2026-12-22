@@ -1,3 +1,4 @@
+import ast
 import json
 import logging
 import math
@@ -28,6 +29,7 @@ from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import UnitLookup
 from eotimeseriesviewer.sensors import sensorIDFromLayer, create_sensor_id
 from eotimeseriesviewer.spectralindices import spectral_index_acronyms, spectral_indices
 from eotimeseriesviewer.tasks import EOTSVTask
+from eotimeseriesviewer.temporalprofile.profilecode import run_profile_code
 
 logger = logging.getLogger(__name__)
 
@@ -351,23 +353,16 @@ class TemporalProfileUtils(object):
 
     @classmethod
     def prepareBandExpression(cls, user_code: str) -> Tuple[Optional[types.CodeType], Optional[str]]:
-        """
-        Prepares the band expression code for execution in the applySensorExpression method.
-        :param user_code: str with the band expression code specified by the user
-        :return: compiled code to be used with exec(), error message
-        """
-        code = ['import numpy as np',
-                'from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileUtils',
-                'b = lambda expr: TemporalProfileUtils.bandOrIndex(expr, band_values, sensor_specs)',
-                f'y = {user_code}'
-                ]
-        error = None
-        compiled_code = None
+        """Compile a single Python expression for a trusted sensor profile."""
+        if not isinstance(user_code, str):
+            return None, 'Expected a Python expression as text'
         try:
-            compiled_code = compile('\n'.join(code), f'<band expression: "{code}">', 'exec')
-        except Exception as ex:
-            error = str(ex)
-        return compiled_code, error
+            expression = ast.parse(user_code.strip(), mode='eval')
+            assignment = ast.Assign(targets=[ast.Name(id='y', ctx=ast.Store())], value=expression.body)
+            module = ast.Module(body=[assignment], type_ignores=[])
+            return compile(ast.fix_missing_locations(module), '<band expression>', 'exec'), None
+        except (SyntaxError, ValueError, TypeError) as ex:
+            return None, str(ex)
 
     @classmethod
     def sensorSpecs(cls, sid: str) -> dict:
@@ -445,14 +440,15 @@ class TemporalProfileUtils(object):
                 try:
                     if isinstance(expr, str):
                         expr, err = cls.prepareBandExpression(expr)
-                        assert expr, err
-                    else:
-                        assert isinstance(expr, types.CodeType), (
-                            f'expression is not a code pre-compiled object:\n\t{sid}={expr}')
+                        if expr is None:
+                            raise ValueError(err)
                     s_band_values = np.asarray([all_band_values[j] for j in is_sensor])
                     s_obs_dates = x[is_sensor]
                     specs = sensor_specs.get(sid, cls.sensorSpecs(sid))
-                    _globals = {'sensor_specs': specs,
+                    _globals = {'np': np,
+                                'TemporalProfileUtils': cls,
+                                'b': lambda expr: cls.bandOrIndex(expr, s_band_values, specs),
+                                'sensor_specs': specs,
                                 'band_values': s_band_values,
                                 'dates': s_obs_dates,
                                 'feature': feature}
@@ -462,10 +458,7 @@ class TemporalProfileUtils(object):
                                 _globals[k] = s_band_values[:, band_index]
                             else:
                                 warnings.warn(f'Variable {k} is already defined.')
-                    exec(expr, _globals)
-                    s_y = _globals['y']
-
-                    y[is_sensor] = s_y
+                    y[is_sensor] = run_profile_code(expr, _globals)['y']
                 except Exception as ex:
                     errors.append(f'{ex}')
                     y[is_sensor] = np.nan

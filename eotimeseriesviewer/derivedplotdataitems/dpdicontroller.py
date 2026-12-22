@@ -15,6 +15,7 @@ from qgis.gui import QgsCodeEditorPython, QgsMessageBar
 
 from eotimeseriesviewer.dateparser import ImageDateUtils
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
+from eotimeseriesviewer.temporalprofile.profilecode import run_profile_code
 
 
 def dpdiInputData(pdi: PlotDataItem) -> dict[str, Any]:
@@ -85,8 +86,7 @@ class DPDIController(QObject):
         kwds = dpdiInputData(pdi)
 
         try:
-            exec(self.mFunc, kwds)
-            results = kwds['results']
+            results = run_profile_code(self.mFunc, kwds)['results']
 
         # except Exception as ex:
         except Exception:
@@ -146,20 +146,17 @@ class DPDIController(QObject):
                     }
 
         try:
-            exec(func, _globals)
-            # results = _globals['results']
-            # _globals['results']
+            run_profile_code(func, _globals)
         except Exception as ex:
             return False, str(ex)
         return True, None
 
-    def prepareFunction(self, code: str) -> Tuple[Optional[types.CodeType], Optional[str]]:
-        assert isinstance(code, str)
-
+    @staticmethod
+    def prepareFunction(code: str) -> Tuple[Optional[types.CodeType], Optional[str]]:
         error = None
         compiled_code = None
         try:
-            compiled_code = compile(code, f'<user_code: "{code}">', 'exec')
+            compiled_code = compile(code, '<profile function>', 'exec')
         except Exception as ex:
             error = str(ex)
 
@@ -172,7 +169,7 @@ class DPDIController(QObject):
         return self.mError
 
     def setFunction(self,
-                    func: Union[types.FunctionType, str],
+                    func: Union[types.CodeType, str],
                     description: str = None) -> bool:
         """
         Set the user-defined function to generate derived plot data items
@@ -278,20 +275,14 @@ class DPDIControllerModel(QObject):
         :param data: dict with keys 'code'
         :return: dict: data dict with values for 'success' (bool) and 'error' (None or str)
         """
-        code = data.get('code')
-        if isinstance(self.mExamplePDI, PlotDataItem):
-            pdi = self.mExamplePDI
-
-            code = data.get('code')
+        func, error = DPDIController.prepareFunction(data.get('code'))
+        if func is not None and isinstance(self.mExamplePDI, PlotDataItem):
             try:
-                func = compile(code, f'<user_code: "{code}">', 'exec')
-                kwds = dpdiInputData(pdi)
-                exec(func, kwds)
-                data['success'] = True
-                data['error'] = None
+                run_profile_code(func, dpdiInputData(self.mExamplePDI))
             except Exception as ex:
-                data['success'] = False
-                data['error'] = str(ex)
+                error = str(ex)
+        data['success'] = error is None
+        data['error'] = error
 
     def populateContextMenu(self, menu: QMenu):
 

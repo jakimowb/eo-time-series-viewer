@@ -346,7 +346,12 @@ A *profile view* defines:
 
     The python expression dialog to define the formula that calculate sensor specific band values or spectral indices
 
-In the sensor-specific python expressions the ``b(...)`` function is used to extract the band values as numpy array.
+.. warning::
+
+    Only use expressions from trusted sources. Previewing or plotting a profile runs
+    the expression with the same permissions as QGIS.
+
+Enter a single Python expression for each sensor. Use ``b(...)`` to extract band values as a NumPy array.
 These arrays can be used to define the formula to calculate the final plot values.
 If band wavelength and wavelength units are defined for the sensor, the ``b(...)`` function can be used with
 string inputs, like a band identifier or a spectral index acronym.

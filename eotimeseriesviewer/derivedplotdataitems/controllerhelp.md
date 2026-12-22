@@ -1,4 +1,6 @@
-Define the data to generateadditional plot curves.
+Define the data to generate additional plot curves.
+
+Only use Python scripts you trust. Validation and plotting run the script with the same permissions as QGIS.
 
 # Input
 
