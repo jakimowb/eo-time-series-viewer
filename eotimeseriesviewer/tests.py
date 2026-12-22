@@ -23,6 +23,7 @@ import math
 import os
 import pathlib
 import random
+import unittest
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -253,6 +254,10 @@ class EOTSVTestCase(TestCase):
         return example_raster_files()
 
 
+# Static fixture factories run without an active test case.
+_fixture_checks = unittest.TestCase()
+
+
 class TestObjects(TObj):
     """
     Creates objects to be used for testing. It is preferred to generate objects in-memory.
@@ -291,9 +296,9 @@ class TestObjects(TObj):
         )
 
         data = json.loads(dump)
-        assert isinstance(data, list)
+        _fixture_checks.assertIsInstance(data, list)
         for d in data:
-            assert TemporalProfileUtils.isProfileDict(d)
+            _fixture_checks.assertTrue(TemporalProfileUtils.isProfileDict(d))
         return data
 
     @staticmethod
@@ -366,9 +371,9 @@ class TestObjects(TObj):
                        TemporalProfileUtils.Sensor: sensors,
                        TemporalProfileUtils.Date: dates,
                        TemporalProfileUtils.Values: values}
-        assert TemporalProfileUtils.isProfileDict(profileDict)
+        _fixture_checks.assertTrue(TemporalProfileUtils.isProfileDict(profileDict))
         success, error = TemporalProfileUtils.verifyProfile(profileDict)
-        assert success, error
+        _fixture_checks.assertTrue(success, error)
         return profileDict
 
     @staticmethod
@@ -379,7 +384,7 @@ class TestObjects(TObj):
         # files = file_search(DIR_EXAMPLES, '*.tif', recursive=True)
         files = file_search(DIR_EXAMPLES / 'Images', '*.tif', recursive=True)
         TS.addSourceInputs(list(files), runAsync=False)
-        assert len(TS) > 0
+        _fixture_checks.assertGreater(len(TS), 0)
         return TS
 
     @staticmethod
@@ -388,12 +393,12 @@ class TestObjects(TObj):
         if timeseries is None:
             timeseries = TestObjects.createTimeSeries()
         layer = TemporalProfileUtils.createProfileLayer()
-        assert isinstance(layer, QgsVectorLayer)
-        assert layer.isValid()
+        _fixture_checks.assertIsInstance(layer, QgsVectorLayer)
+        _fixture_checks.assertTrue(layer.isValid())
 
         tpFields = TemporalProfileUtils.temporalProfileFields(layer)
-        assert isinstance(tpFields, QgsFields)
-        assert tpFields.count() > 0
+        _fixture_checks.assertIsInstance(tpFields, QgsFields)
+        _fixture_checks.assertGreater(tpFields.count(), 0)
 
         sources = timeseries.sourceUris()
         l0 = QgsRasterLayer(sources[0])
@@ -412,7 +417,8 @@ class TestObjects(TObj):
             f = QgsFeature(layer.fields())
             f.setGeometry(QgsGeometry.fromWkt(point.asWkt()))
             # profileJson = TemporalProfileUtils.profileJsonFromDict(profile)
-            assert TemporalProfileUtils.verifyProfile(profile)
+            success, error = TemporalProfileUtils.verifyProfile(profile)
+            _fixture_checks.assertTrue(success, error)
             f.setAttribute(tpFields[0].name(), profile)
             new_features.append(f)
 
@@ -436,7 +442,7 @@ class TestObjects(TObj):
         i = 0
         import itertools
         drv = gdal.GetDriverByName('GTiff')
-        assert isinstance(drv, gdal.Driver)
+        _fixture_checks.assertIsInstance(drv, gdal.Driver)
         for file in itertools.cycle(files):
             if i >= n:
                 break
@@ -444,7 +450,7 @@ class TestObjects(TObj):
             date = d1 + i
             path = os.path.join(vsiDir, 'file.{}.{}.tif'.format(i, date))
             dsDst = drv.CreateCopy(path, gdal.Open(file))
-            assert isinstance(dsDst, gdal.Dataset)
+            _fixture_checks.assertIsInstance(dsDst, gdal.Dataset)
             paths.append(path)
 
             i += 1
@@ -458,12 +464,12 @@ class TestObjects(TObj):
         import example
         path = pathlib.Path(example.__file__).parent / 'Images'
         files = list(file_search(path, '*.tif', recursive=True))
-        assert len(files) > 0
+        _fixture_checks.assertGreater(len(files), 0)
         return files
 
     @staticmethod
     def createTestImageSeries(n=1) -> list:
-        assert n > 0
+        _fixture_checks.assertGreater(n, 0)
 
         datasets = []
         for i in range(n):
@@ -496,7 +502,7 @@ class TestObjects(TObj):
             tops = gdal.TranslateOptions(format='ENVI')
             gdal.Translate(pathDst, dsSrc, options=tops)
             dsDst = gdal.Open(pathDst, gdal.GA_Update)
-            assert isinstance(dsDst, gdal.Dataset)
+            _fixture_checks.assertIsInstance(dsDst, gdal.Dataset)
             gt = list(dsSrc.GetGeoTransform())
             ns, nl = dsDst.RasterXSize, dsDst.RasterYSize
             gt[0] = gt[0] + 0.5 * ns * gt[1]
@@ -509,7 +515,7 @@ class TestObjects(TObj):
             del dsDst
             dsDst = None
             dsDst = gdal.Open(pathDst)
-            assert list(dsDst.GetGeoTransform()) == gt
+            _fixture_checks.assertEqual(list(dsDst.GetGeoTransform()), gt)
             movedFiles.append(pathDst)
 
         final = []
