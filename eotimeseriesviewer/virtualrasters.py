@@ -25,8 +25,8 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from osgeo import gdal, osr
-from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsMapToPixel, QgsRasterLayer, \
-    QgsRectangle
+from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsGeometry, QgsMapToPixel,
+                       QgsRasterLayer, QgsRectangle)
 from qgis.PyQt.QtCore import pyqtSignal, QObject, QSizeF
 
 from eotimeseriesviewer.qgispluginsupport.qps.models import Option, OptionListModel
@@ -153,10 +153,10 @@ def describeRawFile(pathRaw, pathVrt, xsize, ysize,
 
     vrtDir = os.path.dirname(pathVrt)
     if pathRaw.startswith(vrtDir):
-        relativeToVRT = 1
+        # relativeToVRT = 1
         srcFilename = os.path.relpath(pathRaw, vrtDir)
     else:
-        relativeToVRT = 0
+        # relativeToVRT = 0
         srcFilename = pathRaw
 
     for b in range(bands):
@@ -179,16 +179,16 @@ def describeRawFile(pathRaw, pathVrt, xsize, ysize,
         options.append('LineOffset={}'.format(lineOffset))
         options.append('ByteOrder={}'.format(byteOrder))
 
-        xml = """<SourceFilename relativetoVRT="{relativeToVRT}">{srcFilename}</SourceFilename>
-            <ImageOffset>{imageOffset}</ImageOffset>
-            <PixelOffset>{pixelOffset}</PixelOffset>
-            <LineOffset>{lineOffset}</LineOffset>
-            <ByteOrder>{byteOrder}</ByteOrder>""".format(relativeToVRT=relativeToVRT,
-                                                         srcFilename=srcFilename,
-                                                         imageOffset=imageOffset,
-                                                         pixelOffset=pixelOffset,
-                                                         lineOffset=lineOffset,
-                                                         byteOrder=byteOrder)
+        # xml = """<SourceFilename relativetoVRT="{relativeToVRT}">{srcFilename}</SourceFilename>
+        #     <ImageOffset>{imageOffset}</ImageOffset>
+        #     <PixelOffset>{pixelOffset}</PixelOffset>
+        #     <LineOffset>{lineOffset}</LineOffset>
+        #     <ByteOrder>{byteOrder}</ByteOrder>""".format(relativeToVRT=relativeToVRT,
+        #                                                  srcFilename=srcFilename,
+        #                                                  imageOffset=imageOffset,
+        #                                                  pixelOffset=pixelOffset,
+        #                                                  lineOffset=lineOffset,
+        #                                                  byteOrder=byteOrder)
 
         # md = {}
         # md['source_0'] = xml
@@ -198,7 +198,6 @@ def describeRawFile(pathRaw, pathVrt, xsize, ysize,
         vrtBand = dsVRT.GetRasterBand(b + 1)
         assert isinstance(vrtBand, gdal.Band)
         # vrtBand.SetMetadata(md, 'vrt_sources')
-        # vrt.append('  <VRTRasterBand dataType="{dataType}" band="{band}" subClass="VRTRawRasterBand">'.format(dataType=LUT_GDT_NAME[eType], band=b+1))
     dsVRT.FlushCache()
     return dsVRT
 
@@ -636,7 +635,8 @@ class VRTRaster(QObject):
     def saveVRT(self, pathVRT, warpedImageFolder='.warpedimage'):
         """
         Save the VRT to path.
-        If source images need to be warped to the final CRS warped VRT image will be created in a folder <directory>/<basename>+<warpedImageFolder>/
+        If source images need to be warped to the final CRS warped VRT image will be created in a folder
+        <directory>/<basename>+<warpedImageFolder>/
 
         :param pathVRT: str, path of final VRT.
         :param warpedImageFolder: basename of folder that is created
@@ -688,7 +688,7 @@ class VRTRaster(QObject):
                     f'\tgeoprojection = {dsSrc.GetProjection()}\n' + \
                     f'\tgeotransformation = {dsSrc.GetGeoTransform()}'
 
-                vrtXML = read_vsimem(warpedFileName)
+                # vrtXML = read_vsimem(warpedFileName)
 
                 srcLookup[pathSrc] = warpedFileName
 
@@ -751,7 +751,7 @@ class VRTRaster(QObject):
                 if src_path.attrib.get('relativeToVRT') == "1":
                     full_path = Path(path_vsimem_vrt).parent / src_path.text
                     srcLookup[full_path.as_posix()] = src_path.text
-                    s = ""
+                    # s = ""
 
                 SOURCE_TEMPLATES[src_path.text] = xmlSrc
 
@@ -799,10 +799,10 @@ class VRTRaster(QObject):
                 assert isinstance(sourceInfo, VRTRasterInputSourceBand)
                 bandIndex = sourceInfo.mBandIndex
 
-                if sourceInfo.mPath not in srcLookup:
-                    s = ""
-                if srcLookup[sourceInfo.mPath] not in SOURCE_TEMPLATES:
-                    s = ""
+                # if sourceInfo.mPath not in srcLookup:
+                #     s = ""
+                # if srcLookup[sourceInfo.mPath] not in SOURCE_TEMPLATES:
+                #     s = ""
 
                 xml = SOURCE_TEMPLATES[srcLookup[sourceInfo.mPath]]
                 xml.find('SourceBand').text = f'{bandIndex + 1}'
@@ -843,19 +843,20 @@ class VRTRaster(QObject):
 
 
 def createVirtualBandMosaic(bandFiles, pathVRT):
-    drv = gdal.GetDriverByName('VRT')
+    # drv = gdal.GetDriverByName('VRT')
 
     refPath = bandFiles[0]
     refDS = gdal.Open(refPath)
-    ns, nl, nb = refDS.RasterXSize, refDS.RasterYSize, refDS.RasterCount
-    noData = refDS.GetRasterBand(1).GetNoDataValue()
+    # ns, nl, nb = refDS.RasterXSize, refDS.RasterYSize, refDS.RasterCount
+    nb = refDS.RasterCount
+    # noData = refDS.GetRasterBand(1).GetNoDataValue()
 
     vrtOptions = gdal.BuildVRTOptions(
         # here we can use the options known from http://www.gdal.org/gdalbuildvrt.html
         separate=False
     )
-    if len(bandFiles) > 1:
-        s = ""
+    # if len(bandFiles) > 1:
+    #     s = ""
     vrtDS = gdal.BuildVRT(pathVRT, bandFiles, options=vrtOptions)
     vrtDS.FlushCache()
 
@@ -866,11 +867,11 @@ def createVirtualBandMosaic(bandFiles, pathVRT):
 def createVirtualBandStack(bandFiles, pathVRT):
     nb = len(bandFiles)
 
-    drv = gdal.GetDriverByName('VRT')
+    # drv = gdal.GetDriverByName('VRT')
 
     refPath = bandFiles[0]
     refDS = gdal.Open(refPath)
-    ns, nl = refDS.RasterXSize, refDS.RasterYSize
+    # ns, nl = refDS.RasterXSize, refDS.RasterYSize
     noData = refDS.GetRasterBand(1).GetNoDataValue()
 
     vrtOptions = gdal.BuildVRTOptions(

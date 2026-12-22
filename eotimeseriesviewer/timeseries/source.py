@@ -1,6 +1,6 @@
 import json
 from pathlib import Path
-from typing import Iterator, List, Optional, Tuple, Union
+from typing import TYPE_CHECKING, Iterator, List, Optional, Tuple, Union
 
 from osgeo import gdal
 
@@ -9,10 +9,13 @@ from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialExtent, px2geo
 from eotimeseriesviewer.sensors import create_sensor_id, SensorInstrument
 from qgis.PyQt.QtCore import QMetaType, QPoint
 from qgis.PyQt.QtCore import QObject
-from qgis.PyQt.QtCore import pyqtSignal, QDate, QDateTime, QMimeData, Qt
+from qgis.PyQt.QtCore import pyqtSignal, QDateTime, QMimeData, Qt
 from qgis.core import QgsCoordinateReferenceSystem, QgsDateTimeRange, QgsExpressionContextScope, QgsGeometry, \
     QgsMimeDataUtils, QgsRasterLayer, QgsRasterLayerTemporalProperties, QgsRectangle
 from qgis.core import QgsFeature, QgsFields, QgsField, QgsCoordinateTransform, QgsProject, Qgis
+
+if TYPE_CHECKING:
+    from eotimeseriesviewer.timeseries.timeseries import TimeSeries
 
 
 class TimeSeriesException(Exception):
@@ -108,8 +111,8 @@ class TimeSeriesSource(object):
 
     @classmethod
     def px2geo(cls, x, y, gt) -> Tuple[float, float]:
-        return gt[0] + x * gt[1] + y * gt[2], \
-               gt[3] + x * gt[4] + y * gt[5]
+        return (gt[0] + x * gt[1] + y * gt[2],
+                gt[3] + x * gt[4] + y * gt[5])
 
     @classmethod
     def fromGDALDataset(cls,
@@ -467,7 +470,7 @@ class TimeSeriesDate(QObject):
 
         scope = QgsExpressionContextScope(self.__class__.__name__)
         dtg0: QDateTime = self.dateTimeRange().begin()
-        d0: QDate = dtg0.date()
+        # d0: QDate = dtg0.date()
 
         scope.setVariable('date', dtg0.toString(Qt.DateFormat.ISODate))
         scope.setVariable('doy', ImageDateUtils.doiFromDateTime(dtg0))

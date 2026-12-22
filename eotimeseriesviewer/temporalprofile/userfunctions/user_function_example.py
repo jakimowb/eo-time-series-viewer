@@ -1,7 +1,8 @@
 # NAME: user function example
 import numpy as np
 
-global x, y
+x = globals()['x']
+y = globals()['y']
 assert isinstance(x, np.ndarray)
 assert isinstance(y, np.ndarray)
 # x = time stamps (float) used for plotting

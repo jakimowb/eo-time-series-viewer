@@ -63,7 +63,8 @@ class TestDateParser(EOTSVTestCase):
     def test_date_extraction(self):
 
         pathTmp = '/vsimem/nothing.tif'
-        ds0 = TestObjects.createRasterDataset(path=pathTmp, drv='GTiff')
+        # ds0 = TestObjects.createRasterDataset(path=pathTmp, drv='GTiff')
+        TestObjects.createRasterDataset(path=pathTmp, drv='GTiff')
 
         examples = [
             (pathTmp, None),
@@ -90,7 +91,7 @@ class TestDateParser(EOTSVTestCase):
 
         dt2 = QDateTime(QDate(2024, 12, 31), QTime())
         self.assertTrue(ImageDateUtils.doiFromDateTime(dt2), 366)
-        s = ""
+        # s = ""
 
     def test_gdal_domains(self):
 
@@ -172,7 +173,7 @@ class TestDateParser(EOTSVTestCase):
             self.assertEqual(dt, QDateTime(example.date(), QTime(0, 0)))
 
     def test_date_precission(self):
-        s = ""
+        # s = ""
         examples = [
             # date , expected begin / end of date range, precission
             ('2024-12-02T12:34:23', '2024-12-02T12:34:23.000', '2024-12-02T12:34:23.999', DateTimePrecision.Second),

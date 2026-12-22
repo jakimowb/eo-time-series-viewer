@@ -1,6 +1,4 @@
-from typing import List
-
-from qgis.PyQt.QtCore import pyqtSignal, QAbstractTableModel, QDateTime, QModelIndex, Qt, QVariant
+from qgis.PyQt.QtCore import pyqtSignal, QAbstractTableModel, QDateTime, QModelIndex, Qt, QMetaType
 from qgis.core import QgsEditorWidgetSetup, QgsFeature, QgsField, QgsFields, QgsVectorLayer
 from qgis.PyQt.QtGui import QIcon, QKeySequence
 from qgis.PyQt.QtWidgets import QAction, QComboBox, QMenu, QStyledItemDelegate, QTableView, QToolBar, QToolButton
@@ -165,7 +163,7 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
         center: SpatialPoint = SpatialPoint(lyr.crs(), feature.geometry().centroid().asPoint())
         field = lyr.fields().at(fieldIdx)
 
-        if field.type() in [QVariant.Date, QVariant.DateTime]:
+        if field.type() in [QMetaType.Type.QDate, QMetaType.Type.QDateTime]:
 
             if isinstance(feature, QgsFeature):
                 datetime = feature.attribute(fieldIdx)
@@ -224,7 +222,7 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
 
     def onLabelFeatureAdded(self, fid):
         if self.mOptionSelectBehaviour.isChecked():
-            lastSelection: List[int] = self.mLayer.selectedFeatureIds()
+            # lastSelection: List[int] = self.mLayer.selectedFeatureIds()
             self.mLayer.selectByIds([fid], self.selectBehaviour())
 
     def showProperties(self, *args):
@@ -351,8 +349,8 @@ class LabelAttributeTableModel(QAbstractTableModel):
             elif columnName == self.cnLabel:
                 fac = QgsGui.editorWidgetRegistry().factory(setup.type())
                 value = fac.name()
-            else:
-                s = ""
+            # else:
+            #     s = ""
         elif role == Qt.ItemDataRole.UserRole:
             value = setup
         return value
@@ -445,8 +443,8 @@ class LabelAttributeTypeWidgetDelegate(QStyledItemDelegate):
                 w = QComboBox(parent=parent)
                 reg = QgsGui.editorWidgetRegistry()
                 assert isinstance(reg, QgsEditorWidgetRegistry)
-                factories = reg.factories()
-                i = 0
+                # factories = reg.factories()
+                # i = 0
                 for key, fac in reg.factories().items():
                     score = fac.fieldScore(layer, idx)
                     if score > 0:
@@ -456,9 +454,9 @@ class LabelAttributeTypeWidgetDelegate(QStyledItemDelegate):
     def setEditorData(self, editor, index):
         cname = self.columnName(index)
         model = self.model()
-        layer = model.mVectorLayer
+        # layer = model.mVectorLayer
 
-        w = None
+        # w = None
         if index.isValid() and isinstance(model, LabelAttributeTableModel):
             if cname == model.cnLabel and isinstance(editor, QComboBox):
                 key = model.data(index, role=Qt.ItemDataRole.UserRole)

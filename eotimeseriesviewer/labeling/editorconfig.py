@@ -4,8 +4,9 @@ import math
 from typing import List, Optional, Union
 
 import numpy as np
-from qgis.PyQt.QtCore import QAbstractListModel, QDate, QDateTime, QMetaType, QModelIndex, Qt, QTime, QVariant
-from qgis.core import QgsEditorWidgetSetup, QgsExpressionContext, QgsExpressionContextUtils, QgsField, QgsVectorLayer, NULL
+from qgis.PyQt.QtCore import QAbstractListModel, QDate, QDateTime, QMetaType, QModelIndex, Qt, QTime
+from qgis.core import (QgsEditorWidgetSetup, QgsExpressionContext, QgsExpressionContextUtils, QgsField,
+                       QgsVectorLayer, NULL)
 from qgis.gui import QgsDateEdit, QgsDateTimeEdit, QgsDoubleSpinBox, QgsEditorConfigWidget, QgsEditorWidgetFactory, \
     QgsEditorWidgetWrapper, QgsFieldExpressionWidget, QgsGui, QgsSpinBox, QgsTimeEdit
 from qgis.PyQt.QtGui import QStandardItem, QStandardItemModel
@@ -59,12 +60,11 @@ class LabelShortcutType(enum.Flag):
 shortCutsAny = LabelShortcutType.Off | LabelShortcutType.Customized
 shortCutsInt = shortCutsAny | LabelShortcutType.Year | LabelShortcutType.DOY | LabelShortcutType.Classification
 shortCutsFloat = shortCutsAny | LabelShortcutType.Year | LabelShortcutType.DOY | LabelShortcutType.DecimalYear
+shortCutsString = shortCutsInt | shortCutsFloat | LabelShortcutType.Sensor | LabelShortcutType.SourceImage
+shortCutsString |= LabelShortcutType.Date | LabelShortcutType.DateTime | LabelShortcutType.Time
 
 QUICK_LABEL_SHORTCUT_TYPES = {
-    QMetaType.Type.QString:
-        shortCutsInt | shortCutsFloat
-        | LabelShortcutType.Sensor | LabelShortcutType.SourceImage
-        | LabelShortcutType.Date | LabelShortcutType.DateTime | LabelShortcutType.Time,
+    QMetaType.Type.QString: shortCutsString,
     QMetaType.Type.Int: shortCutsInt,
     QMetaType.Type.Long: shortCutsInt,
     QMetaType.Type.LongLong: shortCutsInt,
@@ -239,7 +239,7 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
 
         if i >= 0:
             self.cbLabelGroup.setCurrentIndex(i)
-            s = ""
+            # s = ""
         else:
             self.cbLabelGroup.setCurrentText(grp)
 
@@ -359,12 +359,12 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
             self.mModel.setClassificationScheme(cs)
             editor.setModel(self.mModel)
 
-        else:
-            s = ""
+        # else:
+        #     s = ""
 
     def onValueChanged(self, *args):
         self.valueChanged.emit(self.value())
-        s = ""
+        # s = ""
 
     def valid(self, *args, **kwargs) -> bool:
         """
@@ -398,19 +398,19 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
                 pass
 
             if isinstance(dt64, np.datetime64) and np.isfinite(dt64):
-                if typeCode == QVariant.DateTime:
+                if typeCode == QMetaType.Type.QDateTime:
                     return QDateTime(dt64.astype(object))
-                elif typeCode == QVariant.Date:
+                elif typeCode == QMetaType.Type.QDate:
                     return QDate(dt64.astype(object))
-            if typeCode == QVariant.String:
+            if typeCode == QMetaType.Type.QString:
                 return value
 
         elif isinstance(editor, QgsDateTimeEdit):
-            if typeCode == QVariant.DateTime:
+            if typeCode == QMetaType.Type.QDateTime:
                 return editor.dateTime()
-            elif typeCode == QVariant.Date:
+            elif typeCode == QMetaType.Type.QDate:
                 return editor.date()
-            elif typeCode == QVariant.String:
+            elif typeCode == QMetaType.Type.QString:
                 return str(editor.dateTime())
 
         elif isinstance(editor, (QgsSpinBox, QgsDoubleSpinBox)):
@@ -425,8 +425,8 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
                     return c.color()
                 else:
                     return c.label()
-        else:
-            s = ""
+        # else:
+        #     s = ""
         return self.defaultValue()
 
     def setEnabled(self, enabled: bool):
@@ -454,8 +454,8 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
                 w.clear()
             elif isinstance(w, QLineEdit):
                 w.clear()
-            else:
-                s = ""
+            # else:
+            #     s = ""
         else:
             if isinstance(w, QgsTimeEdit):
                 w.setTime(QTime(value))
@@ -477,8 +477,8 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
                     if value in [c.color(), c.label(), c.name()]:
                         w.setCurrentIndex(i)
                         break
-            else:
-                s = ""
+            # else:
+            #     s = ""
 
 
 class LabelShortcutWidgetFactory(QgsEditorWidgetFactory):

@@ -3,7 +3,8 @@ import numpy as np
 
 from pyqtgraph import mkPen, PlotDataItem
 
-global x, y
+x = globals()['x']
+y = globals()['y']
 assert isinstance(x, np.ndarray)
 assert isinstance(y, np.ndarray)
 # x = time stamps used for plotting, float

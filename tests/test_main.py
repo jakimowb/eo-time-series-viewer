@@ -76,7 +76,7 @@ class TestMain(EOTSVTestCase):
         assert len(QgsProject.instance().mapLayers()) == 0
         assert len(TSV.project().mapLayers()) == 0
         # QgsProject.instance().removeAllMapLayers()
-        s = ""
+        # s = ""
 
     # @unittest.skip('N/A')
 

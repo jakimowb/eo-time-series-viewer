@@ -33,9 +33,9 @@ from qgis.PyQt.QtCore import pyqtSignal, QAbstractItemModel, QDateTime, QItemSel
     QPoint, Qt
 from qgis.PyQt.QtGui import QColor, QPen
 from qgis.PyQt.QtWidgets import QAction, QMenu, QProgressBar, QSlider, QTableView, QToolButton, QWidgetAction
-from qgis.core import QgsApplication, QgsCoordinateTransform, QgsExpression, QgsExpressionContext, \
-    QgsExpressionContextUtils, QgsFeature, QgsFeatureRequest, QgsField, QgsFields, QgsGeometry, QgsMapLayer, QgsPointXY, \
-    QgsProject, QgsTaskManager, QgsVectorLayer, QgsVectorLayerUtils
+from qgis.core import (QgsApplication, QgsCoordinateTransform, QgsExpression, QgsExpressionContext,
+                       QgsExpressionContextUtils, QgsFeature, QgsFeatureRequest, QgsField, QgsFields, QgsGeometry,
+                       QgsMapLayer, QgsPointXY, QgsProject, QgsTaskManager, QgsVectorLayer, QgsVectorLayerUtils)
 from qgis.gui import QgsDockWidget, QgsFilterLineEdit
 
 from eotimeseriesviewer import DIR_UI
@@ -175,11 +175,11 @@ class TemporalProfileVisualization(QObject):
         self.mModel.itemChanged.connect(self.updatePlotIfChanged)
         self.mModel.updateLayerRequest.connect(self.updateLayerConnections)
 
-        settingsActions = [
-            self.mPlotWidget.dateTimeViewBox().mActionShowMapViewRange,
-            self.mPlotWidget.dateTimeViewBox().mActionShowCrosshair,
-            self.mPlotWidget.dateTimeViewBox().mActionShowCursorValues,
-        ]
+        # settingsActions = [
+        #     self.mPlotWidget.dateTimeViewBox().mActionShowMapViewRange,
+        #     self.mPlotWidget.dateTimeViewBox().mActionShowCrosshair,
+        #     self.mPlotWidget.dateTimeViewBox().mActionShowCursorValues,
+        # ]
         # for a in settingsActions:
         #    self.mModel.mSettingsNode.createActionItem(a)
 
@@ -210,7 +210,7 @@ class TemporalProfileVisualization(QObject):
             for proxySignal in proxySignals:
                 if isinstance(proxySignal, SignalProxy):
                     proxySignal.flush()
-        s = ""
+        # s = ""
 
     def removeAllLayerConnections(self):
         for lid in list(self.mLayerConnectionSignalProxys.keys()):
@@ -246,7 +246,7 @@ class TemporalProfileVisualization(QObject):
         """
         old_lids = list(self.mLayerConnectionSignalProxys.keys())
         layers = self.mModel.layers()
-        new_lids = [l.id() for l in layers]
+        new_lids = [layer.id() for layer in layers]
 
         for lyr in layers:
             lid = lyr.id()
@@ -351,7 +351,7 @@ class TemporalProfileVisualization(QObject):
         if not isinstance(ts, TimeSeries):
             return False
 
-        generalSettings = self.mModel.mSettingsNode.settingsMap()
+        # generalSettings = self.mModel.mSettingsNode.settingsMap()
 
         if not isinstance(layer, QgsVectorLayer):
             for (lyr, fn) in self.layerFields():
@@ -362,9 +362,9 @@ class TemporalProfileVisualization(QObject):
         if isinstance(field, QgsField):
             field = field.name()
 
-        if not (isinstance(layer, QgsVectorLayer)
-                and field in layer.fields().names()
-                and TemporalProfileUtils.isProfileField(layer.fields()[field])):
+        if not isinstance(layer, QgsVectorLayer) or field not in layer.fields().names():
+            return False
+        if not TemporalProfileUtils.isProfileField(layer.fields()[field]):
             return False
 
         crs_pt = point.crs()
@@ -437,7 +437,8 @@ class TemporalProfileVisualization(QObject):
             self.mTasks.append(task)
             if run_async:
                 tm: QgsTaskManager = QgsApplication.instance().taskManager()
-                tid = tm.addTask(task)
+                # tid = tm.addTask(task)
+                tm.addTask(task)
             else:
                 task.finished(task.run_serial())
         self.candidatesChanged.emit()
@@ -461,7 +462,8 @@ class TemporalProfileVisualization(QObject):
 
     def onInterimResults(self, *args):
 
-        s = ""
+        # s = ""
+        pass
 
     def onTaskFinished(self):
         task = self.sender()
@@ -507,7 +509,7 @@ class TemporalProfileVisualization(QObject):
             except Exception as ex:
                 logger.warning(f'Failed to load temporal profile: {ex}\n{task.info()}')
 
-        s = ""
+        # s = ""
 
     def setFilter(self, filter: str):
         self.mProxyModel.setFilterWildcard(filter)
@@ -532,9 +534,8 @@ class TemporalProfileVisualization(QObject):
             lyr = v.layer()
             field = v.field()
 
-            if (TemporalProfileUtils.isProfileLayer(lyr)
-                and field in lyr.fields().names()
-                and TemporalProfileUtils.isProfileField(lyr.fields()[field])):
+            if TemporalProfileUtils.isProfileLayer(lyr) and field in lyr.fields().names() and (
+                    TemporalProfileUtils.isProfileField(lyr.fields()[field])):
                 vis.setLayer(lyr)
                 vis.setField(field)
                 # other settings to copy?
@@ -628,7 +629,7 @@ class TemporalProfileVisualization(QObject):
         if settings != self.mLastSettings:
 
             update_heavy = False
-            update_stats = False
+            # update_stats = False
 
             g_new = settings.get('general', {})
             g_old = self.mLastSettings.get('general', {})
@@ -663,7 +664,7 @@ class TemporalProfileVisualization(QObject):
                     return default
             return item
 
-        pw = self.mPlotWidget
+        # pw = self.mPlotWidget
         #
         # cand_target_layer, cand_target_field = settings.get('candidates', {}).get('candidate_target', (None, None))
         cand_linestyle = settingsValue('general/candidates/line_style')
@@ -689,7 +690,7 @@ class TemporalProfileVisualization(QObject):
         SENSOR_SPECS: Dict[str, Dict] = dict()
         SID2MATCH = dict()
 
-        selectedProfiles = dict()
+        # selectedProfiles = dict()
         layers = []
         for i, vis in enumerate(settings['visualizations']):
             vis: dict
@@ -748,7 +749,7 @@ class TemporalProfileVisualization(QObject):
             BAND_EXPRESSIONS = dict()
             SENSOR_VISUALS = dict()
             LABEL_EXPRESSION = QgsExpression(vis.get('label', lyr.displayExpression()))
-            s = ""
+            # s = ""
             vis_sensors = vis['sensors']
 
             fid_done = set()
@@ -768,9 +769,9 @@ class TemporalProfileVisualization(QObject):
                 if not isinstance(tpData, dict):
                     continue
 
-                missing_sensor_settings = []
+                # missing_sensor_settings = []
                 # collect for each sensor some specifications that we use to calculate the x and y values
-                added_sensor_settings: bool = False
+                # added_sensor_settings: bool = False
 
                 for i_sid, sid in enumerate(tpData[TemporalProfileUtils.SensorIDs]):
 
@@ -792,7 +793,8 @@ class TemporalProfileVisualization(QObject):
                             # the sensor does not exist in the time series and has no matching sensor
                             # add it to the list of all available sensors
                             sensor = SensorInstrument(sid)
-                            added = self.timeSeries().addSensors(sensor)
+                            # added = self.timeSeries().addSensors(sensor)
+                            self.timeSeries().addSensors(sensor)
                             SENSOR_SPECS[sid] = TemporalProfileUtils.sensorSpecs(sid)
                             SENSOR_SPECS[sensor.id()] = SENSOR_SPECS[sid]
                             SID2MATCH[sid] = sensor.id()
@@ -852,8 +854,8 @@ class TemporalProfileVisualization(QObject):
                         all_symbol_pens[is_sensor] = mkPen(symbol_style.markerPen)
                         all_symbol_brushes[is_sensor] = mkBrush(symbol_style.markerBrush)
                         all_symbol_sizes[is_sensor] = symbol_style.markerSize
-                    else:
-                        s = ""
+                    # else:
+                    #     s = ""
 
                 # data = {'x': timestamps,
                 #        'y': all_y.astype(float)}
@@ -869,9 +871,11 @@ class TemporalProfileVisualization(QObject):
                         expr = QgsExpression(LABEL_EXPRESSION)
                         result = expr.evaluate(feature_context)
                         if expr.hasParserError():
-                            s = ""
+                            # s = ""
+                            pass
                         elif expr.hasEvalError():
-                            s = ""
+                            # s = ""
+                            pass
                         else:
                             if result is None:
                                 name = None
@@ -966,7 +970,8 @@ class TemporalProfileVisualization(QObject):
         if len(self.mModel.visualizations()) > 0:
             try:
                 project.layersAdded.disconnect(self.initPlot)
-            except Exception as ex:
+            # except Exception as ex:
+            except Exception:
                 pass
 
             self.updatePlot()

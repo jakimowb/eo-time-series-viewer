@@ -245,7 +245,7 @@ class SensorInstrument(QObject):
         :return: QgsRasterLayer
         """
         lyr = QgsRasterLayer(self.mId, name=self.name(), providerType=SensorMockupDataProvider.providerKey())
-        lyr.nameChanged.connect(lambda *args, l=lyr: self.setName(l.name()))
+        lyr.nameChanged.connect(lambda *args, layer=lyr: self.setName(layer.name()))
         lyr.setCustomProperty(self.PROPERTY_KEY, self.id())
         lyr.setCustomProperty(self.PROPERTY_KEY_STYLE_INITIALIZED, False)
 
@@ -341,7 +341,8 @@ class SensorMockupDataProvider(QgsRasterDataProvider):
         return self.mSensor
 
     def capabilities(self):
-        caps = QgsRasterInterface.Capability.Size | QgsRasterInterface.Capability.Identify | QgsRasterInterface.Capability.IdentifyValue
+        capability = QgsRasterInterface.Capability
+        caps = capability.Size | capability.Identify | capability.IdentifyValue
         if Qgis.versionInt() >= 33800:
             return Qgis.RasterInterfaceCapabilities(caps)
         else:
@@ -511,5 +512,6 @@ def registerDataProvider():
     registry = QgsProviderRegistry.instance()
     success = registry.registerProvider(metadata)
     if not success:
-        s = ""
+        # s = ""
+        pass
     QgsMessageLog.logMessage('EOTSV SensorMockupDataProvider registered', level=Qgis.MessageLevel.Info)

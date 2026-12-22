@@ -36,7 +36,7 @@ from eotimeseriesviewer.qgispluginsupport.qps.utils import bandClosestToWaveleng
     SpatialExtent, UnitLookup
 from eotimeseriesviewer.sensors import SensorInstrument
 from eotimeseriesviewer.settings.settings import EOTSVSettingsManager
-from eotimeseriesviewer.tests import EOTSVTestCase, example_raster_files, start_app, TestObjects
+from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects
 from eotimeseriesviewer.tests import FORCE_CUBE
 from example.Images import Img_2014_05_07_LC82270652014127LGN00_BOA
 from qgis.PyQt.QtCore import QSize
@@ -45,7 +45,7 @@ from qgis.PyQt.QtWidgets import QApplication, QGridLayout, QLabel, QPushButton, 
 from qgis.PyQt.QtXml import QDomDocument, QDomNode
 from qgis.core import QgsFeatureRenderer, QgsHillshadeRenderer, QgsMultiBandColorRenderer, QgsPalettedRasterRenderer, \
     QgsProject, QgsRasterLayer, QgsRasterRenderer, QgsRasterShader, QgsSingleBandColorDataRenderer, \
-    QgsSingleBandGrayRenderer, QgsSingleBandPseudoColorRenderer, QgsVectorLayer, QgsVirtualLayerDefinition
+    QgsSingleBandGrayRenderer, QgsSingleBandPseudoColorRenderer, QgsVectorLayer
 from qgis.core import QgsMapLayer, QgsCoordinateTransform, QgsCoordinateReferenceSystem
 from qgis.gui import QgsFontButton
 
@@ -121,11 +121,12 @@ class TestMapVisualization(EOTSVTestCase):
         btn.setStyleSheet('background-color: rgb({}, {}, {});'.format(*c.getRgb()))
 
         def onChanged():
-            tf = btn.textFormat()
+            # tf = btn.textFormat()
 
-            font = btn.font()
+            # font = btn.font()
 
-            s = ""
+            # s = ""
+            pass
 
         btn.changed.connect(onChanged)
         self.showGui()
@@ -166,7 +167,8 @@ class TestMapVisualization(EOTSVTestCase):
         from eotimeseriesviewer.mapvis.tasks import LoadMapCanvasLayers
 
         def onExecuted(bool, layers):
-            s = ""
+            # s = ""
+            pass
 
         raster_sources = {str(Img_2014_05_07_LC82270652014127LGN00_BOA): Img_2014_05_07_LC82270652014127LGN00_BOA,
                           str(Img_2014_03_20_LC82270652014079LGN00_BOA): None,
@@ -328,7 +330,8 @@ class TestMapVisualization(EOTSVTestCase):
 
         # show 3 maps
         MW.setMapsPerMapView(3, 1)
-        view: MapView = MW.createMapView('mapview')
+        # view: MapView = MW.createMapView('mapview')
+        MW.createMapView('mapview')
 
         sorted_tsds = ts.tsds(sort=True)
         tsd = sorted_tsds[10]
@@ -397,9 +400,9 @@ class TestMapVisualization(EOTSVTestCase):
         canvas.timedRefresh()
 
         self.assertNotEqual([], canvas.layers())
-        l = canvas.layers()[-1]
-        MW.setCrs(l.crs())
-        MW.setSpatialExtent(SpatialExtent.fromLayer(l))
+        layer = canvas.layers()[-1]
+        MW.setCrs(layer.crs())
+        MW.setSpatialExtent(SpatialExtent.fromLayer(layer))
         self.showGui()
         MW.close()
         QgsProject.instance().removeAllMapLayers()
@@ -428,8 +431,8 @@ class TestMapVisualization(EOTSVTestCase):
         TS.clear()
 
     def test_mapcanvas(self):
-        files = example_raster_files()
-        lyr1 = QgsRasterLayer(files[0])
+        # files = example_raster_files()
+        # lyr1 = QgsRasterLayer(files[0])
         m = MapCanvas()
         m.setLayers([])
         self.assertIsInstance(m, MapCanvas)
@@ -438,7 +441,7 @@ class TestMapVisualization(EOTSVTestCase):
     def test_virtualLayers(self):
         lyr = TestObjects.createVectorLayer()
         self.assertIsInstance(lyr, QgsVectorLayer)
-        VL = QgsVirtualLayerDefinition()
+        # VL = QgsVirtualLayerDefinition()
 
     def test_bandselection(self):
         lyr = QgsRasterLayer(Img_2014_05_07_LC82270652014127LGN00_BOA)

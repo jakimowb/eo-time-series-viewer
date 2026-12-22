@@ -127,7 +127,8 @@ class EOTSVSettings(object):
             if isinstance(defaultValue, enum.Enum):
                 try:
                     newValue = defaultValue.__class__(newValue)
-                except Exception as ex:
+                # except Exception as ex:
+                except Exception:
                     newValue = defaultValue.__class__(int(newValue))
             elif isinstance(defaultValue, str):
                 newValue = str(newValue)

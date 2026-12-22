@@ -190,9 +190,9 @@ class DateTimeViewBox(pg.ViewBox):
 
         # define the widget to set X-Axis options
         frame = QFrame()
-        l = QGridLayout()
+        layout = QGridLayout()
 
-        frame.setLayout(l)
+        frame.setLayout(layout)
         # l.addWidget(self, QWidget, int, int, alignment: Qt.Alignment = 0): not enough arguments
         self.rbXManualRange = QRadioButton('Manual')
         self.dateEditX0 = QDateTimeEdit()
@@ -210,14 +210,14 @@ class DateTimeViewBox(pg.ViewBox):
         self.rbXAutoRange.setChecked(True)
         self.rbXAutoRange.toggled.connect(self.updateXRange)
 
-        l.addWidget(self.rbXManualRange, 0, 0)
-        l.addWidget(self.dateEditX0, 0, 1)
-        l.addWidget(self.dateEditX1, 0, 2)
-        l.addWidget(self.rbXAutoRange, 1, 0)
+        layout.addWidget(self.rbXManualRange, 0, 0)
+        layout.addWidget(self.dateEditX0, 0, 1)
+        layout.addWidget(self.dateEditX1, 0, 2)
+        layout.addWidget(self.rbXAutoRange, 1, 0)
 
-        l.setContentsMargins(1, 1, 1, 1)
-        l.setSpacing(1)
-        frame.setMinimumSize(l.sizeHint())
+        layout.setContentsMargins(1, 1, 1, 1)
+        layout.setSpacing(1)
+        frame.setMinimumSize(layout.sizeHint())
         wa = QWidgetAction(menuXAxis)
         wa.setDefaultWidget(frame)
         menuXAxis.addAction(wa)
@@ -339,7 +339,7 @@ def copyProfiles(pdis: List[DateTimePlotDataItem], mode: str):
         text = json.dumps(data, ensure_ascii=False, indent=4)
 
     elif mode == 'csv':
-        cols = 1 + len(pdis)
+        # cols = 1 + len(pdis)
 
         all_dates = set()
         obs_dicts = []
@@ -378,7 +378,7 @@ def copyProfiles(pdis: List[DateTimePlotDataItem], mode: str):
         text = mem.getvalue()
         mem.close()
 
-        s = ""
+        # s = ""
         pass
     else:
         raise NotImplementedError()
@@ -474,7 +474,7 @@ class DateTimePlotWidget(pg.PlotWidget):
         self.plotItem.getViewBox().autoRange()
 
     def onPointsHovered(self, item: ScatterPlotItem, points: List[SpotItem], event: HoverEvent, **kwarg):
-        s = ""
+        # s = ""
         # print(item)
         # print(event)
         # info = f'{event.enter} {event.exit} {len(points)}'
@@ -598,7 +598,7 @@ class DateTimePlotWidget(pg.PlotWidget):
             lyr = item.mLayer()
             if isinstance(lyr, QgsVectorLayer) and lyr not in hovered_layers:
                 hovered_layers.append(lyr)
-            s = ""
+            # s = ""
         cmodel = self.plotItem.mPlotDataControllerModel
         cmodel.populateContextMenu(menu)
 
@@ -651,7 +651,7 @@ class DateTimePlotWidget(pg.PlotWidget):
         if plotItem.sceneBoundingRect().contains(pos) and self.underMouse():
             mousePoint = vb.mapSceneToView(pos)
             x = mousePoint.x()
-            y = mousePoint.y()
+            # y = mousePoint.y()
 
             if x < 0:
                 self.hideInfoItems()

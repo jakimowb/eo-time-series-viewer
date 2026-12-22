@@ -135,7 +135,8 @@ def layerStyleString(layer: QgsMapLayer,
                      categories: QgsMapLayer.StyleCategory =
                      QgsMapLayer.StyleCategory.Symbology | QgsMapLayer.StyleCategory.Rendering) -> str:
     doc = QDomDocument()
-    err = layer.exportNamedStyle(doc, categories=categories)
+    # err = layer.exportNamedStyle(doc, categories=categories)
+    layer.exportNamedStyle(doc, categories=categories)
     ba = QByteArray()
     stream = QTextStream(ba)
     doc.documentElement().save(stream, 0)
@@ -223,7 +224,7 @@ def index_window(target_index: int, n_indices: int, window_size: int, mode: str 
     elif mode in ['first', 'start']:
         i0 = target_index
         i1 = target_index + window_size - 1
-        s = ""
+        # s = ""
     elif mode in ['last', 'end']:
         i1 = target_index
         i0 = target_index - window_size + 1

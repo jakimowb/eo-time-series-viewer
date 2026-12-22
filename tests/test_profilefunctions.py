@@ -92,8 +92,8 @@ class ProfileFunctionTestCases(EOTSVTestCase):
                 band_lookup = specs['band_lookup']
 
                 n, nb = band_values.shape
-                if specs['nb'] != nb:
-                    s = ""
+                # if specs['nb'] != nb:
+                #     s = ""
                 self.assertEqual(nb, specs['nb'])
 
                 # b(1) or b('1') -> return 1st band
@@ -112,14 +112,15 @@ class ProfileFunctionTestCases(EOTSVTestCase):
                     if band_acronym in band_lookup:
                         self.assertTrue(np.all(result == band_values[:, band_lookup[band_acronym]]))
                     else:
-                        s = ""
+                        # s = ""
                         self.assertTrue(np.all(np.isnan(result)))
 
                 result = TemporalProfileUtils.bandOrIndex('NDVI', band_values, specs)
 
                 if 'N' in band_lookup and 'R' in band_lookup:
-                    ndvi = ((band_values[:, band_lookup['N']] - band_values[:, band_lookup['R']]) /
-                            (band_values[:, band_lookup['N']] + band_values[:, band_lookup['R']]))
+                    nir = band_values[:, band_lookup['N']]
+                    red = band_values[:, band_lookup['R']]
+                    ndvi = (nir - red) / (nir + red)
                     self.assertTrue(np.all(result == ndvi))
                 else:
                     self.assertTrue(np.all(np.isnan(result)))
@@ -147,7 +148,8 @@ class ProfileFunctionTestCases(EOTSVTestCase):
 
         tpData = TestObjects.createTemporalProfileDict()
 
-        all_values = tpData[TemporalProfileUtils.Values]
+        # all_values = tpData[TemporalProfileUtils.Values]
+        tpData[TemporalProfileUtils.Values]
         values_by_sid = {}
         for i, sid in enumerate(tpData[TemporalProfileUtils.SensorIDs]):
             values = []
@@ -168,7 +170,8 @@ class ProfileFunctionTestCases(EOTSVTestCase):
         n = results['n']
         errors = results['errors']
         self.assertEqual(errors, [])
-        sidx = results['sensor_indices']
+        # sidx = results['sensor_indices']
+        results['sensor_indices']
 
         self.assertIsInstance(x, np.ndarray)
         self.assertIsInstance(y, np.ndarray)

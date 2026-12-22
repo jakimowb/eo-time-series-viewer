@@ -65,17 +65,17 @@ class MapLayerRegistryModel(QAbstractTableModel):
         self.REG.layersWillBeRemoved.connect(self.removeLayers)
         self.addLayers(self.REG.mapLayers().values())
 
-        s = ""
+        # s = ""
 
     def addLayers(self, lyrs):
 
-        lyrs = [l for l in lyrs if isinstance(l, QgsMapLayer)]
+        lyrs = [layer for layer in lyrs if isinstance(layer, QgsMapLayer)]
 
-        l = len(lyrs)
+        count = len(lyrs)
 
-        if l > 0:
+        if count > 0:
             i = len(self.mLayers)
-            self.beginInsertRows(QModelIndex(), i, i + l)
+            self.beginInsertRows(QModelIndex(), i, i + count)
             self.mLayers.extend(lyrs)
             self.endInsertRows()
 
@@ -84,11 +84,11 @@ class MapLayerRegistryModel(QAbstractTableModel):
 
         to_remove = [self.REG.mapLayer(name) for name in lyrNames]
 
-        for l in to_remove:
-            if l in self.mLayers:
-                i = self.mLayers.index(l)
+        for layer in to_remove:
+            if layer in self.mLayers:
+                i = self.mLayers.index(layer)
                 self.beginRemoveRows(QModelIndex(), i, i)
-                self.mLayers.remove(l)
+                self.mLayers.remove(layer)
                 self.endRemoveRows()
         # self.reset()
 
@@ -111,17 +111,17 @@ class MapLayerRegistryModel(QAbstractTableModel):
         sortedLyers = None
 
         if columnName == self.cName:
-            sortedLyers = sorted(self.mLayers, key=lambda l: l.name(), reverse=rev)
+            sortedLyers = sorted(self.mLayers, key=lambda layer: layer.name(), reverse=rev)
         elif columnName == self.cSrc:
-            sortedLyers = sorted(self.mLayers, key=lambda l: l.source(), reverse=rev)
+            sortedLyers = sorted(self.mLayers, key=lambda layer: layer.source(), reverse=rev)
         elif columnName == self.cID:
             lyrs = self.REG.mapLayers().values()
-            sortedLyers = sorted(self.mLayers, key=lambda l: lyrs.index(l), reverse=rev)
+            sortedLyers = sorted(self.mLayers, key=lambda layer: lyrs.index(layer), reverse=rev)
         elif columnName == self.cPID:
-            sortedLyers = sorted(self.mLayers, key=lambda l: id(l), reverse=rev)
+            sortedLyers = sorted(self.mLayers, key=lambda layer: id(layer), reverse=rev)
         elif columnName == self.cType:
             types = [QgsVectorLayer, QgsRasterLayer]
-            sortedLyers = sorted(self.mLayers, key=lambda l: types.index(type(l)), reverse=rev)
+            sortedLyers = sorted(self.mLayers, key=lambda layer: types.index(type(layer)), reverse=rev)
 
         del self.mLayers[:]
         self.mLayers.extend(sortedLyers)
@@ -149,7 +149,7 @@ class MapLayerRegistryModel(QAbstractTableModel):
 
     def idx2lyrs(self, indices):
         lyrs = [self.idx2lyr(i) for i in indices]
-        return [l for l in lyrs if isinstance(l, QgsMapLayer)]
+        return [layer for layer in lyrs if isinstance(layer, QgsMapLayer)]
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role is None or not index.isValid():
@@ -178,7 +178,7 @@ class MapLayerRegistryModel(QAbstractTableModel):
 
     def flags(self, index):
         if index.isValid():
-            columnName = self.columnNames()[index.column()]
+            # columnName = self.columnNames()[index.column()]
             flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             return flags
         return None
@@ -298,7 +298,7 @@ class DataLoadingModel(QAbstractTableModel):
 
     def flags(self, index):
         if index.isValid():
-            columnName = self.variableNames()[index.column()]
+            # columnName = self.variableNames()[index.column()]
             flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             return flags
         return None
@@ -355,12 +355,12 @@ class SystemInfoDock(QgsDockWidget):
     def onCopy2Clipboard(self, tableView, key, separator='\t'):
         lines = self.readTableValues(key, tableView)
         if len(lines) > 0:
-            lines = [value2str(l, sep=separator) for l in lines]
+            lines = [value2str(line, sep=separator) for line in lines]
             QApplication.clipboard().setText('\n'.join(lines))
 
     def readTableValues(self, key, tableView):
         assert key in ['SELECTED', 'TABLE']
-        txt = None
+        # txt = None
         model = tableView.model()
         assert isinstance(model, QAbstractTableModel)
         lines = []
@@ -394,9 +394,9 @@ class SystemInfoDock(QgsDockWidget):
             if len(path) > 0:
                 ext = os.path.splitext(path)[-1].lower()
                 if ext in ['.txt']:
-                    lines = [value2str(l, sep=';') for l in lines]
+                    lines = [value2str(line, sep=';') for line in lines]
                 else:
-                    lines = [value2str(l, sep='\t') for l in lines]
+                    lines = [value2str(line, sep='\t') for line in lines]
                 file = open(path, 'w')
                 for line in lines:
                     file.write(line + '\n')

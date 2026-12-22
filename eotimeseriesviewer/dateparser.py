@@ -16,12 +16,19 @@ from qgis.core import Qgis, QgsDateTimeRange, QgsRasterDataProvider, QgsRasterLa
 # thanks to user "funkwurm" in
 # http://stackoverflow.com/questions/28020805/regex-validate-correct-iso8601-date-string-with-time
 regISODate1 = re.compile(
-    r'(?:[1-9]\d{3}-(?:(?:0[1-9]|1[0-2])-(?:0[1-9]|1\d|2[0-8])|(?:0[13-9]|1[0-2])-(?:29|30)|(?:0[13578]|1[02])-31)|(?:[1-9]\d(?:0[48]|[2468][048]|[13579][26])|(?:[2468][048]|[13579][26])00)-02-29)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:Z|[+-][01]\d:[0-5]\d)')
+    r'(?:[1-9]\d{3}-(?:(?:0[1-9]|1[0-2])-(?:0[1-9]|1\d|2[0-8])|(?:0[13-9]|1[0-2])-(?:29|30)'
+    r'|(?:0[13578]|1[02])-31)|(?:[1-9]\d(?:0[48]|[2468][048]|[13579][26])|(?:[2468][048]|[13579][26])00)-02-29'
+    r')T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:Z|[+-][01]\d:[0-5]\d)')
 regISODate3 = re.compile(
-    r'([\\+-]?\d{4}(?!\d{2}\b))((-?)((0[1-9]|1[0-2])(\3([12]\d|0[1-9]|3[01]))?|W([0-4]\d|5[0-2])(-?[1-7])?|(00[1-9]|0[1-9]\d|[12]\d{2}|3([0-5]\d|6[1-6])))([T\s]((([01]\d|2[0-3])((:?)[0-5]\d)?|24\\:?00)([\\.,]\d+(?!:))?)?(\\17[0-5]\d([\\.,]\d+)?)?([zZ]|([\\+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?)?')
+    r'([\\+-]?\d{4}(?!\d{2}\b))((-?)((0[1-9]|1[0-2])(\3([12]\d|0[1-9]|3[01]))?'
+    r'|W([0-4]\d|5[0-2])(-?[1-7])?|(00[1-9]|0[1-9]\d|[12]\d{2}|3([0-5]\d|6[1-6])))'
+    r'([T\s]((([01]\d|2[0-3])((:?)[0-5]\d)?|24\\:?00)([\\.,]\d+(?!:))?)?(\\17[0-5]\d([\\.,]\d+)?)?'
+    r'([zZ]|([\\+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?)?')
 regISODate2 = re.compile(
-    r'(19|20|21\d{4}(?!\d{2}\b))((-?)((0[1-9]|1[0-2])(\3([12]\d|0[1-9]|3[01]))?|W([0-4]\d|5[0-2])(-?[1-7])?|(00[1-9]|0[1-9]\d|[12]\d{2}|3([0-5]\d|6[1-6])))([T\s]((([01]\d|2[0-3])((:?)[0-5]\d)?|24\\:?00)([\\.,]\d+(?!:))?)?(\\17[0-5]\d([\\.,]\d+)?)?([zZ]|([\\+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?)?')
-# regISODate2 = re.compile(r'([12]\d{3}(?!\d{2}\b))((-?)((0[1-9]|1[0-2])(\3([12]\d|0[1-9]|3[01]))?|W([0-4]\d|5[0-2])(-?[1-7])?|(00[1-9]|0[1-9]\d|[12]\d{2}|3([0-5]\d|6[1-6])))([T\s]((([01]\d|2[0-3])((:?)[0-5]\d)?|24\:?00)([\.,]\d+(?!:))?)?(\17[0-5]\d([\.,]\d+)?)?([zZ]|([\+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?)?')
+    r'(19|20|21\d{4}(?!\d{2}\b))((-?)((0[1-9]|1[0-2])(\3([12]\d|0[1-9]|3[01]))?'
+    r'|W([0-4]\d|5[0-2])(-?[1-7])?|(00[1-9]|0[1-9]\d|[12]\d{2}|3([0-5]\d|6[1-6])))'
+    r'([T\s]((([01]\d|2[0-3])((:?)[0-5]\d)?|24\\:?00)([\\.,]\d+(?!:))?)?(\\17[0-5]\d([\\.,]\d+)?)?'
+    r'([zZ]|([\\+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?)?')
 # https://www.safaribooksonline.com/library/view/regular-expressions-cookbook/9781449327453/ch04s07.html
 
 regYYYYMMDD = re.compile(
@@ -136,8 +143,8 @@ def extractDateTimeGroup(text: str) -> Optional[datetime64]:
 
     match = regDecimalYear.search(text)
     if match:
-        year = float(match.group('year'))
-        df = float(match.group('datefraction'))
+        # year = float(match.group('year'))
+        # df = float(match.group('datefraction'))
         num = match.group()
         return num2date(num)
 
@@ -231,7 +238,8 @@ class ImageDateReaderDefault(ImageDateReader):
                         # remove timezone characters from end of string, e.g. 'Z' in '2013-03-25T13:45:03.0Z'
                         dtg = datetime64(re.sub(r'\D+$', '', value))
                         return dtg
-                    except Exception as ex:
+                    # except Exception as ex:
+                    except Exception:
                         pass
 
         # search for ISO date in basename
@@ -377,7 +385,8 @@ class ImageDateUtils(object):
                 dtg: QDateTime = QDateTime.fromString(text, fmt)
                 if dtg.isValid():
                     return dtg
-            except Exception as ex:
+            # except Exception as ex:
+            except Exception:
                 pass
 
         for fmt in DATETIME_FORMATS:
@@ -391,8 +400,10 @@ class ImageDateUtils(object):
                     if match:
                         dtg = datetime.strptime(match.group('dtg'), fmt)
                         return QDateTime(dtg)
-            except Exception as ex:
-                s = ""
+            # except Exception as ex:
+            except Exception:
+                # s = ""
+                pass
 
         try:
             dt = datetime64(text).astype(object)
@@ -403,7 +414,8 @@ class ImageDateUtils(object):
                 dtg = QDateTime(dt)
             if isinstance(dtg, QDateTime) and dtg.isValid():
                 return dtg
-        except Exception as ex:
+        # except Exception as ex:
+        except Exception:
             pass
 
         return None
@@ -570,7 +582,7 @@ class ImageDateUtils(object):
                                     if dtg.isValid():
                                         return dtg
 
-            s = ""
+            # s = ""
 
         tcap = dp.temporalCapabilities()
         if tcap.hasTemporalCapabilities():
@@ -680,7 +692,8 @@ class ImageDateUtils(object):
         elif not isinstance(dtg, str):
             try:
                 dtg = cls.datetime(dtg).toString(Qt.DateFormat.ISODate)
-            except Exception as ex:
+            # except Exception as ex:
+            except Exception:
                 dtg = ''
 
         return cls.rx_trailing_zeros.sub('', dtg)

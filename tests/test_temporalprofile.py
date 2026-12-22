@@ -59,8 +59,9 @@ class TestTemporalProfilesV2(EOTSVTestCase):
                 data = TemporalProfileUtils.profileDictFromJson(data)
 
             assert isinstance(data, dict)
-            sensors = TemporalProfileUtils.profileSensors(data)
-            s = ""
+            # sensors = TemporalProfileUtils.profileSensors(data)
+            TemporalProfileUtils.profileSensors(data)
+            # s = ""
             break
 
         TSV.project().addMapLayers([vl])
@@ -84,11 +85,12 @@ class TestTemporalProfilesV2(EOTSVTestCase):
         pt = pt.toCrs(crs)
         points = [pt]
 
-        nFiles = len(files)
+        # nFiles = len(files)
         info = dict(id=1)
 
         def onExecuted(success, results):
-            s = ""
+            # s = ""
+            pass
 
         def onProgress(progress):
             print(f'Progress {progress}')
@@ -102,7 +104,7 @@ class TestTemporalProfilesV2(EOTSVTestCase):
         while tm.count() > 0:
             QgsApplication.processEvents()
 
-        s = ""
+        # s = ""
 
     def test_load_timeseries_profiledata(self):
         files = self.exampleRasterFiles()[1:]

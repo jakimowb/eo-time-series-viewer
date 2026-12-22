@@ -6,9 +6,9 @@ from qgis.core import QgsRasterLayer, QgsMapLayer, QgsVectorTileLayer, QgsVector
     QgsVectorFileWriter, QgsApplication
 
 LAYER_CLASSES = dict()
-for l in [QgsRasterLayer, QgsVectorLayer, QgsVectorTileLayer]:
-    LAYER_CLASSES[l] = l
-    LAYER_CLASSES[l.__name__] = l
+for layer_class in [QgsRasterLayer, QgsVectorLayer, QgsVectorTileLayer]:
+    LAYER_CLASSES[layer_class] = layer_class
+    LAYER_CLASSES[layer_class.__name__] = layer_class
 LAYER_CLASSES[Qgis.LayerType.Vector] = QgsVectorLayer
 LAYER_CLASSES[Qgis.LayerType.Raster] = QgsRasterLayer
 LAYER_CLASSES[Qgis.LayerType.VectorTile] = QgsVectorTileLayer
@@ -78,7 +78,7 @@ class LoadMapCanvasLayers(EOTSVTask):
         customProperties = info.get('customProperties', {})
 
         # extract arguments that cannot be passed as keywords
-        err = None
+        # err = None
         # get layer options
         lyr = None
 

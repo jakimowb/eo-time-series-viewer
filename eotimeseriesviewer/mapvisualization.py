@@ -30,11 +30,6 @@ from threading import Lock
 from typing import Dict, Iterator, List, Optional, Tuple, Union
 
 import qgis.utils
-from eotimeseriesviewer import DIR_UI
-from eotimeseriesviewer.timeseries.source import TimeSeriesDate
-from eotimeseriesviewer.timeseries.timeseries import TimeSeries
-from eotimeseriesviewer.utils import copyMapLayerStyle, fixMenuButtons, index_window, layerStyleString, \
-    setFontButtonPreviewBackgroundColor, setLayerStyleString
 from qgis.PyQt.QtCore import pyqtSignal, QAbstractListModel, QDateTime, QMimeData, QModelIndex, QSize, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QColor, QDragEnterEvent, QDragMoveEvent, QDropEvent, QIcon, QKeySequence, QMouseEvent
 from qgis.PyQt.QtWidgets import QDialog, QFrame, QGridLayout, QLabel, QLineEdit, QMenu, QSlider, QSpinBox, QToolBox, \
@@ -47,6 +42,12 @@ from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsExpressio
 from qgis.core import QgsLayerTreeNode
 from qgis.gui import QgisInterface, QgsDockWidget, QgsExpressionBuilderDialog, QgsLayerTreeMapCanvasBridge, \
     QgsLayerTreeView, QgsLayerTreeViewMenuProvider, QgsMapCanvas, QgsMessageBar, QgsProjectionSelectionWidget
+
+from eotimeseriesviewer import DIR_UI
+from eotimeseriesviewer.timeseries.source import TimeSeriesDate
+from eotimeseriesviewer.timeseries.timeseries import TimeSeries
+from eotimeseriesviewer.utils import copyMapLayerStyle, fixMenuButtons, index_window, layerStyleString, \
+    setFontButtonPreviewBackgroundColor, setLayerStyleString
 from .dateparser import ImageDateUtils
 from .mapcanvas import KEY_LAST_CLICKED, MapCanvas, MapCanvasInfoItem, STYLE_CATEGORIES
 from .maplayerproject import EOTimeSeriesViewerProject
@@ -137,8 +138,8 @@ class MapViewLayerTreeModel(QgsLayerTreeModel):
         if not parentIndex.isValid():
             return False
 
-        if mimeData.hasUrls():
-            s = ""
+        # if mimeData.hasUrls():
+        #     s = ""
 
         return super().dropMimeData(mimeData, action, row, column, parentIndex)
 
@@ -206,8 +207,10 @@ class MapView(QFrame):
         self.actionToggleCrosshairVisibility.toggled.connect(self.setCrosshairVisibility)
 
         self.actionAddMapLayer.triggered.connect(lambda *args: self.onAddMapLayer())
-        self.actionAddVectorLayer.triggered.connect(lambda *args: self.onAddMapLayer(QgsMapLayerProxyModel.Filter.VectorLayer))
-        self.actionAddRasterLayer.triggered.connect(lambda *args: self.onAddMapLayer(QgsMapLayerProxyModel.Filter.RasterLayer))
+        self.actionAddVectorLayer.triggered.connect(
+            lambda *args: self.onAddMapLayer(QgsMapLayerProxyModel.Filter.VectorLayer))
+        self.actionAddRasterLayer.triggered.connect(
+            lambda *args: self.onAddMapLayer(QgsMapLayerProxyModel.Filter.RasterLayer))
         self.btnAddLayer.setDefaultAction(self.actionAddMapLayer)
         m = QMenu()
         m.addAction(self.actionAddVectorLayer)
@@ -229,9 +232,10 @@ class MapView(QFrame):
         # self.mLayerTreeModel = QgsLayerTreeModel(self.mLayerTree)
         self.mLayerTreeModel = MapViewLayerTreeModel(self.mLayerTree)
 
-        self.mLayerTreeModel.setFlags(QgsLayerTreeModel.Flag.AllowNodeChangeVisibility
-                                      | QgsLayerTreeModel.Flag.AllowNodeRename
-                                      | QgsLayerTreeModel.Flag.AllowNodeReorder)
+        flags = QgsLayerTreeModel.Flag
+        self.mLayerTreeModel.setFlags(
+            flags.AllowNodeChangeVisibility | flags.AllowNodeRename | flags.AllowNodeReorder
+        )
 
         self.mLayerTreeSensorNode: Optional[QgsLayerTreeGroup] = None
         self._createSensorNode()
@@ -291,7 +295,7 @@ class MapView(QFrame):
     def onMapInfoExpressionChanged(self, text: str):
 
         self.sigCanvasAppearanceChanged.emit()
-        s = ""
+        # s = ""
 
     def onSetInfoExpression(self, *args):
 
@@ -615,7 +619,7 @@ class MapView(QFrame):
         Returns the visible layers, including proxy layer for time-series data
         :return: [list-of-QgsMapLayers]
         """
-        return [l for l in self.mLayerTree.checkedLayers() if isinstance(l, QgsMapLayer)]
+        return [layer for layer in self.mLayerTree.checkedLayers() if isinstance(layer, QgsMapLayer)]
 
     def layers(self) -> List[QgsMapLayer]:
         """
@@ -775,13 +779,13 @@ class MapView(QFrame):
             sensor.sigNameChanged.connect(self.sigCanvasAppearanceChanged)
 
             masterLayer: QgsRasterLayer = sensor.proxyRasterLayer()
-            if not (isinstance(masterLayer, QgsRasterLayer) and masterLayer.isValid()):
-                s = ""
+            # if not (isinstance(masterLayer, QgsRasterLayer) and masterLayer.isValid()):
+            #     s = ""
             assert isinstance(masterLayer, QgsRasterLayer) and masterLayer.isValid()
             assert isinstance(masterLayer.renderer(), QgsRasterRenderer)
 
             self.mSensorLayerList.append((sensor, masterLayer))
-            masterLayer.styleChanged.connect(lambda *args, v=self, l=masterLayer: self.onMasterStyleChanged(l))
+            masterLayer.styleChanged.connect(lambda *args, v=self, layer=masterLayer: self.onMasterStyleChanged(layer))
             masterLayer.nameChanged.connect(self.onMasterLyrNameChanged)
             layerTreeLayer: QgsLayerTreeLayer = self.mLayerTreeSensorNode.addLayer(masterLayer)
             layerTreeLayer.setCustomProperty(KEY_LOCKED_LAYER, True)
@@ -793,9 +797,10 @@ class MapView(QFrame):
             # self.mLayerStyleInitialized[sensor.id()] = False
 
     def onMasterLyrNameChanged(self, *args):
-        lyr = self.sender()
-        newname = lyr.name()
-        ltn = self.mLayerTreeSensorNode.findLayer(lyr)
+        # lyr = self.sender()
+        pass
+        # newname = lyr.name()
+        # ltn = self.mLayerTreeSensorNode.findLayer(lyr)
         # print(ltn.name())
 
     def onMasterStyleChanged(self, masterLayer: QgsRasterLayer):
@@ -825,7 +830,7 @@ class MapView(QFrame):
         if isinstance(sensor, SensorInstrument):
             sensor = sensor.id()
         return [c for c in self.mapCanvases() if isinstance(c, MapCanvas)
-                and isinstance(c.tsd(), TimeSeriesDate) and c.tsd().sensor().id() == sensor]
+                if isinstance(c.tsd(), TimeSeriesDate) and c.tsd().sensor().id() == sensor]
 
     def sensorLayer(self, sensor: SensorInstrument):
         """
@@ -835,11 +840,11 @@ class MapView(QFrame):
         """
         assert isinstance(sensor, SensorInstrument)
         for t in self.mSensorLayerList:
-            s, l = t
+            s, layer = t
             assert isinstance(s, SensorInstrument)
-            assert isinstance(l, QgsRasterLayer)
+            assert isinstance(layer, QgsRasterLayer)
             if s == sensor:
-                return l
+                return layer
         raise Exception('Sensor "{}" not registered to MapView "{}"'.format(sensor.name(), self.title()))
 
     def removeSensor(self, sensor: SensorInstrument):
@@ -915,8 +920,9 @@ class MapViewLayerTreeViewMenuProvider(QgsLayerTreeViewMenuProvider):
                 mv.layerTree().removeLayer(lyr)
 
     def onSetCanvasCRS(self):
-        s = ""
-        lyr = self.layerTreeView()
+        # s = ""
+        # lyr = self.layerTreeView()
+        pass
 
     def onZoomToLayer(self, layer: QgsMapLayer):
         extent = SpatialExtent.fromLayer(layer)
@@ -927,7 +933,8 @@ class MapViewLayerTreeViewMenuProvider(QgsLayerTreeViewMenuProvider):
     def onZoomActualSize(self):
         current = self.mapView().currentLayer()
         if isinstance(current, QgsRasterLayer):
-            s = ""
+            # s = ""
+            pass
 
     def onStretchToExtent(self):
 
@@ -943,7 +950,8 @@ class MapViewLayerTreeViewMenuProvider(QgsLayerTreeViewMenuProvider):
                 if sid == csid:
                     b = canvas.stretchToExtent(layer=lyr)
                     if not b:
-                        s = ""
+                        # s = ""
+                        pass
                     break
 
         elif isinstance(current, QgsRasterLayer):
@@ -951,16 +959,16 @@ class MapViewLayerTreeViewMenuProvider(QgsLayerTreeViewMenuProvider):
 
     def createContextMenu(self) -> QMenu:
 
-        model = self.layerTreeModel()
-        ltree = self.layerTree()
+        # model = self.layerTreeModel()
+        # ltree = self.layerTree()
         view: QgsLayerTreeView = self.layerTreeView()
-        currentGroup = view.currentGroupNode()
+        # currentGroup = view.currentGroupNode()
         currentLayer = view.currentLayer()
         currentIndex = view.currentIndex()
 
-        currentCanvas = self.mapView().currentMapCanvas()
-        isSensorGroup = isinstance(currentGroup, QgsLayerTreeGroup) and currentGroup.customProperty(
-            KEY_SENSOR_GROUP) in [True, 'true']
+        # currentCanvas = self.mapView().currentMapCanvas()
+        # isSensorGroup = isinstance(currentGroup, QgsLayerTreeGroup) and currentGroup.customProperty(
+        #     KEY_SENSOR_GROUP) in [True, 'true']
         isSensorLayer = isinstance(sensorIDFromLayer(currentLayer), str)
         mv: MapView = self.mapView()
         mw: MapWidget = mv.mapWidget()
@@ -1052,7 +1060,7 @@ class MapViewLayerTreeViewMenuProvider(QgsLayerTreeViewMenuProvider):
         tsv = EOTimeSeriesViewer.instance()
         if isinstance(tsv, EOTimeSeriesViewer):
             tsv.showAttributeTable(lyr)
-        s = ""
+        # s = ""
 
     def onSetLayerProperties(self, lyr: QgsRasterLayer, canvas: QgsMapCanvas):
         if isinstance(canvas, MapCanvas):
@@ -1320,7 +1328,7 @@ class MapWidget(QFrame):
         """
         Removes map layers from the project that are not needed for any map canvas
         """
-        legend_layer_ids = set([l.id() for l in self.layers()])
+        legend_layer_ids = set([layer.id() for layer in self.layers()])
 
         to_remove = []
         for lyr in self.project().mapLayers().values():
@@ -1337,7 +1345,7 @@ class MapWidget(QFrame):
 
         if len(to_remove) > 0:
             self.project().removeMapLayers(to_remove)
-            s = ""
+            # s = ""
 
     def close(self):
 
@@ -1473,13 +1481,14 @@ class MapWidget(QFrame):
             return self.mSpatialExtent
 
         ext = extent.toCrs(self.crs())
-        if not isinstance(ext, SpatialExtent):
-            s = ""
-            # last resort: zoom to CRS boundaries
+        # if not isinstance(ext, SpatialExtent):
+        #     s = ""
+        #     last resort: zoom to CRS boundaries
 
         if isinstance(ext, SpatialExtent) and ext != self.mSpatialExtent:
 
-            with BlockExtentChange(self) as blocker:
+            # with BlockExtentChange(self) as blocker:
+            with BlockExtentChange(self):
                 self.mSpatialExtent = ext
                 logger.debug(f'new extent: {self.mSpatialExtent}')
                 for c in self.mapCanvases():
@@ -1529,7 +1538,8 @@ class MapWidget(QFrame):
         if self.mBlockExtentChange:
             return self.crs()
 
-        with BlockExtentChange(self) as blocker:
+        # with BlockExtentChange(self) as blocker:
+        with BlockExtentChange(self):
             canvases = self.mapCanvases()
             if len(canvases) > 0:
                 for i, c in enumerate(self.mapCanvases()):
@@ -1560,7 +1570,8 @@ class MapWidget(QFrame):
 
         self.mMapRefreshBlock = True
         try:
-            with Lock() as lock:
+            # with Lock() as lock:
+            with Lock():
 
                 # print('# TIMED REFRESH')
 
@@ -1757,7 +1768,7 @@ class MapWidget(QFrame):
             extent = QgsRectangle.fromWkt(extent)
             self.setSpatialExtent(SpatialExtent(self.crs(), extent))
 
-        CLASS2INIT = {c.__name__: c for c in [QgsVectorLayer, QgsRasterLayer]}
+        # CLASS2INIT = {c.__name__: c for c in [QgsVectorLayer, QgsRasterLayer]}
 
         if aux_layers := data.get(self.MKeyAuxMapLayers):
             new_layers = dict()
@@ -1912,7 +1923,7 @@ class MapWidget(QFrame):
         # css = self.mTimeSlider.styleSheet()
 
         px_width = self.mTimeSlider.width()
-        n = len(self.timeSeries())
+        # n = len(self.timeSeries())
         if self.mTimeSlider.maximum() <= 0 or len(visible_dates) == 0 or not isinstance(dateS, TimeSeriesDate):
             px_start_left = 0
             px_start_right = 0
@@ -1926,14 +1937,14 @@ class MapWidget(QFrame):
             # i1 = self.timeSeries().mTSDs.index(visible_dates[-1])
 
             px_per_date = px_width / self.mTimeSlider.maximum()
-            px_dateS = int(self.mTimeSlider.value() * px_per_date)
+            # px_dateS = int(self.mTimeSlider.value() * px_per_date)
             px_start_left = int(i0 * px_per_date)
             px_start_right = px_width - int(i1 * px_per_date)
         # handle_width = 12 if n < 1 else max(12, int(px_width * (len(visible_dates) / n)))
         css = """
 QSlider::groove:horizontal {{
     border: 1px solid #999999;
-    height: 8px; /* the groove expands to the size of the slider by default. by giving it a height, it has a fixed size */
+    height: 8px; /* Keep the groove height fixed. */
     /* background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #B1B1B1, stop:1 #c4c4c4);*/
     /*
     position: absolute;
@@ -2138,14 +2149,14 @@ QSlider::add-page {{
             if tsd.checkState():
                 self.setCurrentDate(tsd)
                 return
-        s = ""
+        # s = ""
 
     def moveToLastTSD(self):
         for tsd in reversed(self.timeSeries().tsds(sort=True)):
             if tsd.checkState():
                 self.setCurrentDate(tsd)
                 return
-        s = ""
+        # s = ""
 
     def setCurrentDate(self, tsd: Union[TimeSeriesDate, QDateTime],
                        mode: str = 'center') -> TimeSeriesDate:
@@ -2174,7 +2185,8 @@ QSlider::add-page {{
             i = visible_dates.index(self.mCurrentDate)
 
             if self.mTimeSlider.value() != i:
-                with SignalBlocker(self.mTimeSlider) as blocker:
+                # with SignalBlocker(self.mTimeSlider) as blocker:
+                with SignalBlocker(self.mTimeSlider):
                     self.mTimeSlider.setValue(i)
 
             self.sigCurrentDateChanged.emit(self.mCurrentDate)
@@ -2345,8 +2357,8 @@ QSlider::add-page {{
         else:
             self.mLastEOTSVMapCanvasCenter = self.mLastEOTSVMapCanvasCenter.toCrs(self.crs())
 
-        if not (isinstance(self.mLastEOTSVMapCanvasCenter, SpatialPoint)
-                and isinstance(self.mLastQGISMapCanvasCenter, SpatialPoint)):
+        if not isinstance(self.mLastEOTSVMapCanvasCenter, SpatialPoint) or not isinstance(
+            self.mLastQGISMapCanvasCenter, SpatialPoint):
             return
 
         shiftQGIS = recentQGISCenter - self.mLastQGISMapCanvasCenter
@@ -2459,8 +2471,8 @@ QSlider::add-page {{
         self.mGrid.parentWidget().setVisible(False)
         self.clearCanvasGrid()
 
-        nc = self.mMapViewColumns
-        nr = len(self.mapViews()) * self.mMapViewRows
+        # nc = self.mMapViewColumns
+        # nr = len(self.mapViews()) * self.mMapViewRows
 
         for iMV, mv in enumerate(self.mMapViews):
             assert isinstance(mv, MapView)
@@ -2529,7 +2541,7 @@ QSlider::add-page {{
                         canvas.setTSD(tsd)
                         key = self._layerListKey(canvas)
                         if key in self.mMapLayerCache.keys():
-                            v = self.mMapLayerCache[key]
+                            # v = self.mMapLayerCache[key]
                             canvas.setLayers(self.mMapLayerCache.pop(key))
                         bTSDChanged = True
 
@@ -2924,7 +2936,8 @@ class MapViewDock(QgsDockWidget):
                      self.spinBoxMapSizeY.value())
 
     def dummySlot(self):
-        s = ""
+        # s = ""
+        pass
 
     def onMapViewsRemoved(self, mapViews):
 
@@ -2933,8 +2946,8 @@ class MapViewDock(QgsDockWidget):
             if idx >= 0:
                 self.stackedWidget.removeWidget(mapView.ui)
                 mapView.ui.close()
-            else:
-                s = ""
+            # else:
+            #     s = ""
 
         self.actionRemoveMapView.setEnabled(len(self.mMapViews) > 0)
 
@@ -2978,11 +2991,11 @@ class MapViewDock(QgsDockWidget):
             if nextShown is None:
                 nextShown = mapView
 
-            contents = mapView.ui.scrollAreaWidgetContents
-            size = contents.size()
-            hint = contents.sizeHint()
+            # contents = mapView.ui.scrollAreaWidgetContents
+            # size = contents.size()
+            # hint = contents.sizeHint()
             # mapView.ui.scrollArea.update()
-            s = ""
+            # s = ""
             # setMinimumSize(mapView.ui.scrollAreaWidgetContents.sizeHint())
             # hint = contents.sizeHint()
             # contents.setMinimumSize(hint)
@@ -3001,7 +3014,7 @@ class MapViewDock(QgsDockWidget):
     def onInfoOptionToggled(self):
 
         self.sigMapInfoChanged.emit()
-        s = ""
+        # s = ""
 
     def addMapView(self, mapView: MapView):
         """

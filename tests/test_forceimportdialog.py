@@ -151,7 +151,7 @@ class FORCEImportTestCases(EOTSVTestCase):
     def test_crs_check(self):
         tile_id = self.get_example_tiledir()
 
-        p = QgsProject.instance()
+        # p = QgsProject.instance()
         for path in FORCEUtils.productFiles(FORCE_CUBE / tile_id, 'BOA'):
             lyr = QgsRasterLayer(path.as_posix())
 

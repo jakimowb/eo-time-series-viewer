@@ -65,7 +65,7 @@ class TestQGISInteraction(EOTSVTestCase):
             assert isinstance(canvas, QgsMapCanvas)
             m2p: QgsMapToPixel = canvas.mapSettings().mapToPixel()
             tol = m2p.toMapCoordinates(0, 0) - m2p.toMapCoordinates(1, 1)
-            center = canvas.center()
+            # center = canvas.center()
             crs: QgsCoordinateReferenceSystem = canvas.mapSettings().destinationCrs()
             bounds: QgsRectangle = crs.bounds()
             w = canvas.width()
@@ -97,14 +97,15 @@ class TestQGISInteraction(EOTSVTestCase):
         TSV.ui.optionSyncMapCenter.setChecked(True)
         TSV.mapWidget().timedRefresh()
         # 1. move QGIS
-        pt = moveCanvasToCorner(qgisCanvas, 'UL')
+        # pt = moveCanvasToCorner(qgisCanvas, 'UL')
+        moveCanvasToCorner(qgisCanvas, 'UL')
         self.assertTrue(qgisCanvas.mapSettings().destinationCrs().isValid())
         self.assertIsInstance(qgisCanvas, QgsMapCanvas)
 
         TSV.mapWidget().timedRefresh()
-        pt2 = TSV.spatialCenter().toCrs(pt.crs())
+        # pt2 = TSV.spatialCenter().toCrs(pt.crs())
 
-        s = ""
+        # s = ""
 
         extent = TSV.spatialExtent()
         self.assertIsInstance(extent, SpatialExtent)

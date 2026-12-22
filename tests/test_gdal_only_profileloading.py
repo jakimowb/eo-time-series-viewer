@@ -57,7 +57,8 @@ class TestGDALProfileLoading(TestCase):
             sid = sensor_ids[sensor[i]]
             self.assertEqual(len(profile), sid['nb'], msg=f'expected {sid["nb"]} bands, got {len(profile)}')
             d = date[i]
-            d_iso = datetime.datetime.fromisoformat(d)
+            # d_iso = datetime.datetime.fromisoformat(d)
+            datetime.datetime.fromisoformat(d)
 
     def assertIsProfileLayer(self, source,
                              field: str = 'profiles',
@@ -184,8 +185,8 @@ class TestGDALProfileLoading(TestCase):
 
         test_outputs = self.createTestOutputDirectory()
         path_vector_out = test_outputs / 'test_vector_parallel.geojson'
-        ref = ogr.Open(path_vector)
-        lyr = ref.GetLayer(0)
+        # ref = ogr.Open(path_vector)
+        # lyr = ref.GetLayer(0)
 
         ds_out, profiles = create_profile_layer(
             rasters=str(dir_rasters),
@@ -375,7 +376,8 @@ class TestGDALProfileLoading(TestCase):
 
         self.assertIsInstance(dtg, datetime.datetime)
 
-        sid = creator.wavelengths(ds)
+        # sid = creator.wavelengths(ds)
+        creator.wavelengths(ds)
 
         dir_images = DIR_REPO / 'eotimeseriesviewer/qgispluginsupport/qpstestdata/wavelength'
 

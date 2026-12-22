@@ -26,7 +26,6 @@ from qgis.PyQt.QtGui import QAction, QIcon, QPen, QStandardItemModel, QColor
 from qgis.PyQt.QtWidgets import QApplication
 from qgis.PyQt.QtWidgets import QHBoxLayout, QMenu, QPushButton, QSplitter, QTreeView, QVBoxLayout, QWidget
 from qgis.core import QgsApplication, QgsProject, QgsVectorLayer
-from qgis.gui import QgsMapCanvas
 
 start_app()
 initResources()
@@ -59,14 +58,14 @@ class PlotSettingsTests(EOTSVTestCase):
         l0 = QHBoxLayout()
         l0.addWidget(btnAddVis)
 
-        l = QHBoxLayout()
-        l.addWidget(view)
-        l.addWidget(widget)
-        l.addWidget(sensorDock)
+        layout = QHBoxLayout()
+        layout.addWidget(view)
+        layout.addWidget(widget)
+        layout.addWidget(sensorDock)
 
         v = QVBoxLayout()
         v.addLayout(l0)
-        v.addLayout(l)
+        v.addLayout(layout)
 
         w = QWidget()
         w.setLayout(v)
@@ -96,7 +95,7 @@ class PlotSettingsTests(EOTSVTestCase):
                 index = a.data()
                 a.trigger()
                 self.assertEqual(item.mPythonExpression, index)
-            s = ""
+            # s = ""
             print(a.text())
         self.showGui(m)
 
@@ -154,7 +153,7 @@ class PlotSettingsTests(EOTSVTestCase):
         dock.setTimeSeries(ts)
         dock.setProject(project)
 
-        canvas = QgsMapCanvas()
+        # canvas = QgsMapCanvas()
 
         cntPan = 0
         cntZoom = 0

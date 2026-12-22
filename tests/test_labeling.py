@@ -24,9 +24,9 @@ from qgis.PyQt.QtCore import NULL, QEvent, QMetaType, QPoint, QPointF, Qt
 from qgis.PyQt.QtGui import QMouseEvent, QStandardItem, QStandardItemModel
 from qgis.PyQt.QtTest import QAbstractItemModelTester
 from qgis.PyQt.QtWidgets import QAction, QComboBox, QLabel, QListView, QMenu, QVBoxLayout, QWidget
-from qgis.core import edit, QgsEditorWidgetSetup, QgsExpression, QgsExpressionContext, QgsExpressionContextScope, \
-    QgsFeature, QgsField, QgsFields, QgsGeometry, QgsMapLayer, QgsMarkerSymbol, QgsPointXY, QgsProject, QgsVectorLayer, \
-    QgsWkbTypes
+from qgis.core import (edit, QgsEditorWidgetSetup, QgsExpression, QgsExpressionContext, QgsExpressionContextScope,
+                       QgsFeature, QgsField, QgsFields, QgsGeometry, QgsMapLayer, QgsMarkerSymbol, QgsPointXY,
+                       QgsProject, QgsVectorLayer, QgsWkbTypes)
 from qgis.gui import QgsDualView, QgsFieldComboBox, QgsMapCanvas, QgsMapLayerStyleManagerWidget
 
 from eotimeseriesviewer import initAll
@@ -35,9 +35,10 @@ from eotimeseriesviewer.labeling.attributetable import QuickLabelAttributeTableW
 from eotimeseriesviewer.labeling.editorconfig import createWidgetSetup, LabelConfigurationKey, \
     LabelShortcutEditorConfigWidget, LabelShortcutType, LabelShortcutTypeModel, \
     LabelShortcutWidgetFactory, shortcuts
-from eotimeseriesviewer.labeling.quicklabeling import addQuickLabelMenu, createQuickLabelField, isQuickLabelField, \
-    isQuickLabelLayer, quickLabelClassSchemes, quickLabelExpression, quickLabelExpressionContextScope, quickLabelLayers, \
-    setQuickClassInfo
+from eotimeseriesviewer.labeling.quicklabeling import (addQuickLabelMenu, createQuickLabelField, isQuickLabelField,
+                                                       isQuickLabelLayer, quickLabelClassSchemes,
+                                                       quickLabelExpression, quickLabelExpressionContextScope,
+                                                       quickLabelLayers, setQuickClassInfo)
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.mapcanvas import MapCanvas
 from eotimeseriesviewer.mapvisualization import MapView
@@ -72,7 +73,7 @@ class TestLabeling(EOTSVTestCase):
         lyr.addAttribute(QgsField('class2l', QMetaType.Type.Int, 'int'))
         lyr.addAttribute(QgsField('class2n', QMetaType.Type.QString, 'varchar'))
         assert lyr.commitChanges()
-        names = lyr.fields().names()
+        # names = lyr.fields().names()
 
         return lyr
 
@@ -105,7 +106,8 @@ class TestLabeling(EOTSVTestCase):
         vl.selectByIds([fid])
         self.setupEditWidgets(vl)
 
-        ql = addQuickLabelMenu(menu, [vl], tss)
+        # ql = addQuickLabelMenu(menu, [vl], tss)
+        addQuickLabelMenu(menu, [vl], tss)
         # menu.insertMenu(menu.actions()[0], ql)
 
         # self.showGui(menu)
@@ -153,7 +155,8 @@ class TestLabeling(EOTSVTestCase):
                 if a.text().startswith('Quick Labels'):
                     return a
 
-        m = findLabelAction(menu).menu()
+        # m = findLabelAction(menu).menu()
+        findLabelAction(menu).menu()
 
         self.showGui(menu)
 
@@ -289,7 +292,8 @@ class TestLabeling(EOTSVTestCase):
 
                 cw.setConfig(conf1)
                 conf2 = cw.config()
-                dump = json.dumps(conf2)
+                # dump = json.dumps(conf2)
+                json.dumps(conf2)
                 self.assertEqual(cw.shortcutType(), labelType)
                 self.assertEqual(conf1, conf2)
 
@@ -336,7 +340,7 @@ class TestLabeling(EOTSVTestCase):
 
         fields = vl.fields()
         i = fields.lookupField('class1l')
-        field = fields.at(i)
+        # field = fields.at(i)
 
         dirXML = self.createTestOutputDirectory()
         pathXML = dirXML / 'test.qgs'
@@ -356,20 +360,21 @@ class TestLabeling(EOTSVTestCase):
 
         if vl not in quickLabelLayers():
             print(f'QuickLabelLayers: {len(quickLabelLayers())}')
-            for l in quickLabelLayers():
-                print(f'\t{l}')
+            for layer in quickLabelLayers():
+                print(f'\t{layer}')
             print(f'Project layers: {len(QgsProject.instance().mapLayers())}')
-            for l in QgsProject.instance().mapLayers().values():
-                if isinstance(l, QgsVectorLayer):
-                    print(f'-> {l}')
-                    for f in l.fields():
-                        print(f'=> {f.name()}: {f.editorWidgetSetup().type()}, {isQuickLabelLayer(l)}, {vl == l}')
+            for layer in QgsProject.instance().mapLayers().values():
+                if isinstance(layer, QgsVectorLayer):
+                    print(f'-> {layer}')
+                    for f in layer.fields():
+                        print(f'=> {f.name()}: {f.editorWidgetSetup().type()}, '
+                              f'{isQuickLabelLayer(layer)}, {vl == layer}')
 
             print(f'Missed: {vl}')
 
         self.assertTrue(vl in quickLabelLayers())
 
-        s = ""
+        # s = ""
         factory: LabelShortcutWidgetFactory = LabelShortcutWidgetFactory.instance()
         self.assertIsInstance(factory, LabelShortcutWidgetFactory)
 
@@ -414,12 +419,12 @@ class TestLabeling(EOTSVTestCase):
 
         vl.selectByIds([1, 2, 3])
         ts = TestObjects.createTimeSeries()
-        tsd = ts[5]
+        # tsd = ts[5]
 
         if len(quickLabelLayers()) > 0:
             print('Found QuickLabelLayers:')
-            for l in quickLabelLayers():
-                print('{}={}'.format(l.name(), l.source()))
+            for layer in quickLabelLayers():
+                print('{}={}'.format(layer.name(), layer.source()))
 
         self.showGui([dv, parent])
         self.assertTrue(vl.commitChanges())
@@ -493,7 +498,8 @@ class TestLabeling(EOTSVTestCase):
         field = QgsField('myint', QMetaType.Type.Int)
         model = LabelShortcutTypeModel(field)
 
-        tester = QAbstractItemModelTester(model)
+        # tester = QAbstractItemModelTester(model)
+        QAbstractItemModelTester(model, model)
 
         if False:
             view = QListView()
@@ -681,8 +687,8 @@ class TestLabeling(EOTSVTestCase):
                     field: QgsField
                     fidx = vl.fields().lookupField(field.name())
 
-                    if field.name() == 'DOY':
-                        s = ""
+                    # if field.name() == 'DOY':
+                    #     s = ""
                     transformer = GenericPropertyTransformer(field)
                     if isQuickLabelField(field):
                         self.assertIsInstance(field, QgsField)
@@ -700,14 +706,15 @@ class TestLabeling(EOTSVTestCase):
 
                         if value is None:
                             print(
-                                f'fid: {feature.id()}: {field.name()} ({field.typeName()}) value is None.\nExpression={expr}')
+                                f'fid: {feature.id()}: {field.name()} ({field.typeName()}) '
+                                f'value is None.\nExpression={expr}')
                             print(ctx.variablesToMap())
-                            s = ""
+                            # s = ""
                         else:
                             value2 = transformer.transform(ctx, value)
                             print(f'fid: {feature.id()}: Set {field.name()} ({field.typeName()}) = {value2}')
                             assert vl.changeAttributeValue(feature.id(), fidx, value2)
-                    s = ""
+                    # s = ""
         TS.clear()
 
 

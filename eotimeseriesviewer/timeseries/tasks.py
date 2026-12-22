@@ -64,7 +64,7 @@ def hasValidPixel(source: str,
             return True, ''
 
         # sample within overlap
-        w, h = inter.width(), inter.height()
+        # w, h = inter.width(), inter.height()
         gt = ds.GetGeoTransform()
         ul = geo2px(QgsPointXY(inter.xMinimum(), inter.yMaximum()), gt)
         lr = geo2px(QgsPointXY(inter.xMaximum(), inter.yMinimum()), gt)
@@ -93,7 +93,8 @@ def hasValidPixel(source: str,
         if crs != lyr.crs():
             trans = QgsCoordinateTransform(crs, lyr.crs(), transform_context)
             if not trans.isValid():
-                error = f'Unable to get coordinate transformation from {crs.description()} to {lyr.crs().description()}: {lyr.source()}'
+                error = (f'Unable to get coordinate transformation from {crs.description()} '
+                         f'to {lyr.crs().description()}: {lyr.source()}')
                 return False, error
             ext = trans.transformBoundingBox(ext)
 

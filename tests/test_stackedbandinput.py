@@ -91,7 +91,7 @@ class TestStackedInputs(EOTSVTestCase):
             if i == 0:
                 # create a classification image stack
 
-                nc = nb
+                # nc = nb
                 data = np.ones((nb, ns, nl), dtype=np.uint8)
                 classNames = ['unclassified']
                 colorTable = gdal.ColorTable()

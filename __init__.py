@@ -32,7 +32,7 @@ def classFactory(iface):  # pylint: disable=invalid-name
     """
 
     d = pathlib.Path(__file__).parent
-    site.addsitedir(d)
+    site.addsitedir(str(d))
 
     from eotimeseriesviewer.eotimeseriesviewerplugin import EOTimeSeriesViewerPlugin
-    return EOTimeSeriesViewerPlugin(iface)
+    return EOTimeSeriesViewerPlugin()

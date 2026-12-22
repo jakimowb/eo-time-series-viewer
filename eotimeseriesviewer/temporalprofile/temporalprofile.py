@@ -11,16 +11,15 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from uuid import uuid4
 
 import numpy as np
-from PyQt6.QtCore import QMetaType
 from osgeo import gdal, osr
 from osgeo.ogr import OGRERR_NONE
-from qgis.PyQt.QtCore import pyqtSignal, QAbstractListModel, QModelIndex, QSortFilterProxyModel, Qt, QVariant
+from qgis.PyQt.QtCore import pyqtSignal, QAbstractListModel, QMetaType, QModelIndex, QSortFilterProxyModel, Qt, QVariant
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QComboBox, QGroupBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
-from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsEditorWidgetSetup, \
-    QgsFeature, QgsField, QgsFieldFormatter, QgsFieldFormatterRegistry, QgsFields, QgsIconUtils, QgsMapLayer, \
-    QgsMapLayerModel, QgsPointXY, QgsProject, QgsRasterDataProvider, QgsRasterLayer, QgsTask, QgsVectorFileWriter, \
-    QgsVectorLayer, NULL
+from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform,
+                       QgsEditorWidgetSetup, QgsFeature, QgsField, QgsFieldFormatter, QgsFieldFormatterRegistry,
+                       QgsFields, QgsIconUtils, QgsMapLayer, QgsMapLayerModel, QgsPointXY, QgsProject,
+                       QgsRasterDataProvider, QgsRasterLayer, QgsTask, QgsVectorFileWriter, QgsVectorLayer, NULL)
 from qgis.gui import QgsEditorConfigWidget, QgsEditorWidgetFactory, QgsEditorWidgetRegistry, QgsEditorWidgetWrapper, \
     QgsGui
 
@@ -408,8 +407,7 @@ class TemporalProfileUtils(object):
                          tpData: Dict[str, Any],
                          feature: QgsFeature,
                          sensor_expressions: Dict[str, Any],
-                         sensor_specs: Optional[Dict[str, Any]] = None) \
-        -> dict:
+                         sensor_specs: Optional[Dict[str, Any]] = None) -> dict:
         """
         Applies the sensor expressions to the temporal profile data and returns the results
         in a dictionary, i.e. timestamps, y-values, and sensor indices
@@ -449,8 +447,8 @@ class TemporalProfileUtils(object):
                         expr, err = cls.prepareBandExpression(expr)
                         assert expr, err
                     else:
-                        assert isinstance(expr,
-                                          types.CodeType), f'expression is not a code pre-compiled object:\n\t{sid}={expr}'
+                        assert isinstance(expr, types.CodeType), (
+                            f'expression is not a code pre-compiled object:\n\t{sid}={expr}')
                     s_band_values = np.asarray([all_band_values[j] for j in is_sensor])
                     s_obs_dates = x[is_sensor]
                     specs = sensor_specs.get(sid, cls.sensorSpecs(sid))
@@ -511,7 +509,7 @@ class TemporalProfileUtils(object):
 
         acronyms = spectral_index_acronyms()
         constants = acronyms['constants']
-        band_identifier = acronyms['band_identifier']
+        # band_identifier = acronyms['band_identifier']
 
         if isinstance(expr, str) and re.match(r'^\d+$', expr):
             expr = int(expr)
@@ -544,13 +542,14 @@ class TemporalProfileUtils(object):
                 # s = ""
                 # raise ValueError(f'Unknown band name / spectral index: {expr}')
 
-        s = ""
+        # s = ""
 
     @classmethod
     def isProfileField(cls, field: QgsField) -> bool:
 
-        return (isinstance(field,
-                           QgsField) and field.type() == TPF_TYPE and field.editorWidgetSetup().type() == TPF_EDITOR_WIDGET_KEY)
+        if not isinstance(field, QgsField) or field.type() != TPF_TYPE:
+            return False
+        return field.editorWidgetSetup().type() == TPF_EDITOR_WIDGET_KEY
 
     @classmethod
     def isProfileDict(cls, d: dict) -> bool:
@@ -573,7 +572,7 @@ class TemporalProfileUtils(object):
     @classmethod
     def verifyProfile(cls, profileDict: dict) -> Tuple[bool, Optional[str]]:
 
-        n = len(profileDict[TemporalProfileUtils.Date])
+        # n = len(profileDict[TemporalProfileUtils.Date])
         sensorIds = profileDict[TemporalProfileUtils.SensorIDs]
         assert isinstance(sensorIds, list)
         nSensors = len(sensorIds)
@@ -686,7 +685,7 @@ class TemporalProfileUtils(object):
         if isinstance(layers, QgsProject):
             layers = layers.mapLayers().values()
 
-        return [l for l in layers if cls.isProfileLayer(l)]
+        return [layer for layer in layers if cls.isProfileLayer(layer)]
 
     @classmethod
     def profileFields(cls, layer: QgsVectorLayer) -> QgsFields:
@@ -802,7 +801,7 @@ class LoadTemporalProfileSubTask(QgsTask):
 
             transformer = gdal.Transformer(ds, None, [])
 
-            s = ""
+            # s = ""
 
             results = {
                 TemporalProfileUtils.Source: source,
@@ -891,7 +890,8 @@ class LoadTemporalProfileSubTask(QgsTask):
                     if any(v):
                         profile_values = v
                     else:
-                        s = ""
+                        # s = ""
+                        pass
                 results[TemporalProfileUtils.Values].append(profile_values)
             del lyr
         except Exception as ex:
@@ -916,8 +916,8 @@ class LoadTemporalProfileSubTask(QgsTask):
             else:
                 pts = [(p.x(), p.y()) for p in self.points]
 
-            loader = lambda src, *args, _points=pts, _srs=srs: (
-                self.loadFromSourceGDAL(src, _points, _srs))
+            def loader(src, *args, _points=pts, _srs=srs):
+                return self.loadFromSourceGDAL(src, _points, _srs)
 
         elif self.api == 'qgis':
 
@@ -1012,7 +1012,7 @@ class LoadTemporalProfileTask(EOTSVTask):
             for tp in temporal_profiles:
                 tp[TemporalProfileUtils.Source] = []
 
-        n_total = len(self.mSources)
+        # n_total = len(self.mSources)
 
         errors = []
         if self.isCanceled():
@@ -1115,7 +1115,7 @@ class TemporalProfileLayerFieldModel(QAbstractListModel):
         if not index.isValid():
             return NULL
 
-        c = index.column()
+        # c = index.column()
         item = self.mItems[index.row()]
         layerId, fieldName = item
 

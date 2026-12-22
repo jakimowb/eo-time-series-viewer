@@ -348,8 +348,8 @@ class InputStackTableModel(QAbstractTableModel):
             self.endRemoveRows()
 
     def isValid(self):
-        l = len(self.mStackImages)
-        if l == 0:
+        count = len(self.mStackImages)
+        if count == 0:
             return False
         ref = self.mStackImages[0]
         assert isinstance(ref, InputStackInfo)
@@ -505,7 +505,7 @@ class OutputImageModel(QAbstractTableModel):
         dates = sorted(dates)
 
         listOfInputStacks = [s for s in listOfInputStacks if len(s) > 0]
-        numberOfOutputVRTBands = len(listOfInputStacks)
+        # numberOfOutputVRTBands = len(listOfInputStacks)
         self.masterVRT_DateLookup.clear()
         self.masterVRT_InputStacks = listOfInputStacks
         self.masterVRT_SourceBandTemplates.clear()
@@ -569,7 +569,7 @@ class OutputImageModel(QAbstractTableModel):
             elem = copy.deepcopy(sourceElements[0])
 
             if to_abs_paths:
-                nodeSource = elem.find('SourceFilename')
+                # nodeSource = elem.find('SourceFilename')
                 s = ""
 
             self.masterVRT_SourceBandTemplates[iBand] = elem
@@ -697,7 +697,7 @@ class OutputImageModel(QAbstractTableModel):
             else:
                 node.attrib['relativeToVRT'] = '0'
                 node.text = pathSrc.as_posix()
-            s = ""
+            # s = ""
 
             stackSourceXMLTemplate.find('SourceBand').text = str(stackBandIndex + 1)
             xmlVRTBands[stackIndex].append(stackSourceXMLTemplate)
@@ -876,7 +876,7 @@ class StackedBandInputDialog(QDialog):
             self.tbXMLPreview.setPlainText(xml)
         else:
             self.tbXMLPreview.setPlainText(None)
-            s = ""
+            # s = ""
 
     def saveImages(self) -> List[str]:
         """

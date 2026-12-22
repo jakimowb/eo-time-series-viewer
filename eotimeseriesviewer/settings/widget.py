@@ -117,7 +117,8 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
         if filter is None:
             filter = self.mSpectralIndexFilter.text()
 
-        caseSense = Qt.CaseSensitivity.CaseSensitive if self.btnSpectralIndexFilterCaseSensitive.isChecked() else Qt.CaseSensitivity.CaseInsensitive
+        case_sensitive = self.btnSpectralIndexFilterCaseSensitive.isChecked()
+        caseSense = Qt.CaseSensitivity.CaseSensitive if case_sensitive else Qt.CaseSensitivity.CaseInsensitive
         self.spectralIndexProxyModel.setFilterCaseSensitivity(caseSense)
 
         if self.btnSpectralIndexFilterUseRegEx.isChecked():

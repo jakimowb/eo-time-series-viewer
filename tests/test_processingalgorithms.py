@@ -4,16 +4,17 @@ from typing import Optional
 
 from qgis.PyQt.QtCore import QMetaType
 from qgis.core import QgsRectangle
-from qgis.core import edit, QgsApplication, QgsCoordinateReferenceSystem, QgsFeature, QgsField, QgsProcessingAlgorithm, \
-    QgsProcessingAlgRunnerTask, QgsProcessingParameterDefinition, QgsProcessingProvider, \
-    QgsProcessingRegistry, QgsProcessingUtils, QgsProject, QgsRasterLayer, QgsTaskManager, QgsVectorLayer, \
-    QgsMapLayer, QgsMapToPixel, QgsPointXY
+from qgis.core import (edit, QgsApplication, QgsCoordinateReferenceSystem, QgsFeature, QgsField,
+                       QgsProcessingAlgorithm, QgsProcessingAlgRunnerTask, QgsProcessingParameterDefinition,
+                       QgsProcessingProvider, QgsProcessingRegistry, QgsProcessingUtils, QgsProject, QgsRasterLayer,
+                       QgsTaskManager, QgsVectorLayer, QgsMapLayer, QgsMapToPixel, QgsPointXY)
 
 from eotimeseriesviewer import initAll
 from eotimeseriesviewer.forceinputs import FindFORCEProductsTask
 from eotimeseriesviewer.main import EOTimeSeriesViewer
-from eotimeseriesviewer.processing.processingalgorithms import AddTemporalProfileField, CreateEmptyTemporalProfileLayer, \
-    EOTSVProcessingProvider, ReadTemporalProfiles
+from eotimeseriesviewer.processing.processingalgorithms import (AddTemporalProfileField,
+                                                                CreateEmptyTemporalProfileLayer,
+                                                                EOTSVProcessingProvider, ReadTemporalProfiles)
 from eotimeseriesviewer.qgispluginsupport.qps.reimplementation.algorithmwidget import AlgorithmWidget
 from eotimeseriesviewer.qgispluginsupport.qps.reimplementation.processingtoolboxdockwidget import \
     ProcessingToolboxDockWidget
@@ -158,7 +159,8 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
                 alg.OUTPUT: path_out1.as_posix()
                 }
 
-        r = alg.run(parm, context, feedback)
+        # r = alg.run(parm, context, feedback)
+        alg.run(parm, context, feedback)
 
         results = success = None
 
@@ -200,8 +202,8 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
             self.assertTrue(wkt not in points)
             points.append(wkt)
 
-            if d in profiles:
-                s = ""
+            # if d in profiles:
+            #     s = ""
 
             self.assertTrue(d not in profiles)
             profiles.append(d)
@@ -238,7 +240,7 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
         self.assertTrue(lyr.crs().isValid())
         return lyr
 
-        s = ""
+        # s = ""
 
     @unittest.skipIf(FORCE_CUBE is None, 'FORCE_CUBE is undefined')
     def test_read_temporal_profiles_force(self):
@@ -296,9 +298,9 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
                 pxPt: QgsPointXY = m2p.transform(gPt)
                 f.setAttribute('px_x', int(pxPt.x()))
                 f.setAttribute('Px_y', int(pxPt.y()))
-                in_extent = extent.contains(gPt)
-                if in_extent is False:
-                    s = ""
+                # in_extent = extent.contains(gPt)
+                # if in_extent is False:
+                #     s = ""
                 assert vLyr.updateFeature(f)
 
         path = TEST_DIR / 'testsample_ogr.gpkg'

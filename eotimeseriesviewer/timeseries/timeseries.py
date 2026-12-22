@@ -336,7 +336,7 @@ class TimeSeries(QAbstractItemModel):
         path = Path(path)
         refDir = Path(path).parent
         images = []
-        masks = []
+        # masks = []
 
         errors = dict()
 
@@ -625,7 +625,7 @@ class TimeSeries(QAbstractItemModel):
             idx1 = self.index(self.rowCount() - 1, self.cSensor)
             self.dataChanged.emit(idx0, idx1)
             self.sigSensorNameChanged.emit(sensor)
-        s = ""
+        # s = ""
 
     def checkSensorList(self):
         """
@@ -832,7 +832,7 @@ class TimeSeries(QAbstractItemModel):
         :return:
         """
         assert isinstance(mode, DateTimePrecision)
-        all_sources = list(self.mTSS.values())
+        # all_sources = list(self.mTSS.values())
         self.beginResetModel()
         self._clear()
         self.mDateTimePrecision = mode
@@ -905,13 +905,13 @@ class TimeSeries(QAbstractItemModel):
 
         node = index.internalPointer()
         tsd = None
-        tss = None
+        # tss = None
 
         if isinstance(node, TimeSeriesDate):
             return self.mRootIndex
 
         elif isinstance(node, TimeSeriesSource):
-            tss = node
+            # tss = node
             tsd = node.timeSeriesDate()
             return self.createIndex(self.tsds().index(tsd), 0, tsd)
         else:
@@ -1066,7 +1066,7 @@ class TimeSeries(QAbstractItemModel):
             tss = None
             try:
                 tss = TimeSeriesSource.fromMap(d, sid=sid)
-                s = ""
+                # s = ""
             except Exception as ex1:
                 errors.add(str(ex1))
 
@@ -1408,7 +1408,7 @@ def extractWavelengths(ds):
             return extractWavelengths(gdal.Open(uri))
         else:
 
-            md = [l.split('=') for l in str(ds.metadata()).splitlines() if 'wavelength' in l.lower()]
+            md = [line.split('=') for line in str(ds.metadata()).splitlines() if 'wavelength' in line.lower()]
 
             wl = wlu = None
             for kv in md:
@@ -1434,8 +1434,9 @@ def extractWavelengths(ds):
     elif isinstance(ds, gdal.Dataset):
 
         def testWavelLengthInfo(wl, wlu) -> bool:
-            return isinstance(wl, list) and len(wl) == ds.RasterCount and isinstance(wlu,
-                                                                                     str) and wlu in LUT_WAVELENGTH_UNITS.keys()
+            if not isinstance(wl, list) or len(wl) != ds.RasterCount:
+                return False
+            return isinstance(wlu, str) and wlu in LUT_WAVELENGTH_UNITS
 
         # try band-specific metadata
         wl, wlu = extractWavelengthsFromGDALMetaData(ds)

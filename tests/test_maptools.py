@@ -83,7 +83,7 @@ class TestMapTools(EOTSVTestCase):
         self.assertIsInstance(TSV.mapCanvases()[0].mapTool(), QgsMapToolSelect)
         TSV.close()
         QgsProject.instance().removeAllMapLayers()
-        s = ""
+        # s = ""
 
 
 if __name__ == '__main__':

@@ -19,7 +19,7 @@
 import unittest
 
 from qgis.PyQt.QtCore import QPoint
-from qgis.PyQt.QtWidgets import QMenu
+from qgis.PyQt.QtWidgets import QMenu, QVBoxLayout, QWidget
 from qgis.core import QgsProject, QgsRasterLayer, QgsWkbTypes
 from qgis.gui import QgsFontButton, QgsMapCanvas
 
@@ -68,7 +68,7 @@ class TestMapCanvas(EOTSVTestCase):
     def test_contextMenu(self):
         files = example_raster_files()
         lyr1 = QgsRasterLayer(files[0])
-        lyr2 = QgsRasterLayer(files[1])
+        # lyr2 = QgsRasterLayer(files[1])
 
         canvas = MapCanvas()
         canvas.setWindowTitle('timeseriesviewer.MapCanvas')
@@ -149,7 +149,7 @@ class TestMapCanvas(EOTSVTestCase):
     def test_mapcanvas(self):
         files = example_raster_files()
         lyr1 = QgsRasterLayer(files[0])
-        lyr2 = QgsRasterLayer(files[1])
+        # lyr2 = QgsRasterLayer(files[1])
 
         canvas = MapCanvas()
         canvas.setWindowTitle('timeseriesviewer.MapCanvas')

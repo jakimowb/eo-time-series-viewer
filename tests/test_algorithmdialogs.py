@@ -18,7 +18,7 @@ class AlgorithmDialogTests(EOTSVTestCase):
         eotsv.loadExampleTimeSeries(loadAsync=False)
 
         alg = ReadTemporalProfiles()
-        conf = {}
+        # conf = {}
         alg.initAlgorithm()
 
         context, feedback = self.createProcessingContextFeedback()
@@ -34,10 +34,10 @@ class AlgorithmDialogTests(EOTSVTestCase):
         layer = QgsProcessingUtils.mapLayerFromString(results[ReadTemporalProfiles.OUTPUT], context)
         self.assertIsInstance(layer, QgsVectorLayer)
         self.assertTrue(layer.featureCount() > 0)
-        for f in layer.getFeatures():
-            s = ""
+        # for f in layer.getFeatures():
+        #     s = ""
 
-        s = ""
+        # s = ""
 
         self.showGui(eotsv.ui)
         eotsv.close()

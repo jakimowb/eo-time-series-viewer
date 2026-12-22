@@ -9,7 +9,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
-import numpy as np
 from osgeo import gdal
 
 import example
@@ -17,13 +16,12 @@ import example.Images
 from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.qgispluginsupport.qps.subdatasets import subLayerDetails
-from eotimeseriesviewer.qgispluginsupport.qps.utils import file_search, SpatialExtent, SpatialPoint
+from eotimeseriesviewer.qgispluginsupport.qps.utils import file_search, SpatialExtent
 from eotimeseriesviewer.sensors import registerDataProvider, sensorID, SensorInstrument, SensorMockupDataProvider
 from eotimeseriesviewer.tasks import EOTSVTask
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects, EOTSV_TIMESERIES_JSON
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSource
-from eotimeseriesviewer.timeseries.tasks import TimeSeriesFindOverlapSubTask, TimeSeriesFindOverlapTask, \
-    TimeSeriesLoadingTask
+from eotimeseriesviewer.timeseries.tasks import TimeSeriesFindOverlapSubTask, TimeSeriesFindOverlapTask
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
 from eotimeseriesviewer.timeseries.widgets import TimeSeriesDock
 from qgis.PyQt.QtCore import QAbstractItemModel, QDateTime, QMimeData, QPointF, \
@@ -74,9 +72,11 @@ class TestTimeSeries(EOTSVTestCase):
         sources = [TimeSeriesSource.fromMap(d) for d in data['sources']]
         # sources = sources[0:10]
         n = len(sources)
-        dt0 = dt(f'loading {n} TimeSeriesSources from json')
+        # dt0 = dt(f'loading {n} TimeSeriesSources from json')
+        dt(f'loading {n} TimeSeriesSources from json')
         TS.addSources(sources)
-        dt2 = dt(f'adding {n} TimeSeriesSource to TimeSeries')
+        # dt2 = dt(f'adding {n} TimeSeriesSource to TimeSeries')
+        dt(f'adding {n} TimeSeriesSource to TimeSeries')
 
         self.showGui(TSV.ui)
         TSV.close()
@@ -213,7 +213,7 @@ class TestTimeSeries(EOTSVTestCase):
         task.sigTimeSeriesSourceOverlap.connect(onOverlapsFound)
         task.run_task_manager()
 
-        s = ""
+        # s = ""
 
         self.taskManagerProcessEvents()
         tss = TimeSeriesSource.create(example.exampleNoDataImage)
@@ -263,21 +263,22 @@ class TestTimeSeries(EOTSVTestCase):
         EOTSV.loadExampleTimeSeries(loadAsync=False)
         EOTSV.ui.show()
 
-        TS: TimeSeries = EOTSV.timeSeries()
-        ext: SpatialExtent = TS.maxSpatialExtent()
-        center: SpatialPoint = ext.spatialCenter()
+        # TS: TimeSeries = EOTSV.timeSeries()
+        # ext: SpatialExtent = TS.maxSpatialExtent()
+        # center: SpatialPoint = ext.spatialCenter()
 
         self.showGui(EOTSV.ui)
         EOTSV.close()
         QgsProject.instance().removeAllMapLayers()
-        s = ""
+        # s = ""
 
     def test_TimeSeriesDate(self):
 
         file = example.Images.Img_2014_03_20_LC82270652014079LGN00_BOA
 
         tss = TimeSeriesSource.create(file)
-        tss2 = TimeSeriesSource.create(example.Images.Img_2014_07_02_LE72270652014183CUB00_BOA)
+        # tss2 = TimeSeriesSource.create(example.Images.Img_2014_07_02_LE72270652014183CUB00_BOA)
+        TimeSeriesSource.create(example.Images.Img_2014_07_02_LE72270652014183CUB00_BOA)
         sensor = SensorInstrument(tss.sid())
         dtr = ImageDateUtils.dateRange(tss.dtg())
 
@@ -379,12 +380,14 @@ class TestTimeSeries(EOTSVTestCase):
             self.assertTrue(lyr.isValid())
             self.assertEqual(lyr.width(), tss.ns())
             self.assertEqual(lyr.height(), tss.nl())
-            ext1 = SpatialExtent.fromLayer(lyr)
-            ext_ds = SpatialExtent.fromRasterSource(tss.asDataset())
-            ext2 = tss.spatialExtent(source_crs=True)
+            # ext1 = SpatialExtent.fromLayer(lyr)
+            # ext_ds = SpatialExtent.fromRasterSource(tss.asDataset())
+            SpatialExtent.fromRasterSource(tss.asDataset())
+            # ext2 = tss.spatialExtent(source_crs=True)
+            tss.spatialExtent(source_crs=True)
 
-            if ext1 != ext2:
-                s = ""
+            # if ext1 != ext2:
+            #     s = ""
             self.assertEqual(SpatialExtent.fromLayer(lyr), tss.spatialExtent())
 
             json = tss.json()
@@ -400,7 +403,7 @@ class TestTimeSeries(EOTSVTestCase):
         img2 = TestObjects.createRasterDataset()
         self.assertIsInstance(img1, gdal.Dataset)
         self.assertIsInstance(img2, gdal.Dataset)
-        t0 = np.datetime64('now')
+        # t0 = np.datetime64('now')
 
         # different timestamps but, using the provided precision,
         # each TSS pair should be linked to the same TSD
@@ -430,7 +433,7 @@ class TestTimeSeries(EOTSVTestCase):
                 dtg = ImageDateUtils.dateTimeFromLayer(lyr)
                 self.assertIsInstance(dtg, QDateTime)
                 self.assertEqual(dt, dtg)
-                s = ""
+                # s = ""
             TS = TimeSeries()
             self.assertIsInstance(TS, TimeSeries)
             self.assertTrue(TS.mDateTimePrecision == DateTimePrecision.Day)
@@ -469,10 +472,10 @@ class TestTimeSeries(EOTSVTestCase):
         for i, sl in enumerate(sr_details):
             TS.addSourceInputs([sl], runAsync=False)
 
-        idx0 = TS.index(0, 0)
-        idx0b = TS.tsdToIdx(TS.tsds()[0])
+        # idx0 = TS.index(0, 0)
+        # idx0b = TS.tsdToIdx(TS.tsds()[0])
 
-        n_tsds = TS.rowCount()
+        # n_tsds = TS.rowCount()
         for r in range(TS.rowCount()):
             idxTSD = TS.index(r, 0)
 
@@ -492,7 +495,7 @@ class TestTimeSeries(EOTSVTestCase):
 
         self.showGui(TSV.ui)
         TSV.close()
-        s = ""
+        # s = ""
 
     def test_multisource_tsd(self):
 
@@ -503,7 +506,7 @@ class TestTimeSeries(EOTSVTestCase):
         for p in sources:
             p.SetMetadataItem('acquisition_date', '2014-04-01')
             p.FlushCache()
-            s = ""
+            # s = ""
 
         TS = TimeSeries()
         self.assertEqual(len(TS), 0)
@@ -531,7 +534,7 @@ class TestTimeSeries(EOTSVTestCase):
         self.assertTrue(len(files) > 0)
         w = QgsTaskManagerWidget(QgsApplication.taskManager())
 
-        task = TimeSeriesLoadingTask(files)
+        # task = TimeSeriesLoadingTask(files)
         runAsync = False
         TS = TimeSeries()
         TS.addSourceInputs(files, runAsync=runAsync)
@@ -562,7 +565,7 @@ class TestTimeSeries(EOTSVTestCase):
         removedDates = []
         addedSensors = []
         removedSensors = []
-        sourcesChanged = []
+        # sourcesChanged = []
 
         TS = TimeSeries()
         self.assertIsInstance(TS, TimeSeries)
@@ -638,7 +641,8 @@ class TestTimeSeries(EOTSVTestCase):
         self.assertIsInstance(dp2, SensorMockupDataProvider)
         self.assertNotEqual(id(dp), id(dp2))
 
-        s = dp2.capabilities()
+        # s = dp2.capabilities()
+        dp2.capabilities()
         self.assertEqual(nb, dp2.bandCount())
 
     def test_sensors(self):
@@ -669,7 +673,7 @@ class TestTimeSeries(EOTSVTestCase):
         self.assertEqual(len(changes), 0)
 
         sources = TestObjects.createMultiSourceTimeSeries()
-        n_sources = len(sources)
+        # n_sources = len(sources)
 
         s1 = sources[0]
         s2 = sources[1]

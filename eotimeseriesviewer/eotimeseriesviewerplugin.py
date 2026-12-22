@@ -34,7 +34,8 @@ logger = logging.getLogger(__name__)
 
 class EOTimeSeriesViewerPlugin:
 
-    def __init__(self, iface):
+    def __init__(self):
+        from qgis.utils import iface
 
         self.mEOTSV = None
         self.iface = iface
@@ -88,17 +89,16 @@ class EOTimeSeriesViewerPlugin:
             try:
                 __import__(package)
 
-            except Exception as ex:
+            # except Exception as ex:
+            except Exception:
                 missing.append(package)
         if len(missing) > 0:
 
-            n = len(missing)
+            # n = len(missing)
 
             longText = ['Unable to import the following package(s):', '<b>{}</b>'.format(', '.join(missing)),
                         '<p>Please run your local package manager(s) with root rights to install them.', 'This Python:',
                         'Executable: {}'.format(sys.executable), 'ENVIRON:']
-            # longText.append('More information is available under:')
-            # longText.append('<a href="http://enmap-box.readthedocs.io/en/latest/Installation.html">http://enmap-box.readthedocs.io/en/latest/Installation.html</a> </p>')
 
             for k in sorted(os.environ.keys()):
                 longText.append('\t{} ={}'.format(k, os.environ[k]))

@@ -88,7 +88,8 @@ class DPDIController(QObject):
             exec(self.mFunc, kwds)
             results = kwds['results']
 
-        except Exception as ex:
+        # except Exception as ex:
+        except Exception:
             results = None
 
         derived_items = []
@@ -146,7 +147,8 @@ class DPDIController(QObject):
 
         try:
             exec(func, _globals)
-            results = _globals['results']
+            # results = _globals['results']
+            # _globals['results']
         except Exception as ex:
             return False, str(ex)
         return True, None
@@ -365,7 +367,7 @@ class DPDIControllerModel(QObject):
 
     def removeController(self, c: DPDIController):
         if c in self.mController:
-            i = self.mController.index(c)
+            # i = self.mController.index(c)
             self.mController.remove(c)
             derived_items = self.removeControllerItems(c)
             self.controllerRemoved.emit(c)
@@ -408,13 +410,13 @@ class DPDIControllerSettingsWidget(QWidget):
         self.cbShow.setToolTip('Show/hide in plot')
         self.messageBar: QgsMessageBar = QgsMessageBar(parent=self)
 
-        l = QHBoxLayout()
-        l.addWidget(self.cbShow)
-        l.addWidget(QLabel('Name'))
-        l.addWidget(self.tbTitle)
+        layout = QHBoxLayout()
+        layout.addWidget(self.cbShow)
+        layout.addWidget(QLabel('Name'))
+        layout.addWidget(self.tbTitle)
 
         v = QVBoxLayout()
-        v.addLayout(l)
+        v.addLayout(layout)
         v.addWidget(self.messageBar)
         v.addWidget(self.codeEditor)
         self.setLayout(v)

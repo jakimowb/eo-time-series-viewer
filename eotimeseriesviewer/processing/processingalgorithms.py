@@ -10,9 +10,9 @@ from eotimeseriesviewer.qgispluginsupport.qps.fieldvalueconverter import Generic
 from eotimeseriesviewer.temporalprofile.temporalprofile import LoadTemporalProfileTask, TemporalProfileUtils
 from eotimeseriesviewer.timeseries.source import TimeSeriesSource
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
-from qgis.PyQt.QtCore import NULL, QMetaType, QVariant
+from qgis.PyQt.QtCore import QMetaType
 from qgis.PyQt.QtGui import QIcon
-from qgis.core import QgsCoordinateTransform, QgsRasterLayer, QgsProject, NULL
+from qgis.core import QgsCoordinateTransform, QgsRasterLayer, QgsProject
 from qgis.core import (edit, Qgis, QgsApplication, QgsFeature, QgsFeatureSink, QgsField, QgsFields, QgsMapLayer,
                        QgsProcessing, QgsProcessingAlgorithm, QgsProcessingContext, QgsProcessingException,
                        QgsProcessingFeedback,
@@ -195,8 +195,8 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
         return "Create Temporal Profile Layer"
 
     def shortHelpString(self):
-        return AlgorithmHelp.shortHelpString(self,
-                                             default='Create a new point layer with a field to store temporal profiles.')
+        return AlgorithmHelp.shortHelpString(
+            self, default='Create a new point layer with a field to store temporal profiles.')
 
 
 class AddTemporalProfileField(QgsProcessingAlgorithm):
@@ -393,7 +393,7 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
             if isinstance(tsv, EOTimeSeriesViewer):
                 sources = [s.source() for s in tsv.timeSeries().sources()]
         elif isinstance(time_series, list):
-            sources = [str(l) for l in time_series]
+            sources = [str(source) for source in time_series]
         elif isinstance(time_series, str):
             sources = TimeSeries.sourcesFromFile(time_series)
             sources = [s.source() if isinstance(s, TimeSeriesSource) else s for s in sources]
@@ -518,7 +518,7 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
                 profile = profiles[i_profile]
                 if profile:
                     value = func(profile)
-                    s = ""
+                    # s = ""
             # write features
             if is_new:
                 attrs.append(value)
@@ -542,7 +542,7 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
         return {self.OUTPUT: dest_id}
 
     def postProcessAlgorithm(self, context: QgsProcessingContext, feedback: QgsProcessingFeedback):
-        s = ""
+        # s = ""
         result = dict()
         assert self._dest_id
         if self._dest_id:

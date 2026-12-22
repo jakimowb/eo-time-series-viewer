@@ -387,7 +387,7 @@ class FORCEProductImportDialog(QDialog):
             if task in self.mTasks:
                 self.mTasks.remove(task)
 
-        s = ""
+        # s = ""
 
     def tileIds(self) -> List[str]:
 

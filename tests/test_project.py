@@ -151,10 +151,10 @@ class TestProjectIO(EOTSVTestCase):
         # reds0a = TSV.mapWidget()._allReds()
 
         TSV.createMapView('True Color')
-        reds0b = TSV.mapWidget()._allReds()
+        # reds0b = TSV.mapWidget()._allReds()
         assert len(QgsProject.instance().mapLayers()) == 0
         TSV.loadExampleTimeSeries(loadAsync=False)
-        reds0c = TSV.mapWidget()._allReds()
+        # reds0c = TSV.mapWidget()._allReds()
 
         assert len(QgsProject.instance().mapLayers()) == 0
         self.taskManagerProcessEvents()
@@ -216,9 +216,9 @@ class TestProjectIO(EOTSVTestCase):
         settings2 = TSV.asMap()
 
         excluded_prefixes = [
-            '["MapWidget"]["map_views"][0]["sensor_styles"]["{"nb": 5, "px_size_x": 5.0, "px_size_y": 5.0, "dt": 2, "wl": null, "wlu": null, "name": null}"]',
-            '["MapWidget"]["map_views"][1]["sensor_styles"]["{"nb": 5, "px_size_x": 5.0, "px_size_y": 5.0, "dt": 2, "wl": null, "wlu": null, "name": null}"]',
-            '["MapWidget"]["map_views"][2]["sensor_styles"]["{"nb": 5, "px_size_x": 5.0, "px_size_y": 5.0, "dt": 2, "wl": null, "wlu": null, "name": null}"]',
+            f'["MapWidget"]["map_views"][{i}]["sensor_styles"]'
+            '["{"nb": 5, "px_size_x": 5.0, "px_size_y": 5.0, "dt": 2, "wl": null, "wlu": null, "name": null}"]'
+            for i in range(3)
         ]
         if os.name != 'nt':
             excluded_prefixes.append('["MainWindow"]["geometry"]')

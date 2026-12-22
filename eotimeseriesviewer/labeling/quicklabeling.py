@@ -49,8 +49,8 @@ def addQuickLabelMenu(menu: QMenu, layers, source):
         qlMenu = QMenu('Quick Labels')
 
     qlMenu.setToolTipsVisible(True)
-    quick_label_layers = [l for l in layers if isQuickLabelLayer(l)]
-    selected_quick_label_layer = [l for l in quick_label_layers if l.selectedFeatureCount() > 0]
+    quick_label_layers = [layer for layer in layers if isQuickLabelLayer(layer)]
+    selected_quick_label_layer = [layer for layer in quick_label_layers if layer.selectedFeatureCount() > 0]
 
     nQuickLabelLayers = len(selected_quick_label_layer)
     qlMenu.setEnabled(nQuickLabelLayers > 0)
@@ -445,11 +445,11 @@ def quickLabelClassSchemes(layer: QgsVectorLayer) -> Dict[str, ClassificationSch
         elif setup.type() == 'Classification' and isinstance(layer.renderer(), QgsCategorizedSymbolRenderer):
             renderer = layer.renderer()
             cs = ClassificationScheme()
-            for l, cat in enumerate(renderer.categories()):
+            for category_index, cat in enumerate(renderer.categories()):
                 assert isinstance(cat, QgsRendererCategory)
                 symbol = cat.symbol()
                 assert isinstance(symbol, QgsSymbol)
-                cs.insertClass(ClassInfo(l, name=cat.value(), color=symbol.color()))
+                cs.insertClass(ClassInfo(category_index, name=cat.value(), color=symbol.color()))
 
         if isinstance(cs, ClassificationScheme) and len(cs) > 0:
             schemes[field_name] = cs
