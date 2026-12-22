@@ -149,7 +149,7 @@ class ActionItem(QStandardItem):
             return Qt.CheckState.Checked if self.mAction.isChecked() else Qt.CheckState.Unchecked
         if role == Qt.ItemDataRole.ToolTipRole:
             return self.mAction.toolTip()
-        s = ""
+        # s = ""
 
 
 class PythonCodeItem(PropertyItem):
@@ -351,58 +351,8 @@ class TPVisSettings(PropertyItemGroup):
         else:
             bc = QColor(bc)
 
-        # sensorItems = [s for s in self.sensorItems()]
-        # ns = len(sensorItems)
-        # ns = 2
         lineStyle: PlotStyle = self.mCandidateLineStyle.plotStyle()
         return lineStyle.createPixmap(size, hline=hline, bc=bc)
-        pm = QPixmap(size)
-        if self.isVisible():
-            pm.fill(bc)
-
-            p = QPainter(pm)
-            # draw the line
-            p.setPen(lineStyle.linePen)
-
-            w, h = pm.width(), pm.height()
-            path = QPainterPath()
-
-            # show a line with ns + 2 data points
-            xvec = [x / (ns + 1) for x in range(ns + 2)]
-            yvec = [0.5 for _ in xvec]
-
-            # path.moveTo(xvec[0] * w, yvec[0] * h)
-            path.moveTo(xvec[0] * w, yvec[0] * h)
-            for x, y in zip(xvec[1:], yvec[1:]):
-                path.lineTo(x * w, y * h)
-
-            p.drawPath(path)
-            p.end()
-            for i, sensorItem in enumerate(sensorItems):
-                assert isinstance(sensorItem, TPVisSensor)
-                if not sensorItem.checkState() == Qt.CheckState.Checked:
-                    continue
-
-                symbolStyle = sensorItem.symbolStyle()
-
-                p2 = QPainter(pm)
-                p2.translate(xvec[i + 1] * w, yvec[i + 1] * h)
-
-                drawSymbol(p2, symbolStyle.markerSymbol, symbolStyle.markerSize,
-                           symbolStyle.markerPen, symbolStyle.markerBrush)
-                p2.end()
-            # p.end()
-        else:
-            # transparent background
-            pm.fill(QColor(0, 255, 0, 0))
-            p = QPainter(pm)
-            # p.begin()
-            p.setPen(QPen(QColor(100, 100, 100)))
-            p.drawLine(0, 0, pm.width(), pm.height())
-            p.drawLine(0, pm.height(), pm.width(), 0)
-            # p.end()
-
-        return pm
 
 
 class TPVisGroup(PropertyItemGroup):
@@ -801,7 +751,7 @@ class TPVisSensor(PropertyItemGroup):
                         else:
                             d['is_valid'] = True
                             d['preview_tooltip'] = d['preview_text'] = str(results['y'])
-                        s = ""
+                        # s = ""
 
     def symbolStyle(self) -> PlotStyle:
         return self.mPSymbol.plotStyle()
@@ -1093,8 +1043,8 @@ class PlotSettingsTreeView(QTreeView):
                 self.onRowsInserted(idx, 0, item.rowCount())
             if isinstance(item, PropertyItemBase) and item.firstColumnSpanned():
                 self.setFirstColumnSpanned(r, idx.parent(), True)
-            if isinstance(item, TPVisSensor):
-                s = ""
+            # if isinstance(item, TPVisSensor):
+            #     s = ""
 
     def selectedLayers(self) -> List[QgsVectorLayer]:
         """
@@ -1306,8 +1256,8 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
                 x0 = option.rect.x() + 1
                 y0 = option.rect.y()
                 for p in to_paint:
-                    if p is None:
-                        s = ""
+                    # if p is None:
+                    #     s = ""
                     o: QStyleOptionViewItem = QStyleOptionViewItem(option)
                     self.initStyleOption(o, index)
                     o.styleObject = option.styleObject
@@ -1411,7 +1361,7 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
         return self.mTreeView.model().sourceModel()
 
     def createEditor(self, parent, option, index):
-        w = None
+        # w = None
         editor = None
         if index.isValid():
             item: QStandardItem = index.data(Qt.ItemDataRole.UserRole)
@@ -1457,7 +1407,7 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
                     field = parentItem.field()
                     if isinstance(lyr, QgsVectorLayer):
                         editor.setLayer(lyr)
-                s = ""
+                # s = ""
         elif isinstance(item, TPVisGroup):
 
             if isinstance(editor, TemporalProfileLayerFieldComboBox):

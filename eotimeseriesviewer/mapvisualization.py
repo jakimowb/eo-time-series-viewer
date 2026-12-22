@@ -2357,8 +2357,11 @@ QSlider::add-page {{
         else:
             self.mLastEOTSVMapCanvasCenter = self.mLastEOTSVMapCanvasCenter.toCrs(self.crs())
 
-        if not isinstance(self.mLastEOTSVMapCanvasCenter, SpatialPoint) or not isinstance(
-            self.mLastQGISMapCanvasCenter, SpatialPoint):
+        if not isinstance(
+            self.mLastEOTSVMapCanvasCenter, SpatialPoint
+        ) or not isinstance(
+            self.mLastQGISMapCanvasCenter, SpatialPoint
+        ):
             return
 
         shiftQGIS = recentQGISCenter - self.mLastQGISMapCanvasCenter
