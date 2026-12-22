@@ -13,7 +13,7 @@ from pyqtgraph.GraphicsScene.mouseEvents import HoverEvent, \
 from pyqtgraph.graphicsItems.ViewBox.ViewBoxMenu import ViewBoxMenu
 from qgis.PyQt.QtCore import pyqtSignal, QDateTime, QMimeData, QPointF, Qt
 from qgis.PyQt.QtGui import QAction, QClipboard, QColor
-from qgis.PyQt.QtGui import QPen
+from qgis.PyQt.QtGui import QPainter, QPen
 from qgis.PyQt.QtWidgets import QDateTimeEdit, QFrame, QGraphicsItem, QGridLayout, QMenu, QRadioButton, QWidget, \
     QWidgetAction
 from qgis.core import QgsApplication, QgsVectorLayer
@@ -708,8 +708,8 @@ class DateTimeAxis(pg.DateAxisItem):
 
     def drawPicture(self, p, axisSpec, tickSpecs, textSpecs):
 
-        p.setRenderHint(p.Antialiasing, False)
-        p.setRenderHint(p.TextAntialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
 
         # draw long line along axis
         pen, p1, p2 = axisSpec

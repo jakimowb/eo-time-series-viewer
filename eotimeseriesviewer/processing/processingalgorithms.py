@@ -96,8 +96,8 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
             'expression': None,
             'length': 0,
             'precision': 0,
-            'sub_type': 0,
-            'type': 10,
+            'sub_type': QMetaType.Type.UnknownType,
+            'type': QMetaType.Type.QString,
             'type_name': 'text'}
 
         # LUT between output QgsProcessingParameterFeatureSink and keywords of QgsField
@@ -130,6 +130,9 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
                 field_kw = default_field_attributes.copy()
                 field_kw.update(fdef)
                 field_kw = {LUT_KW[k]: v for k, v in field_kw.items() if k in LUT_KW}
+                for key in ('type', 'subType'):
+                    if isinstance(field_kw[key], int):
+                        field_kw[key] = QMetaType.Type(field_kw[key])
 
                 new_field = QgsField(**field_kw)
             if 'alias' in fdef:

@@ -24,6 +24,7 @@ from pathlib import Path
 
 import numpy as np
 
+from eotimeseriesviewer import initAll
 from eotimeseriesviewer.force import FORCEUtils
 from eotimeseriesviewer.forceinputs import FindFORCEProductsTask
 from eotimeseriesviewer.main import EOTimeSeriesViewer
@@ -51,6 +52,7 @@ from qgis.gui import QgsFontButton
 logger = logging.getLogger(__name__)
 
 start_app()
+initAll()
 
 
 def getChildElements(node):

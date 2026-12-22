@@ -427,7 +427,6 @@ class TPVisGroup(PropertyItemGroup):
     def __init__(self, *args, **kwds):
 
         super().__init__(*args, **kwds)
-        QgsExpressionContextGenerator.__init__(self)
         self.mZValue = 2
         self.mContextGenerator = self.ContextGenerator(self)
         self.mModifiedText: Optional[str] = None
@@ -1351,7 +1350,7 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
                             textRole = QPalette.ColorRole.Text
                         else:
                             textRole = QPalette.ColorRole.Text
-                        enabled = option.state & QStyle.StateFlag.State_Enabled
+                        enabled = bool(option.state & QStyle.StateFlag.State_Enabled)
                         style.drawItemText(painter, o.rect, Qt.AlignmentFlag.AlignLeft, palette, enabled, p,
                                            textRole=textRole)
 

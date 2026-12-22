@@ -511,12 +511,12 @@ class ImageDateUtils(object):
             return QDateTime(datetime.fromtimestamp(dtg))
         if isinstance(dtg, str):
             return cls.dateTimeFromString(dtg)
-        if isinstance(dtg, (datetime, date)):
+        if isinstance(dtg, datetime):
             return QDateTime(dtg)
         if isinstance(dtg, QDateTime):
             return dtg
-        if isinstance(dtg, QDate):
-            return QDateTime(dtg, QTime())
+        if isinstance(dtg, (date, QDate)):
+            return QDateTime(dtg, QTime(0, 0))
         raise NotImplementedError(f'Unknown type: {type(dtg)}')
 
     @classmethod

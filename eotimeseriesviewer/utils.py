@@ -138,8 +138,8 @@ def layerStyleString(layer: QgsMapLayer,
     err = layer.exportNamedStyle(doc, categories=categories)
     ba = QByteArray()
     stream = QTextStream(ba)
-    stream.setCodec('utf-8')
     doc.documentElement().save(stream, 0)
+    stream.flush()
     xmlData = str(ba, 'utf-8')
     return xmlData
 

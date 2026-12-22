@@ -206,41 +206,39 @@ class MapCanvasInfoItem(QgsMapCanvasItem):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(Qt.PenStyle.NoPen)
 
-        context = QgsRenderContext()
+        context = QgsRenderContext.fromQPainter(painter)
         context.setFlag(QgsRenderContext.Flag.Antialiasing, True)
 
         # taken from QGIS Repo src/core/qgspallabeling.cpp
         m2p = QgsMapToPixel(1, 0, 0, 0, 0, 0)
         context.setMapToPixel(m2p)
-        context.setScaleFactor(QgsApplication.desktop().logicalDpiX() / 25.4)
-        context.setPainter(painter)
 
         vp = QRectF(painter.viewport())
         # rect = self.mCanvas.extent().toRectF()
 
         textFormat = self.mTextFormat
         assert isinstance(textFormat, QgsTextFormat)
-        th = r.textHeight(context, textFormat, text, QgsTextRenderer.DrawMode.Rect)
+        th = r.textHeight(context, textFormat, text, Qgis.TextLayoutMode.Rectangle)
         tw = r.textWidth(context, textFormat, text)
 
         # area to place the text inside
         rect = QRectF()
         x = 0.5 * vp.width()
         y = 0.5 * vp.height()
-        hAlign = QgsTextRenderer.HAlignment.AlignCenter
+        hAlign = Qgis.TextHorizontalAlignment.Center
 
         # horizontal position
         if bool(flags & Qt.AlignmentFlag.AlignLeft):
             x = padding
-            hAlign = QgsTextRenderer.HAlignment.AlignLeft
+            hAlign = Qgis.TextHorizontalAlignment.Left
 
         elif bool(flags & Qt.AlignmentFlag.AlignHCenter):
             x = 0.5 * vp.width()
-            hAlign = QgsTextRenderer.HAlignment.AlignCenter
+            hAlign = Qgis.TextHorizontalAlignment.Center
 
         elif bool(flags & Qt.AlignmentFlag.AlignRight):
             x = vp.width() - padding
-            hAlign = QgsTextRenderer.HAlignment.AlignRight
+            hAlign = Qgis.TextHorizontalAlignment.Right
 
         # vertical position
         if bool(flags & Qt.AlignmentFlag.AlignTop):
@@ -1316,7 +1314,8 @@ class MapCanvas(QgsMapCanvas):
 
         if bLeft and not isinstance(mt, (QgsMapToolAddFeature,)):
             ms = self.mapSettings()
-            pointXY = ms.mapToPixel().toMapCoordinates(event.x(), event.y())
+            pos = event.pos()
+            pointXY = ms.mapToPixel().toMapCoordinates(pos.x(), pos.y())
             spatialPoint = SpatialPoint(ms.destinationCrs(), pointXY)
             self.setCrosshairPosition(spatialPoint)
         self.sigCanvasClicked.emit(event)
@@ -1448,8 +1447,6 @@ class MapCanvas(QgsMapCanvas):
             newRenderer = r.clone()
 
         if isinstance(newRenderer, QgsRasterRenderer):
-            sender = self.sender()
-            # print(f'{sender} Stretch {layer} {layer.isValid()} {stretchType}')
             newRenderer.setInput(layer.dataProvider())
             layer.setRenderer(newRenderer)
             layer.triggerRepaint()

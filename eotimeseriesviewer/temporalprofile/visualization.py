@@ -21,6 +21,7 @@
 import logging
 import os
 import sys
+import weakref
 from itertools import chain
 from typing import Dict, List, Optional, Tuple, Union
 
@@ -167,7 +168,7 @@ class TemporalProfileVisualization(QObject):
         self.mPreUpdateTasks = list()
 
         # self.mLayerConnections: List[QgsVectorLayer] = []
-        self.mLayerConnectionSignalProxys: Dict[str, List[pg.SignalProxy]] = dict()
+        self.mLayerConnectionSignalProxys: Dict[str, List[Union[SignalProxy, QMetaObject.Connection]]] = dict()
 
         self.mModel = PlotSettingsTreeModel()
         self.mModel.setPlotWidget(self.mPlotWidget)
@@ -253,8 +254,12 @@ class TemporalProfileVisualization(QObject):
                 # register signals
                 rl = 60
 
+                def on_layer_deleted(*args, layer_id=lid, ref=weakref.ref(self)):
+                    if (vis := ref()) is not None:
+                        vis.removeLayerConnection(layer_id)
+
                 proxies = [
-                    # lyr.willBeDeleted.connect(lambda *args, _lid=lid: self.removeLayerConnection(_lid)),
+                    lyr.willBeDeleted.connect(on_layer_deleted),
                     # lyr.attributeValueChanged.connect(lambda *args: self.updatePlot()),
                     # lyr.selectionChanged.connect(lambda *args: self.onLayerFeatureSelectionChanged()),
                     # lyr.selectionChanged.connect(lambda *args: self.updatePlot()),
@@ -271,7 +276,6 @@ class TemporalProfileVisualization(QObject):
 
                 ]
                 self.mLayerConnectionSignalProxys[lid] = proxies
-                lyr.willBeDeleted.connect(lambda *args, fid=lyr.id(): self.removeLayerConnection(fid))
 
         for lid in old_lids:
             if lid not in new_lids:

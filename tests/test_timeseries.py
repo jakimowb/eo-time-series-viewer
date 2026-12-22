@@ -29,6 +29,7 @@ from eotimeseriesviewer.timeseries.widgets import TimeSeriesDock
 from qgis.PyQt.QtCore import QAbstractItemModel, QDateTime, QMimeData, QPointF, \
     QSortFilterProxyModel, Qt, QUrl
 from qgis.PyQt.QtGui import QDropEvent
+from qgis.PyQt.QtTest import QSignalSpy
 from qgis.PyQt.QtWidgets import QTreeView
 from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsDateTimeRange, QgsMimeDataUtils, \
     QgsProject, QgsRasterLayer, QgsVector
@@ -368,8 +369,12 @@ class TestTimeSeries(EOTSVTestCase):
             mdui = tss.qgsMimeDataUtilsUri()
             self.assertIsInstance(mdui, QgsMimeDataUtils.Uri)
 
-            lyr, b = mdui.rasterLayer('')
-            self.assertTrue(b)
+            if Qgis.versionInt() >= 40400:
+                lyr, owner, error = mdui.rasterLayer(QgsProject.instance())
+            else:
+                lyr, owner, error = mdui.rasterLayer()
+            self.assertFalse(error)
+            self.assertTrue(owner)
             self.assertIsInstance(lyr, QgsRasterLayer)
             self.assertTrue(lyr.isValid())
             self.assertEqual(lyr.width(), tss.ns())
@@ -659,6 +664,10 @@ class TestTimeSeries(EOTSVTestCase):
         TS: TimeSeries = TimeSeries()
         TS.setDateTimePrecision(DateTimePrecision.Day)
         self.assertIsInstance(TS, QAbstractItemModel)
+        changes = QSignalSpy(TS.dataChanged)
+        TS.setVisibleDates([])
+        self.assertEqual(len(changes), 0)
+
         sources = TestObjects.createMultiSourceTimeSeries()
         n_sources = len(sources)
 

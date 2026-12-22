@@ -22,11 +22,13 @@ from example import examplePoints
 from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsMapToPixel, QgsProject, QgsRectangle, \
     QgsVectorLayer
 from qgis.gui import QgisInterface, QgsMapCanvas
+from eotimeseriesviewer import initAll
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialExtent, SpatialPoint
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app
 
 start_app()
+initAll()
 
 
 class TestQGISInteraction(EOTSVTestCase):
@@ -80,14 +82,14 @@ class TestQGISInteraction(EOTSVTestCase):
                 raise NotImplementedError()
 
             if newCenter.x() < bounds.xMinimum():
-                newCenter.setX(bounds.xMinimum() + tol.x())
+                newCenter.setX(bounds.xMinimum() + abs(tol.x()))
             elif newCenter.x() > bounds.xMaximum():
-                newCenter.setX(bounds.xMaximum() - tol.x())
+                newCenter.setX(bounds.xMaximum() - abs(tol.x()))
 
             if newCenter.y() < bounds.yMinimum():
-                newCenter.setX(bounds.yMinimum() + tol.y())
+                newCenter.setY(bounds.yMinimum() + tol.y())
             elif newCenter.y() > bounds.yMaximum():
-                newCenter.setX(bounds.yMaximum() - tol.y())
+                newCenter.setY(bounds.yMaximum() - tol.y())
 
             canvas.setCenter(newCenter)
             return SpatialPoint.fromMapCanvasCenter(canvas)

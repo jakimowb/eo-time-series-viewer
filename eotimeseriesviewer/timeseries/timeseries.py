@@ -249,6 +249,8 @@ class TimeSeries(QAbstractItemModel):
         """
         self.mVisibleDates.clear()
         self.mVisibleDates.update(tsds)
+        if self.rowCount() == 0:
+            return
 
         idx1 = self.index(0, 0)
         idx2 = self.index(self.rowCount() - 1, self.columnCount() - 1)

@@ -2722,10 +2722,10 @@ class MapViewDock(QgsDockWidget):
         self.btnMutuallyExclusiveMapViews.setDefaultAction(self.optionMutuallyExclusiveMapViews)
 
         self.actionNextMapView.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToNextPage),
-                                             QKeySequence(Qt.Modifier.ALT + Qt.Key.Key_S)])
+                                             QKeySequence('Alt+S')])
 
         self.actionPreviousMapView.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToPreviousPage),
-                                                 QKeySequence(Qt.Modifier.ALT + Qt.Key.Key_W)])
+                                                 QKeySequence('Alt+W')])
 
         self.actionNextMapView.triggered.connect(self.onNextMapView)
         self.actionPreviousMapView.triggered.connect(self.onPreviousMapView)

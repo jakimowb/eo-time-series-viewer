@@ -35,7 +35,7 @@ results = [
 #      for the full list of options
 #
 #   b) a PyQtGraph PlotDataItem or derived class, e.g.,
-#      ``from pyqtgraph PlotDataItem``
+#      ``from pyqtgraph import PlotDataItem``
 #
 #   c) A list of (a) or (b). This allows returning multiple plot data items,
 #      e.g., to plot temporal segments

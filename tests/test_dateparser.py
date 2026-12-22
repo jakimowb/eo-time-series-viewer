@@ -99,6 +99,7 @@ class TestDateParser(EOTSVTestCase):
         arr = np.ones((2, 2))
 
         ds: gdal.Dataset = gdal_array.SaveArray(arr, path, format='GTiff')
+        ds.SetGeoTransform((0, 1, 0, 2, 0, -1))
         ds.SetMetadataItem('ACQUISITIONDATETIME', '2024-03-02', 'IMAGERY')
         ds.FlushCache()
         del ds
@@ -112,6 +113,7 @@ class TestDateParser(EOTSVTestCase):
         arr = np.ones((2, 2))
 
         ds: gdal.Dataset = gdal_array.SaveArray(arr, path, format='ENVI')
+        ds.SetGeoTransform((0, 1, 0, 2, 0, -1))
         ds.SetMetadataItem('acquisition time', '2025-01-02', 'ENVI')
         ds.FlushCache()
         del ds
@@ -136,6 +138,7 @@ class TestDateParser(EOTSVTestCase):
         arr = np.ones((2, 2))
 
         ds: gdal.Dataset = gdal_array.SaveArray(arr, path, format='GTiff')
+        ds.SetGeoTransform((0, 1, 0, 2, 0, -1))
         ds.SetMetadataItem('ACQUISITIONDATETIME', '2024-03-02', 'IMAGERY')
         ds.FlushCache()
         del ds
@@ -156,21 +159,17 @@ class TestDateParser(EOTSVTestCase):
             example.toPyDateTime(),
             str(example.toPyDateTime()),
             example.toPyDateTime().timestamp(),
-            example.date(),
         ]
 
-        for input in inputs:
-            dt = ImageDateUtils.datetime(input)
+        for value in inputs:
+            dt = ImageDateUtils.datetime(value)
             self.assertIsInstance(dt, QDateTime)
-            if isinstance(input, QDate):
-                self.assertEqual(dt, QDateTime(input, QTime()))
-            else:
-                self.assertEqual(dt, example)
+            self.assertEqual(dt, example)
 
-        d = example.date().toPyDate()
-        d2 = ImageDateUtils.datetime(d)
-        self.assertIsInstance(d2, QDateTime)
-        self.assertEqual(d2.date(), d)
+        for value in (example.date(), example.date().toPyDate()):
+            dt = ImageDateUtils.datetime(value)
+            self.assertIsInstance(dt, QDateTime)
+            self.assertEqual(dt, QDateTime(example.date(), QTime(0, 0)))
 
     def test_date_precission(self):
         s = ""

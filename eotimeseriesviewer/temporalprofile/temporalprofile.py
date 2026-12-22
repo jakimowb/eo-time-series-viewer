@@ -48,7 +48,7 @@ TPF_EDITOR_WIDGET_KEY = 'Temporal Profile'
 TPF_COMMENT = 'Temporal profile data'
 TPF_TYPE = QMetaType.Type.QVariantMap
 TPF_TYPENAME = 'JSON'
-TPF_SUBTYPE = 10
+TPF_SUBTYPE = QMetaType.Type.QString
 TPL_NAME = 'Temporal Profile Layer'
 
 
