@@ -40,7 +40,7 @@ class TestQGISEnvironment(EOTSVTestCase):
         model = QgsLayerTreeModel(ltree)
 
         model.setFlags(
-            QgsLayerTreeModel.AllowNodeChangeVisibility | QgsLayerTreeModel.AllowNodeRename | QgsLayerTreeModel.AllowNodeReorder)
+            QgsLayerTreeModel.Flag.AllowNodeChangeVisibility | QgsLayerTreeModel.Flag.AllowNodeRename | QgsLayerTreeModel.Flag.AllowNodeReorder)
 
         class MenuProvider(QgsLayerTreeViewMenuProvider):
 

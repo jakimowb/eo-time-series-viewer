@@ -1,6 +1,7 @@
 import unittest
 
 import numpy as np
+from pyqtgraph import mkPen, PlotDataItem
 
 from eotimeseriesviewer import DIR_REPO
 from eotimeseriesviewer import initAll
@@ -8,7 +9,6 @@ from eotimeseriesviewer.dateparser import ImageDateUtils
 from eotimeseriesviewer.derivedplotdataitems.dpdicontroller import DPDIController, DPDIControllerSettingsDialog, \
     DPDIControllerModel
 from eotimeseriesviewer.main import EOTimeSeriesViewer
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import mkPen, PlotDataItem
 from eotimeseriesviewer.temporalprofile.datetimeplot import DateTimePlotDataItem, DateTimePlotWidget
 from eotimeseriesviewer.tests import start_app, TestCase, TestObjects
 from qgis.PyQt.QtWidgets import QDialog
@@ -139,7 +139,7 @@ results = {'y':y2, 'x':x, 'pen': 'red', 'name':'linear'}"""
         if TestCase.runsInCI():
             d.show()
         else:
-            if d.exec_() == QDialog.Accepted:
+            if d.exec() == QDialog.DialogCode.Accepted:
                 d.updateModel(dpdiModel)
 
         self.showGui(w)

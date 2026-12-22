@@ -7,9 +7,8 @@ from eotimeseriesviewer import DIR_UI
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi, SpatialExtent
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSource
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
-from qgis.PyQt.QtCore import pyqtSignal, QDir, QItemSelectionModel, QMimeData, QModelIndex, QRegExp, \
-    QSortFilterProxyModel, \
-    Qt, QUrl
+from qgis.PyQt.QtCore import pyqtSignal, QDir, QItemSelectionModel, QMimeData, QModelIndex, \
+    QSortFilterProxyModel, Qt, QUrl
 from qgis.PyQt.QtGui import QContextMenuEvent, QCursor, QDragEnterEvent, QDragMoveEvent, QDropEvent
 from qgis.PyQt.QtWidgets import QAbstractItemView, QAction, QMainWindow, QMenu, QToolBar, QTreeView
 from qgis.PyQt.QtWidgets import QHeaderView
@@ -26,7 +25,7 @@ class TimeSeriesTreeView(QTreeView):
     def __init__(self, parent=None):
         super(TimeSeriesTreeView, self).__init__(parent)
         self.setAcceptDrops(True)
-        self.setDragDropMode(QAbstractItemView.DropOnly)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DropOnly)
         self.setDropIndicatorShown(True)
 
     def dragEnterEvent(self, event: QDragEnterEvent):
@@ -65,14 +64,14 @@ class TimeSeriesTreeView(QTreeView):
         """
 
         idx = self.indexAt(event.pos())
-        node = self.model().data(idx, role=Qt.UserRole)
+        node = self.model().data(idx, role=Qt.ItemDataRole.UserRole)
 
         selectedTSDs = []
         selectedTSSs = []
         selectedRows = self.selectionModel().selectedRows()
 
         for idx in selectedRows:
-            node = idx.data(Qt.UserRole)
+            node = idx.data(Qt.ItemDataRole.UserRole)
             if isinstance(node, TimeSeriesDate):
                 selectedTSDs.append(node)
                 selectedTSSs.extend(node[:])
@@ -175,7 +174,7 @@ class TimeSeriesTreeView(QTreeView):
     def timeseries(self) -> TimeSeries:
         return self.model().sourceModel()
 
-    def onSetCheckState(self, tsds: List[TimeSeriesDate], checkState: Qt.CheckStateRole):
+    def onSetCheckState(self, tsds: List[TimeSeriesDate], checkState: Qt.ItemDataRole.CheckStateRole):
         """
         Sets a ChecState to all selected rows
         :param checkState: Qt.CheckState
@@ -193,7 +192,7 @@ class TimeSeriesTreeView(QTreeView):
             for idx in indices:
                 if not idx.row() in R.keys():
                     R[idx.row()] = []
-                R[idx.row()].append(model.data(idx, Qt.DisplayRole))
+                R[idx.row()].append(model.data(idx, Qt.ItemDataRole.DisplayRole))
             info = []
             for k, values in R.items():
                 info.append(delimiter.join([str(v) for v in values]))
@@ -206,22 +205,7 @@ class TimeSeriesFilterModel(QSortFilterProxyModel):
     def __init__(self, *args, **kwds):
         super().__init__(*args, **kwds)
         self.setRecursiveFilteringEnabled(True)
-        # self.setSortRole(Qt.EditRole)
-        # self.setDynamicSortFilter(True)
-
-    def filterAcceptsRow(self, sourceRow, sourceParent):
-        reg = self.filterRegExp()
-        if reg.isEmpty():
-            return True
-
-        for c in range(self.sourceModel().columnCount()):
-            idx = self.sourceModel().index(sourceRow, c, parent=sourceParent)
-            value = idx.data(Qt.DisplayRole)
-            value = str(value)
-            if reg.indexIn(value) >= 0:
-                return True
-
-        return False
+        self.setFilterKeyColumn(-1)  # Search all columns.
 
 
 class TimeSeriesWidget(QMainWindow):
@@ -253,13 +237,12 @@ class TimeSeriesWidget(QMainWindow):
         useRegex: bool = self.optionUseRegex.isChecked()
 
         if self.optionCaseSensitive.isChecked():
-            sensitivity = Qt.CaseSensitive
+            sensitivity = Qt.CaseSensitivity.CaseSensitive
         else:
-            sensitivity = Qt.CaseInsensitive
+            sensitivity = Qt.CaseSensitivity.CaseInsensitive
         self.mTSProxyModel.setFilterCaseSensitivity(sensitivity)
         if useRegex:
-            rx = QRegExp(expression, sensitivity)
-            self.mTSProxyModel.setFilterRegExp(rx)
+            self.mTSProxyModel.setFilterRegularExpression(expression)
         else:
             self.mTSProxyModel.setFilterWildcard(expression)
 
@@ -292,7 +275,7 @@ class TimeSeriesWidget(QMainWindow):
             idx2 = self.mTSProxyModel.mapFromSource(idxSrc)
             if isinstance(idx2, QModelIndex):
                 tstv.setCurrentIndex(idx2)
-                tstv.scrollTo(idx2, QAbstractItemView.PositionAtCenter)
+                tstv.scrollTo(idx2, QAbstractItemView.ScrollHint.PositionAtCenter)
 
     def updateSummary(self):
 
@@ -325,7 +308,7 @@ class TimeSeriesWidget(QMainWindow):
         results = []
         if isinstance(self.mSelectionModel, QItemSelectionModel):
             for idx in self.mSelectionModel.selectedRows():
-                tsd = self.mTSProxyModel.data(idx, Qt.UserRole)
+                tsd = self.mTSProxyModel.data(idx, Qt.ItemDataRole.UserRole)
                 if isinstance(tsd, TimeSeriesSource):
                     tsd = tsd.timeSeriesDate()
                 if isinstance(tsd, TimeSeriesDate) and tsd not in results:
@@ -353,12 +336,12 @@ class TimeSeriesWidget(QMainWindow):
             tstv = self.timeSeriesTreeView()
             tstv.setModel(self.mTSProxyModel)
             tstv.setSelectionModel(self.mSelectionModel)
-            tstv.sortByColumn(0, Qt.AscendingOrder)
+            tstv.sortByColumn(0, Qt.SortOrder.AscendingOrder)
 
             # for c in range(self.mTSProxyModel.columnCount()):
             auto_resize = [TimeSeries.cDate, TimeSeries.cSensor, TimeSeries.cImages]
             for c in auto_resize:
-                self.timeSeriesTreeView().header().setSectionResizeMode(c, QHeaderView.ResizeToContents)
+                self.timeSeriesTreeView().header().setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
 
             self.mTimeSeries.rowsInserted.connect(self.updateSummary)
             # self.mTimeSeries.dataChanged.connect(self.updateSummary)

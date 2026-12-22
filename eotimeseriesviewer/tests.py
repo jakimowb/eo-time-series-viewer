@@ -481,7 +481,7 @@ class TestObjects(TObj):
             dsDst.SetGeoTransform(gt)
             dsDst.SetMetadata(dsSrc.GetMetadata(''), '')
 
-            dsDst.SetMetadataItem('ACQUISITIONDATETIME', dtg2.toString(Qt.ISODate), 'IMAGERY')
+            dsDst.SetMetadataItem('ACQUISITIONDATETIME', dtg2.toString(Qt.DateFormat.ISODate), 'IMAGERY')
             dsDst.FlushCache()
             del dsDst
             dsDst = None

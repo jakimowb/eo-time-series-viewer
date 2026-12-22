@@ -20,6 +20,15 @@ import random
 import re
 import unittest
 
+from qgis.PyQt.QtCore import NULL, QEvent, QMetaType, QPoint, QPointF, Qt
+from qgis.PyQt.QtGui import QMouseEvent, QStandardItem, QStandardItemModel
+from qgis.PyQt.QtTest import QAbstractItemModelTester
+from qgis.PyQt.QtWidgets import QAction, QComboBox, QLabel, QListView, QMenu, QVBoxLayout, QWidget
+from qgis.core import edit, QgsEditorWidgetSetup, QgsExpression, QgsExpressionContext, QgsExpressionContextScope, \
+    QgsFeature, QgsField, QgsFields, QgsGeometry, QgsMapLayer, QgsMarkerSymbol, QgsPointXY, QgsProject, QgsVectorLayer, \
+    QgsWkbTypes
+from qgis.gui import QgsDualView, QgsFieldComboBox, QgsMapCanvas, QgsMapLayerStyleManagerWidget
+
 from eotimeseriesviewer import initAll
 from eotimeseriesviewer.docks import LabelDockWidget
 from eotimeseriesviewer.labeling.attributetable import QuickLabelAttributeTableWidget
@@ -35,21 +44,8 @@ from eotimeseriesviewer.mapvisualization import MapView
 from eotimeseriesviewer.qgispluginsupport.qps.classification.classificationscheme import ClassificationScheme, \
     ClassInfo, classSchemeToConfig, EDITOR_WIDGET_REGISTRY_KEY as CS_KEY
 from eotimeseriesviewer.qgispluginsupport.qps.fieldvalueconverter import GenericPropertyTransformer
-from eotimeseriesviewer.qgispluginsupport.qps.qgisenums import QMETATYPE_DOUBLE, QMETATYPE_INT, \
-    QMETATYPE_QDATE, \
-    QMETATYPE_QDATETIME, \
-    QMETATYPE_QSTRING, \
-    QMETATYPE_QTIME
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate
-from qgis.PyQt.QtCore import NULL, QEvent, QMetaType, QPoint, QPointF, Qt
-from qgis.PyQt.QtGui import QMouseEvent, QStandardItem, QStandardItemModel
-from qgis.PyQt.QtTest import QAbstractItemModelTester
-from qgis.PyQt.QtWidgets import QAction, QComboBox, QLabel, QListView, QMenu, QVBoxLayout, QWidget
-from qgis.core import edit, QgsEditorWidgetSetup, QgsExpression, QgsExpressionContext, QgsExpressionContextScope, \
-    QgsFeature, QgsField, QgsFields, QgsGeometry, QgsMapLayer, QgsMarkerSymbol, QgsPointXY, QgsProject, QgsVectorLayer, \
-    QgsWkbTypes
-from qgis.gui import QgsDualView, QgsFieldComboBox, QgsMapCanvas, QgsMapLayerStyleManagerWidget
 
 start_app()
 initAll()
@@ -63,18 +59,18 @@ class TestLabeling(EOTSVTestCase):
         self.assertIsInstance(lyr, QgsVectorLayer)
         self.assertTrue(lyr.featureCount() > 0)
         lyr.startEditing()
-        lyr.addAttribute(QgsField('sensor', QMETATYPE_QSTRING, 'varchar'))
-        lyr.addAttribute(QgsField('date', QMETATYPE_QDATE, 'date'))
-        lyr.addAttribute(QgsField('dateGrp1', QMETATYPE_QDATE, 'date'))
-        lyr.addAttribute(QgsField('dateGrp2', QMETATYPE_QDATE, 'date'))
-        lyr.addAttribute(QgsField('datetime', QMETATYPE_QDATETIME, 'datetime'))
-        lyr.addAttribute(QgsField('time', QMETATYPE_QTIME, 'time'))
-        lyr.addAttribute(QgsField('DOY', QMETATYPE_INT, 'int'))
-        lyr.addAttribute(QgsField('decyr', QMETATYPE_DOUBLE, 'double'))
-        lyr.addAttribute(QgsField('class1l', QMETATYPE_INT, 'int'))
-        lyr.addAttribute(QgsField('class1n', QMETATYPE_QSTRING, 'varchar'))
-        lyr.addAttribute(QgsField('class2l', QMETATYPE_INT, 'int'))
-        lyr.addAttribute(QgsField('class2n', QMETATYPE_QSTRING, 'varchar'))
+        lyr.addAttribute(QgsField('sensor', QMetaType.Type.QString, 'varchar'))
+        lyr.addAttribute(QgsField('date', QMetaType.Type.QDate, 'date'))
+        lyr.addAttribute(QgsField('dateGrp1', QMetaType.Type.QDate, 'date'))
+        lyr.addAttribute(QgsField('dateGrp2', QMetaType.Type.QDate, 'date'))
+        lyr.addAttribute(QgsField('datetime', QMetaType.Type.QDateTime, 'datetime'))
+        lyr.addAttribute(QgsField('time', QMetaType.Type.QTime, 'time'))
+        lyr.addAttribute(QgsField('DOY', QMetaType.Type.Int, 'int'))
+        lyr.addAttribute(QgsField('decyr', QMetaType.Type.Double, 'double'))
+        lyr.addAttribute(QgsField('class1l', QMetaType.Type.Int, 'int'))
+        lyr.addAttribute(QgsField('class1n', QMetaType.Type.QString, 'varchar'))
+        lyr.addAttribute(QgsField('class2l', QMetaType.Type.Int, 'int'))
+        lyr.addAttribute(QgsField('class2n', QMetaType.Type.QString, 'varchar'))
         assert lyr.commitChanges()
         names = lyr.fields().names()
 
@@ -87,7 +83,7 @@ class TestLabeling(EOTSVTestCase):
         # m.addOptions(['AA', 'BB'])
         w = QWidget()
         cb = QComboBox()
-        cb.setInsertPolicy(QComboBox.InsertAtTop)
+        cb.setInsertPolicy(QComboBox.InsertPolicy.InsertAtTop)
         cb.setEditable(True)
         cb.setModel(m)
         w.setLayout(QVBoxLayout())
@@ -170,7 +166,7 @@ class TestLabeling(EOTSVTestCase):
         eotsv = EOTimeSeriesViewer()
         eotsv.loadExampleTimeSeries(loadAsync=False)
 
-        vl = TestObjects.createEmptyMemoryLayer(QgsFields(), wkbType=QgsWkbTypes.Point)
+        vl = TestObjects.createEmptyMemoryLayer(QgsFields(), wkbType=QgsWkbTypes.Type.Point)
         vl.setName('My Labeling Layer')
         cs = ClassificationScheme()
         cs.insertClass(ClassInfo(label=1, name='classA', color='green'))
@@ -180,17 +176,17 @@ class TestLabeling(EOTSVTestCase):
         with edit(vl):
             # setup different classification schemes
             # EOTSV QuickLayer Classification Scheme
-            field = QgsField('my_class', QMetaType.QString)
+            field = QgsField('my_class', QMetaType.Type.QString)
             setup = createWidgetSetup(labelType=LabelShortcutType.Classification, classification=cs)
             field.setEditorWidgetSetup(setup)
             vl.addAttribute(field)
             vl.addAttribute(field)
 
-            field = QgsField('my_date', QMetaType.QString, 'varchar')
+            field = QgsField('my_date', QMetaType.Type.QString, 'varchar')
             field.setEditorWidgetSetup(createWidgetSetup(LabelShortcutType.Date))
             vl.addAttribute(field)
 
-            field = QgsField('my_datetime', QMetaType.QString, 'varchar')
+            field = QgsField('my_datetime', QMetaType.Type.QString, 'varchar')
             field.setEditorWidgetSetup(createWidgetSetup(LabelShortcutType.DateTime, group='grp2'))
             vl.addAttribute(field)
 
@@ -276,9 +272,9 @@ class TestLabeling(EOTSVTestCase):
 
         vl = TestObjects.createVectorLayer()
         with edit(vl):
-            vl.addAttribute(QgsField('mytext', QMetaType.QString))
-            vl.addAttribute(QgsField('myint', QMetaType.Int))
-            vl.addAttribute(QgsField('myfloat', QMetaType.Float))
+            vl.addAttribute(QgsField('mytext', QMetaType.Type.QString))
+            vl.addAttribute(QgsField('myint', QMetaType.Type.Int))
+            vl.addAttribute(QgsField('myfloat', QMetaType.Type.Float))
 
         fields = vl.fields()
         i = fields.lookupField('mytext')
@@ -392,7 +388,7 @@ class TestLabeling(EOTSVTestCase):
         dv = QgsDualView(parent)
         assert isinstance(dv, QgsDualView)
         dv.init(vl, canvas)  # , context=self.mAttributeEditorContext)
-        dv.setView(QgsDualView.AttributeTable)
+        dv.setView(QgsDualView.ViewMode.AttributeTable)
 
         panel = QgsMapLayerStyleManagerWidget(vl, canvas, parent)
 
@@ -412,7 +408,8 @@ class TestLabeling(EOTSVTestCase):
             x = randint(0, w - 1)
             y = randint(0, h - 1)
             localPos = QPointF(x, y)
-            event = QMouseEvent(QEvent.MouseButtonPress, localPos, Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+            event = QMouseEvent(QEvent.Type.MouseButtonPress, localPos, Qt.MouseButton.LeftButton,
+                                Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
             dv.mousePressEvent(event)
 
         vl.selectByIds([1, 2, 3])
@@ -484,7 +481,8 @@ class TestLabeling(EOTSVTestCase):
         canvas.setTSD(ts[0])
         size = canvas.size()
         pointCenter = QPointF(0.5 * size.width(), 0.5 * size.height())
-        event = QMouseEvent(QEvent.MouseButtonPress, pointCenter, Qt.RightButton, Qt.RightButton, Qt.NoModifier)
+        event = QMouseEvent(QEvent.Type.MouseButtonPress, pointCenter, Qt.MouseButton.RightButton,
+                            Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier)
         canvas.mousePressEvent(event)
         self.showGui(canvas)
         ts.clear()
@@ -492,7 +490,7 @@ class TestLabeling(EOTSVTestCase):
 
     def test_label_shortcut_type_model(self):
 
-        field = QgsField('myint', QMetaType.Int)
+        field = QgsField('myint', QMetaType.Type.Int)
         model = LabelShortcutTypeModel(field)
 
         tester = QAbstractItemModelTester(model)
@@ -506,7 +504,7 @@ class TestLabeling(EOTSVTestCase):
         cb.setModel(model)
 
         def onIndexChanged(index):
-            ts = cb.currentData(Qt.UserRole)
+            ts = cb.currentData(Qt.ItemDataRole.UserRole)
             assert isinstance(ts, LabelShortcutType)
             print(f'Selected {ts}')
 
@@ -525,8 +523,8 @@ class TestLabeling(EOTSVTestCase):
         lyr = TestObjects.createVectorLayer()
 
         examples = [
-            ([LabelShortcutType.SourceImage, 'date', QMetaType.QDate], {}),
-            ([LabelShortcutType.SourceImage, 'path', QMetaType.QString], {}),
+            ([LabelShortcutType.SourceImage, 'date', QMetaType.Type.QDate], {}),
+            ([LabelShortcutType.SourceImage, 'path', QMetaType.Type.QString], {}),
         ]
 
         ql_fields = []
@@ -599,31 +597,31 @@ class TestLabeling(EOTSVTestCase):
         with edit(vl):
             # setup different classification schemes
             # EOTSV QuickLayer Classification Scheme
-            field = QgsField('cs_ql_str', QMetaType.QString)
+            field = QgsField('cs_ql_str', QMetaType.Type.QString)
             setup = createWidgetSetup(labelType=LabelShortcutType.Classification, classification=cs)
             field.setEditorWidgetSetup(setup)
             vl.addAttribute(field)
 
-            field = QgsField('cs_ql_int', QMetaType.Int)
+            field = QgsField('cs_ql_int', QMetaType.Type.Int)
             setup = createWidgetSetup(labelType=LabelShortcutType.Classification, classification=cs)
             field.setEditorWidgetSetup(setup)
             vl.addAttribute(field)
 
             # Raster Classification Scheme
-            field = QgsField('cs_cs_str', QMetaType.QString)
+            field = QgsField('cs_cs_str', QMetaType.Type.QString)
             field.setEditorWidgetSetup(QgsEditorWidgetSetup(CS_KEY, classSchemeToConfig(cs)))
             vl.addAttribute(field)
 
-            field = QgsField('cs_cs_int', QMetaType.Int)
+            field = QgsField('cs_cs_int', QMetaType.Type.Int)
             field.setEditorWidgetSetup(QgsEditorWidgetSetup(CS_KEY, classSchemeToConfig(cs)))
             vl.addAttribute(field)
 
             # QGIS Classification
-            field = QgsField('cs_qgis_str', QMetaType.QString)
+            field = QgsField('cs_qgis_str', QMetaType.Type.QString)
             field.setEditorWidgetSetup(QgsEditorWidgetSetup('Classification', {}))
             vl.addAttribute(field)
 
-            field = QgsField('cs_qgis_int', QMetaType.Int)
+            field = QgsField('cs_qgis_int', QMetaType.Type.Int)
             field.setEditorWidgetSetup(QgsEditorWidgetSetup('Classification', {}))
             vl.addAttribute(field)
 

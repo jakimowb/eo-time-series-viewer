@@ -1,7 +1,7 @@
 # NAME: user function 2
 import numpy as np
 
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import mkPen, PlotDataItem
+from pyqtgraph import mkPen, PlotDataItem
 
 global x, y
 assert isinstance(x, np.ndarray)
@@ -35,7 +35,7 @@ results = [
 #      for the full list of options
 #
 #   b) a PyQtGraph PlotDataItem or derived class, e.g.,
-#      ``from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotDataItem``
+#      ``from pyqtgraph import PlotDataItem``
 #
 #   c) A list of (a) or (b). This allows returning multiple plot data items,
 #      e.g., to plot temporal segments

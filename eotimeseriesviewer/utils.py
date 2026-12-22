@@ -63,7 +63,7 @@ def fixMenuButtons(w: QWidget):
         assert isinstance(toolButton, QToolButton)
         if isinstance(toolButton.defaultAction(), QAction) and isinstance(toolButton.defaultAction().menu(), QMenu) \
                 or isinstance(toolButton.menu(), QMenu):
-            toolButton.setPopupMode(QToolButton.MenuButtonPopup)
+            toolButton.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
 
 
 def setFontButtonPreviewBackgroundColor(color: QColor, btn: QgsFontButton):
@@ -138,8 +138,8 @@ def layerStyleString(layer: QgsMapLayer,
     err = layer.exportNamedStyle(doc, categories=categories)
     ba = QByteArray()
     stream = QTextStream(ba)
-    stream.setCodec('utf-8')
     doc.documentElement().save(stream, 0)
+    stream.flush()
     xmlData = str(ba, 'utf-8')
     return xmlData
 
@@ -271,7 +271,7 @@ def gotoFeature(attributeTable: AttributeTableWidget,
     FID_ORDER = []
 
     for r in range(model.rowCount()):
-        fid = model.data(model.index(r, 0), Qt.UserRole)
+        fid = model.data(model.index(r, 0), Qt.ItemDataRole.UserRole)
         FID_ORDER.append(fid)
 
     if len(FID_ORDER) > 0:
@@ -280,12 +280,12 @@ def gotoFeature(attributeTable: AttributeTableWidget,
             nextFID = FID_ORDER[0]
         elif goDown:
             row = FID_ORDER.index(sfids[-1])
-            nextFID = model.data(model.index(row + 1, 0), Qt.UserRole)
+            nextFID = model.data(model.index(row + 1, 0), Qt.ItemDataRole.UserRole)
             if nextFID is None:
                 nextFID = FID_ORDER[-1]
         else:
             row = FID_ORDER.index(sfids[0])
-            nextFID = model.data(model.index(row - 1, 0), Qt.UserRole)
+            nextFID = model.data(model.index(row - 1, 0), Qt.ItemDataRole.UserRole)
             if nextFID is None:
                 nextFID = FID_ORDER[0]
 

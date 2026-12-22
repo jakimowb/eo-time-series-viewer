@@ -240,7 +240,7 @@ class TimeSeries(QAbstractItemModel):
             # idx1 = self.index(rowMax, 0)
             idx0 = self.index(0, 0)
             idx1 = self.index(len(self.mTSDs) - 1, 0)
-            self.dataChanged.emit(idx0, idx1, [Qt.CheckStateRole])
+            self.dataChanged.emit(idx0, idx1, [Qt.ItemDataRole.CheckStateRole])
 
     def setVisibleDates(self, tsds: list):
         """
@@ -249,11 +249,13 @@ class TimeSeries(QAbstractItemModel):
         """
         self.mVisibleDates.clear()
         self.mVisibleDates.update(tsds)
+        if self.rowCount() == 0:
+            return
 
         idx1 = self.index(0, 0)
         idx2 = self.index(self.rowCount() - 1, self.columnCount() - 1)
         # force reset of background color
-        self.dataChanged.emit(idx1, idx2, [Qt.BackgroundColorRole])
+        self.dataChanged.emit(idx1, idx2, [Qt.ItemDataRole.BackgroundRole])
 
     def findMatchingSensor(self, sensorID: Union[str, tuple, dict]) -> Optional[SensorInstrument]:
         if isinstance(sensorID, str):
@@ -471,7 +473,7 @@ class TimeSeries(QAbstractItemModel):
 
         idx0 = self.index(0, 0)
         idx1 = self.index(self.rowCount() - 1, 0)
-        self.dataChanged.emit(idx0, idx1, [Qt.CheckStateRole])
+        self.dataChanged.emit(idx0, idx1, [Qt.ItemDataRole.CheckStateRole])
 
         self.sigVisibilityChanged.emit()
 
@@ -748,7 +750,7 @@ class TimeSeries(QAbstractItemModel):
                 for (s, ex) in task.mInvalidSources:
                     info.append('Path="{}"\nError="{}"'.format(str(s), str(ex).replace('\n', ' ')))
                 info = '\n'.join(info)
-                messageLog(info, Qgis.Critical)
+                messageLog(info, Qgis.MessageLevel.Critical)
 
             self.sigLoadingTaskFinished.emit()
 
@@ -885,10 +887,10 @@ class TimeSeries(QAbstractItemModel):
     def headerData(self, section, orientation, role):
         assert isinstance(section, int)
 
-        if orientation == Qt.Horizontal:
-            if role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal:
+            if role == Qt.ItemDataRole.DisplayRole:
                 return self.mColumnNames.get(section, str(section))
-            if role == Qt.ToolTipRole:
+            if role == Qt.ItemDataRole.ToolTipRole:
                 return self.mColumnToolTip.get(section, str(section))
         return None
 
@@ -1008,7 +1010,7 @@ class TimeSeries(QAbstractItemModel):
         :rtype:
         """
 
-        return sorted([tsd for tsd in self.tsds() if not tsd.checkState() == Qt.Unchecked])
+        return sorted([tsd for tsd in self.tsds() if not tsd.checkState() == Qt.CheckState.Unchecked])
 
     def asMap(self) -> dict:
 
@@ -1094,7 +1096,7 @@ class TimeSeries(QAbstractItemModel):
         for tss in self.sources():
             tss.setIsVisible(uri_vis.get(tss.source(), tss.isVisible()))
 
-    def data(self, index: QModelIndex, role: Qt.DisplayRole):
+    def data(self, index: QModelIndex, role: Qt.ItemDataRole.DisplayRole):
         """
         :param index: QModelIndex
         :param role: Qt.ItemRole
@@ -1116,16 +1118,16 @@ class TimeSeries(QAbstractItemModel):
         if tsd is None and tss is None:
             return None
 
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             return node
 
         c = index.column()
 
         if isinstance(node, TimeSeriesSource):
-            if role == Qt.DisplayRole:
+            if role == Qt.ItemDataRole.DisplayRole:
                 if c == self.cDate:
-                    dateStr = tss.dtg().toString(Qt.ISODate)
-                    if role == Qt.DisplayRole:
+                    dateStr = tss.dtg().toString(Qt.DateFormat.ISODate)
+                    if role == Qt.ItemDataRole.DisplayRole:
                         return ImageDateUtils.shortISODateString(dateStr)
                     else:
                         return dateStr
@@ -1142,36 +1144,36 @@ class TimeSeries(QAbstractItemModel):
                 if c == self.cSensor:
                     return tsd.sensor().name()
 
-            if role == Qt.ToolTipRole:
+            if role == Qt.ItemDataRole.ToolTipRole:
                 tt = []
 
                 if c == self.cDate:
-                    dateStr = tss.dtg().toString(Qt.ISODate)
-                    if role == Qt.DisplayRole:
+                    dateStr = tss.dtg().toString(Qt.DateFormat.ISODate)
+                    if role == Qt.ItemDataRole.DisplayRole:
                         dateStr = ImageDateUtils.shortISODateString(dateStr)
                     tt.append(dateStr)
                 if c == self.cCRS:
                     tt.append(tss.crs().description())
                 else:
-                    tt.append(self.data(index, role=Qt.DisplayRole))
+                    tt.append(self.data(index, role=Qt.ItemDataRole.DisplayRole))
                 if tss.isMissing():
                     tt.append(f'<span style="color:red">Cannot open: "{tss.source()}"</span>')
                 return '<br>'.join([str(t) for t in tt])
 
-            if role == Qt.CheckStateRole and c == 0:
-                return Qt.Checked if node.isVisible() else Qt.Unchecked
+            if role == Qt.ItemDataRole.CheckStateRole and c == 0:
+                return Qt.CheckState.Checked if node.isVisible() else Qt.CheckState.Unchecked
 
-            if role == Qt.DecorationRole and c == 0:
+            if role == Qt.ItemDataRole.DecorationRole and c == 0:
                 return None
 
-            if role == Qt.BackgroundRole and tsd in self.mVisibleDates:
+            if role == Qt.ItemDataRole.BackgroundRole and tsd in self.mVisibleDates:
                 return QColor('yellow')
 
-            if role == Qt.ForegroundRole and tss.isMissing():
+            if role == Qt.ItemDataRole.ForegroundRole and tss.isMissing():
                 return QColor('red')
 
         if isinstance(node, TimeSeriesDate):
-            if role in [Qt.DisplayRole, Qt.ToolTipRole]:
+            if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole]:
                 if c == self.cSensor:
                     return tsd.sensor().name()
                 if c == self.cImages:
@@ -1179,17 +1181,17 @@ class TimeSeries(QAbstractItemModel):
                 if c == self.cDate:
                     return ImageDateUtils.dateString(tsd.dtg(), self.dateTimePrecision())
 
-            if role == Qt.CheckStateRole and index.column() == 0:
+            if role == Qt.ItemDataRole.CheckStateRole and index.column() == 0:
                 return node.checkState()
 
-            if role == Qt.BackgroundRole and tsd in self.mVisibleDates:
+            if role == Qt.ItemDataRole.BackgroundRole and tsd in self.mVisibleDates:
                 return QColor('yellow')
 
         return None
 
     def dateRangeString(self, dateTimeRange: QgsDateTimeRange):
 
-        return dateTimeRange.begin().toString(Qt.ISODate)
+        return dateTimeRange.begin().toString(Qt.DateFormat.ISODate)
 
     def setData(self, index: QModelIndex, value: Any, role: int):
 
@@ -1200,9 +1202,9 @@ class TimeSeries(QAbstractItemModel):
         bVisibilityChanged = False
         node = index.internalPointer()
         if isinstance(node, TimeSeriesDate):
-            if role == Qt.CheckStateRole and index.column() == 0:
+            if role == Qt.ItemDataRole.CheckStateRole and index.column() == 0:
                 # update all TSS
-                tssVisible = value == Qt.Checked
+                tssVisible = value == Qt.CheckState.Checked
 
                 n = len(node)
                 if n > 0:
@@ -1215,9 +1217,9 @@ class TimeSeries(QAbstractItemModel):
                 result = bVisibilityChanged = True
 
         if isinstance(node, TimeSeriesSource):
-            if role == Qt.CheckStateRole and index.column() == 0:
+            if role == Qt.ItemDataRole.CheckStateRole and index.column() == 0:
                 b = node.isVisible()
-                node.setIsVisible(value == Qt.Checked)
+                node.setIsVisible(value == Qt.CheckState.Checked)
                 result = bVisibilityChanged = b != node.isVisible()
 
                 if bVisibilityChanged:
@@ -1258,11 +1260,11 @@ class TimeSeries(QAbstractItemModel):
     def flags(self, index):
         assert isinstance(index, QModelIndex)
         if not index.isValid():
-            return Qt.NoItemFlags
+            return Qt.ItemFlag.NoItemFlags
 
-        flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+        flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
         if index.column() == 0:
-            flags = flags | Qt.ItemIsUserCheckable
+            flags = flags | Qt.ItemFlag.ItemIsUserCheckable
         return flags
 
 

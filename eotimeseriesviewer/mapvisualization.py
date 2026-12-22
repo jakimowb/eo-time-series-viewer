@@ -85,8 +85,8 @@ class MapViewLayerTreeModel(QgsLayerTreeModel):
         flags = super().flags(index)
         node = self.index2node(index)
         if isinstance(node, QgsLayerTreeNode) and node.customProperty(KEY_LOCKED_LAYER):
-            flags &= ~Qt.ItemIsDropEnabled
-            flags &= ~Qt.ItemIsDragEnabled
+            flags &= ~Qt.ItemFlag.ItemIsDropEnabled
+            flags &= ~Qt.ItemFlag.ItemIsDragEnabled
 
         return flags
 
@@ -206,8 +206,8 @@ class MapView(QFrame):
         self.actionToggleCrosshairVisibility.toggled.connect(self.setCrosshairVisibility)
 
         self.actionAddMapLayer.triggered.connect(lambda *args: self.onAddMapLayer())
-        self.actionAddVectorLayer.triggered.connect(lambda *args: self.onAddMapLayer(QgsMapLayerProxyModel.VectorLayer))
-        self.actionAddRasterLayer.triggered.connect(lambda *args: self.onAddMapLayer(QgsMapLayerProxyModel.RasterLayer))
+        self.actionAddVectorLayer.triggered.connect(lambda *args: self.onAddMapLayer(QgsMapLayerProxyModel.Filter.VectorLayer))
+        self.actionAddRasterLayer.triggered.connect(lambda *args: self.onAddMapLayer(QgsMapLayerProxyModel.Filter.RasterLayer))
         self.btnAddLayer.setDefaultAction(self.actionAddMapLayer)
         m = QMenu()
         m.addAction(self.actionAddVectorLayer)
@@ -229,9 +229,9 @@ class MapView(QFrame):
         # self.mLayerTreeModel = QgsLayerTreeModel(self.mLayerTree)
         self.mLayerTreeModel = MapViewLayerTreeModel(self.mLayerTree)
 
-        self.mLayerTreeModel.setFlags(QgsLayerTreeModel.AllowNodeChangeVisibility
-                                      | QgsLayerTreeModel.AllowNodeRename
-                                      | QgsLayerTreeModel.AllowNodeReorder)
+        self.mLayerTreeModel.setFlags(QgsLayerTreeModel.Flag.AllowNodeChangeVisibility
+                                      | QgsLayerTreeModel.Flag.AllowNodeRename
+                                      | QgsLayerTreeModel.Flag.AllowNodeReorder)
 
         self.mLayerTreeSensorNode: Optional[QgsLayerTreeGroup] = None
         self._createSensorNode()
@@ -310,7 +310,7 @@ class MapView(QFrame):
         # myDa.setEllipsoid(QgsProject.instance().ellipsoid())
         # dlg.setGeomCalculator(myDa)
 
-        if dlg.exec() == QDialog.Accepted:
+        if dlg.exec() == QDialog.DialogCode.Accepted:
             self.tbInfoExpression.setText(dlg.expressionText())
 
     def __iter__(self) -> Iterator[TimeSeriesDate]:
@@ -427,27 +427,27 @@ class MapView(QFrame):
     def onRemovedChildren(self, *args, **kwargs):
         self.layersRemoved.emit()
 
-    def onAddMapLayer(self, filter: QgsMapLayerProxyModel.Filter = QgsMapLayerProxyModel.All):
+    def onAddMapLayer(self, filter: QgsMapLayerProxyModel.Filter = QgsMapLayerProxyModel.Filter.All):
         """
         Slot that opens a SelectMapLayersDialog for any kind of layer
         """
         from .qgispluginsupport.qps.utils import SelectMapLayersDialog
         d = SelectMapLayersDialog()
 
-        if filter == QgsMapLayerProxyModel.All:
+        if filter == QgsMapLayerProxyModel.Filter.All:
             title = 'Select Layer'
             text = 'Layer'
-        elif filter == QgsMapLayerProxyModel.RasterLayer:
+        elif filter == QgsMapLayerProxyModel.Filter.RasterLayer:
             title = 'Select Raster Layer'
             text = 'Raster'
-        elif filter == QgsMapLayerProxyModel.VectorLayer:
+        elif filter == QgsMapLayerProxyModel.Filter.VectorLayer:
             title = 'Select Vector Layer'
             text = 'Vector'
         else:
             text = title = ''
         d.setWindowTitle(title)
         d.addLayerDescription(text, filter)
-        if d.exec() == QDialog.Accepted:
+        if d.exec() == QDialog.DialogCode.Accepted:
             for lyr in d.mapLayers():
                 self.addLayer(lyr)
 
@@ -1141,7 +1141,7 @@ class MapViewListModel(QAbstractListModel):
     def __getitem__(self, slice):
         return self.mMapViewList[slice]
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
             return None
 
@@ -1153,11 +1153,11 @@ class MapViewListModel(QAbstractListModel):
 
         value = None
 
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             value = '{} {}'.format(index.row() + 1, mapView.title())
         # if role == Qt.DecorationRole:
         # value = classInfo.icon(QSize(20,20))
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             value = mapView
         return value
 
@@ -1275,18 +1275,18 @@ class MapWidget(QFrame):
         self.mMapRefreshBlock: bool = False
 
         # define shortcuts
-        self.actionForward.setShortcuts([QKeySequence(QKeySequence.MoveToNextChar)])
-        self.actionBackward.setShortcuts([QKeySequence(QKeySequence.MoveToPreviousChar)])
+        self.actionForward.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToNextChar)])
+        self.actionBackward.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToPreviousChar)])
 
-        self.actionForwardFast.setShortcuts([QKeySequence(QKeySequence.MoveToNextWord),
-                                             QKeySequence(Qt.Key_D)])
-        self.actionBackwardFast.setShortcuts([QKeySequence(QKeySequence.MoveToPreviousWord),
-                                              QKeySequence(Qt.Key_A)])
+        self.actionForwardFast.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToNextWord),
+                                             QKeySequence(Qt.Key.Key_D)])
+        self.actionBackwardFast.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToPreviousWord),
+                                              QKeySequence(Qt.Key.Key_A)])
 
-        self.actionLastDate.setShortcuts([QKeySequence(QKeySequence.MoveToEndOfLine),
+        self.actionLastDate.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToEndOfLine),
                                           QKeySequence('Alt+D')])
 
-        self.actionFirstDate.setShortcuts([QKeySequence(QKeySequence.MoveToStartOfLine),
+        self.actionFirstDate.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToStartOfLine),
                                            QKeySequence('Alt+A')])
 
         self.btnFirst.setDefaultAction(self.actionFirstDate)
@@ -1664,7 +1664,7 @@ class MapWidget(QFrame):
              self.MKeyCrs: self.crs().toWkt(),
              self.MKeyMapsPerView: self.mapsPerMapView(),
              self.MKeyMapViews: [mv.asMap() for mv in self.mapViews()],
-             self.MKeyCurrentDate: str(self.currentDate().dtg().toString(Qt.ISODateWithMs)),
+             self.MKeyCurrentDate: str(self.currentDate().dtg().toString(Qt.DateFormat.ISODateWithMs)),
              self.MKeyCurrentExtent: self.spatialExtent().asWktPolygon(),
              }
 
@@ -1683,7 +1683,7 @@ class MapWidget(QFrame):
                             'provider': lyr.dataProvider().name(),
                             'class': lyr.__class__.__name__,
                             'name': lyr.name(),
-                            'style': layerStyleString(lyr, QgsMapLayer.AllStyleCategories)}
+                            'style': layerStyleString(lyr, QgsMapLayer.StyleCategory.AllStyleCategories)}
                         aux_map_layers[lyr.id()] = info_source
                     mv_layer_info.append(lyr.id())
             aux_mapview_layers.append(mv_layer_info)
@@ -2721,11 +2721,11 @@ class MapViewDock(QgsDockWidget):
         self.btnRemoveMapView.setDefaultAction(self.actionRemoveMapView)
         self.btnMutuallyExclusiveMapViews.setDefaultAction(self.optionMutuallyExclusiveMapViews)
 
-        self.actionNextMapView.setShortcuts([QKeySequence(QKeySequence.MoveToNextPage),
-                                             QKeySequence(Qt.ALT + Qt.Key_S)])
+        self.actionNextMapView.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToNextPage),
+                                             QKeySequence('Alt+S')])
 
-        self.actionPreviousMapView.setShortcuts([QKeySequence(QKeySequence.MoveToPreviousPage),
-                                                 QKeySequence(Qt.ALT + Qt.Key_W)])
+        self.actionPreviousMapView.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToPreviousPage),
+                                                 QKeySequence('Alt+W')])
 
         self.actionNextMapView.triggered.connect(self.onNextMapView)
         self.actionPreviousMapView.triggered.connect(self.onPreviousMapView)
@@ -2734,11 +2734,11 @@ class MapViewDock(QgsDockWidget):
         self.btnPreviousMapView.setDefaultAction(self.actionPreviousMapView)
 
         self.btnCrs: QgsProjectionSelectionWidget
-        self.btnCrs.setOptionVisible(QgsProjectionSelectionWidget.LayerCrs, True)
-        self.btnCrs.setOptionVisible(QgsProjectionSelectionWidget.ProjectCrs, True)
-        self.btnCrs.setOptionVisible(QgsProjectionSelectionWidget.CurrentCrs, True)
-        self.btnCrs.setOptionVisible(QgsProjectionSelectionWidget.DefaultCrs, True)
-        self.btnCrs.setOptionVisible(QgsProjectionSelectionWidget.RecentCrs, True)
+        self.btnCrs.setOptionVisible(QgsProjectionSelectionWidget.CrsOption.LayerCrs, True)
+        self.btnCrs.setOptionVisible(QgsProjectionSelectionWidget.CrsOption.ProjectCrs, True)
+        self.btnCrs.setOptionVisible(QgsProjectionSelectionWidget.CrsOption.CurrentCrs, True)
+        self.btnCrs.setOptionVisible(QgsProjectionSelectionWidget.CrsOption.DefaultCrs, True)
+        self.btnCrs.setOptionVisible(QgsProjectionSelectionWidget.CrsOption.RecentCrs, True)
         # self.btnCrs.setOptionVisible(QgsProjectionSelectionWidget.CrsNotSet, True)
 
         self.btnCrs.crsChanged.connect(self.sigCrsChanged)

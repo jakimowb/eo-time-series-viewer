@@ -11,24 +11,24 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from uuid import uuid4
 
 import numpy as np
+from PyQt6.QtCore import QMetaType
 from osgeo import gdal, osr
 from osgeo.ogr import OGRERR_NONE
-
-from eotimeseriesviewer.dateparser import ImageDateUtils
-from eotimeseriesviewer.qgispluginsupport.qps.qgisenums import QMETATYPE_QSTRING, QMETATYPE_QVARIANTMAP
-from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import UnitLookup
-from eotimeseriesviewer.sensors import sensorIDFromLayer, create_sensor_id
-from eotimeseriesviewer.spectralindices import spectral_index_acronyms, spectral_indices
-from eotimeseriesviewer.tasks import EOTSVTask
-from qgis.PyQt.QtCore import NULL, pyqtSignal, QAbstractListModel, QModelIndex, QSortFilterProxyModel, Qt, QVariant
+from qgis.PyQt.QtCore import pyqtSignal, QAbstractListModel, QModelIndex, QSortFilterProxyModel, Qt, QVariant
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QComboBox, QGroupBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsEditorWidgetSetup, \
     QgsFeature, QgsField, QgsFieldFormatter, QgsFieldFormatterRegistry, QgsFields, QgsIconUtils, QgsMapLayer, \
     QgsMapLayerModel, QgsPointXY, QgsProject, QgsRasterDataProvider, QgsRasterLayer, QgsTask, QgsVectorFileWriter, \
-    QgsVectorLayer
+    QgsVectorLayer, NULL
 from qgis.gui import QgsEditorConfigWidget, QgsEditorWidgetFactory, QgsEditorWidgetRegistry, QgsEditorWidgetWrapper, \
     QgsGui
+
+from eotimeseriesviewer.dateparser import ImageDateUtils
+from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import UnitLookup
+from eotimeseriesviewer.sensors import sensorIDFromLayer, create_sensor_id
+from eotimeseriesviewer.spectralindices import spectral_index_acronyms, spectral_indices
+from eotimeseriesviewer.tasks import EOTSVTask
 
 logger = logging.getLogger(__name__)
 
@@ -46,9 +46,9 @@ logger = logging.getLogger(__name__)
 
 TPF_EDITOR_WIDGET_KEY = 'Temporal Profile'
 TPF_COMMENT = 'Temporal profile data'
-TPF_TYPE = QMETATYPE_QVARIANTMAP
+TPF_TYPE = QMetaType.Type.QVariantMap
 TPF_TYPENAME = 'JSON'
-TPF_SUBTYPE = 10
+TPF_SUBTYPE = QMetaType.Type.QString
 TPL_NAME = 'Temporal Profile Layer'
 
 
@@ -89,7 +89,7 @@ class TemporalProfileEditorWidgetWrapper(QgsEditorWidgetWrapper):
         super(TemporalProfileEditorWidgetWrapper, self).__init__(vl, fieldIdx, editor, parent)
         self.mWidget: Optional[QWidget] = None
 
-        self.mLastValue: QVariant = QVariant()
+        self.mLastValue: QVariant = NULL
 
     def createWidget(self, parent: QWidget):
         # log('createWidget')
@@ -282,7 +282,7 @@ class TemporalProfileEditorWidgetFactory(QgsEditorWidgetFactory):
         assert isinstance(field, QgsField)
         if TemporalProfileUtils.isProfileField(field):
             return 20
-        elif field.type() in [QMETATYPE_QVARIANTMAP, QMETATYPE_QSTRING]:
+        elif field.type() in [QMetaType.Type.QVariantMap, QMetaType.Type.QString]:
             return 5
         else:
             return 0
@@ -409,7 +409,7 @@ class TemporalProfileUtils(object):
                          feature: QgsFeature,
                          sensor_expressions: Dict[str, Any],
                          sensor_specs: Optional[Dict[str, Any]] = None) \
-            -> dict:
+        -> dict:
         """
         Applies the sensor expressions to the temporal profile data and returns the results
         in a dictionary, i.e. timestamps, y-values, and sensor indices
@@ -639,14 +639,14 @@ class TemporalProfileUtils(object):
         return data
 
     @classmethod
-    def createProfileField(cls, name: str, field_type=QMETATYPE_QVARIANTMAP) -> QgsField:
+    def createProfileField(cls, name: str, field_type=QMetaType.Type.QVariantMap) -> QgsField:
         """
         Creates a QgsField for temporal profiles
         :param name: field name (e.g. 'profile')
         :return: QgsField
         """
-        assert field_type in [QMETATYPE_QVARIANTMAP, QMETATYPE_QSTRING]
-        field = QgsField(name, type=QMETATYPE_QVARIANTMAP, typeName=TPF_TYPENAME, subType=TPF_SUBTYPE)
+        assert field_type in [QMetaType.Type.QVariantMap, QMetaType.Type.QString]
+        field = QgsField(name, type=QMetaType.Type.QVariantMap, typeName=TPF_TYPENAME, subType=TPF_SUBTYPE)
         field.setEditorWidgetSetup(cls.widgetSetup())
         field.setComment(TPF_COMMENT)
         return field
@@ -714,7 +714,7 @@ class TemporalProfileUtils(object):
 
         fields = QgsFields()
         fields.append(TemporalProfileUtils.createProfileField('profile'))
-        fields.append(QgsField(name='notes', type=QMETATYPE_QSTRING))
+        fields.append(QgsField(name='notes', type=QMetaType.Type.QString))
 
         wkbType = Qgis.WkbType.Point
         crs = QgsCoordinateReferenceSystem('EPSG:4326')
@@ -864,7 +864,7 @@ class LoadTemporalProfileSubTask(QgsTask):
             dtg = ImageDateUtils.dateTimeFromLayer(lyr)
             if not dtg:
                 return None, f'Unable to load date-time from {lyr}'
-            dtg = dtg.toString(Qt.ISODate)
+            dtg = dtg.toString(Qt.DateFormat.ISODate)
             # self.mdCache[lyr.source()] = (sid, dtg)
 
             if lyr.crs() == crs:
@@ -1111,9 +1111,9 @@ class TemporalProfileLayerFieldModel(QAbstractListModel):
     def rowCount(self, parent=QModelIndex()):
         return len(self.mItems)
 
-    def data(self, index: QModelIndex, role=Qt.DisplayRole):
+    def data(self, index: QModelIndex, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
-            return QVariant()
+            return NULL
 
         c = index.column()
         item = self.mItems[index.row()]
@@ -1124,24 +1124,24 @@ class TemporalProfileLayerFieldModel(QAbstractListModel):
             return None
 
         field: QgsField = layer.fields()[fieldName]
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             # Display "Layer Name - Field Name"
             return f'{layer.name()}: "{fieldName}"'
-        elif role == Qt.ToolTipRole:
+        elif role == Qt.ItemDataRole.ToolTipRole:
             # Tooltip: Layer Name, Layer ID, Field Name, Field Type
             return (f"Layer: {layer.name()}<br>"
                     f"ID: {layer.id().strip()})<br>"
                     f'Source: {layer.source()}<br>'
                     f'Field: "{field.name()}" {field.displayType(True)}')
-        elif role == Qt.DecorationRole:
+        elif role == Qt.ItemDataRole.DecorationRole:
             return QgsIconUtils.iconForLayer(layer)
-        elif role == Qt.UserRole:
+        elif role == Qt.ItemDataRole.UserRole:
             # Return the field name
             return layer, field
-        elif role == Qt.UserRole + 1:
+        elif role == Qt.ItemDataRole.UserRole + 1:
             # Return the layer
             return layer
-        elif role == Qt.UserRole + 2:
+        elif role == Qt.ItemDataRole.UserRole + 2:
             # Return the QgsField object
             return field
         return None
@@ -1149,9 +1149,9 @@ class TemporalProfileLayerFieldModel(QAbstractListModel):
     def roleNames(self):
         """Define custom roles for the model."""
         roles = super().roleNames()
-        roles[Qt.UserRole] = b"layer_field"
-        roles[Qt.UserRole + 1] = b"layer"
-        roles[Qt.UserRole + 2] = b"field"
+        roles[Qt.ItemDataRole.UserRole] = b"layer_field"
+        roles[Qt.ItemDataRole.UserRole + 1] = b"layer"
+        roles[Qt.ItemDataRole.UserRole + 2] = b"field"
         return roles
 
 
@@ -1182,7 +1182,7 @@ class TemporalProfileLayerFieldComboBox(QComboBox):
         if self.currentIndex() < 0:
             return None, None
         else:
-            return self.currentData(Qt.UserRole)
+            return self.currentData(Qt.ItemDataRole.UserRole)
 
     def setLayerField(self, layer: Union[QgsVectorLayer, str], field: Union[QgsField, str]) -> bool:
         if isinstance(layer, QgsMapLayer):
@@ -1192,7 +1192,7 @@ class TemporalProfileLayerFieldComboBox(QComboBox):
             field = field.name()
 
         for i in range(self.count()):
-            lyr, fn = self.itemData(i, Qt.UserRole)
+            lyr, fn = self.itemData(i, Qt.ItemDataRole.UserRole)
             lyr = lyr.id()
             fn = fn.name()
             if lyr == layer and fn == field:

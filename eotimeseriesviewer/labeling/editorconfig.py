@@ -5,7 +5,7 @@ from typing import List, Optional, Union
 
 import numpy as np
 from qgis.PyQt.QtCore import QAbstractListModel, QDate, QDateTime, QMetaType, QModelIndex, Qt, QTime, QVariant
-from qgis.core import QgsEditorWidgetSetup, QgsExpressionContext, QgsExpressionContextUtils, QgsField, QgsVectorLayer
+from qgis.core import QgsEditorWidgetSetup, QgsExpressionContext, QgsExpressionContextUtils, QgsField, QgsVectorLayer, NULL
 from qgis.gui import QgsDateEdit, QgsDateTimeEdit, QgsDoubleSpinBox, QgsEditorConfigWidget, QgsEditorWidgetFactory, \
     QgsEditorWidgetWrapper, QgsFieldExpressionWidget, QgsGui, QgsSpinBox, QgsTimeEdit
 from qgis.PyQt.QtGui import QStandardItem, QStandardItemModel
@@ -61,21 +61,21 @@ shortCutsInt = shortCutsAny | LabelShortcutType.Year | LabelShortcutType.DOY | L
 shortCutsFloat = shortCutsAny | LabelShortcutType.Year | LabelShortcutType.DOY | LabelShortcutType.DecimalYear
 
 QUICK_LABEL_SHORTCUT_TYPES = {
-    QMetaType.QString:
+    QMetaType.Type.QString:
         shortCutsInt | shortCutsFloat
         | LabelShortcutType.Sensor | LabelShortcutType.SourceImage
         | LabelShortcutType.Date | LabelShortcutType.DateTime | LabelShortcutType.Time,
-    QMetaType.Int: shortCutsInt,
-    QMetaType.Long: shortCutsInt,
-    QMetaType.LongLong: shortCutsInt,
-    QMetaType.UInt: shortCutsInt,
-    QMetaType.ULong: shortCutsInt,
-    QMetaType.ULongLong: shortCutsInt,
-    QMetaType.Float: shortCutsFloat,
-    QMetaType.Double: shortCutsFloat,
-    QMetaType.QDate: shortCutsAny | LabelShortcutType.Date,
-    QMetaType.QDateTime: shortCutsAny | LabelShortcutType.Date | LabelShortcutType.DateTime,
-    QMetaType.QTime: shortCutsAny | LabelShortcutType.Time,
+    QMetaType.Type.Int: shortCutsInt,
+    QMetaType.Type.Long: shortCutsInt,
+    QMetaType.Type.LongLong: shortCutsInt,
+    QMetaType.Type.UInt: shortCutsInt,
+    QMetaType.Type.ULong: shortCutsInt,
+    QMetaType.Type.ULongLong: shortCutsInt,
+    QMetaType.Type.Float: shortCutsFloat,
+    QMetaType.Type.Double: shortCutsFloat,
+    QMetaType.Type.QDate: shortCutsAny | LabelShortcutType.Date,
+    QMetaType.Type.QDateTime: shortCutsAny | LabelShortcutType.Date | LabelShortcutType.DateTime,
+    QMetaType.Type.QTime: shortCutsAny | LabelShortcutType.Time,
 }
 
 QUICK_LABEL_SHORTCUT_TYPE_TOOLTIPS = {
@@ -173,13 +173,13 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
         cb: QComboBox = self.cbLabelType
         if currentType != labelType and self.shortcutModel.isEnabled(labelType):
             for i in range(cb.count()):
-                if labelType == cb.itemData(i, Qt.UserRole):
+                if labelType == cb.itemData(i, Qt.ItemDataRole.UserRole):
                     cb.setCurrentIndex(i)
                     break
 
     def shortcutType(self) -> LabelShortcutType:
 
-        return self.cbLabelType.currentData(Qt.UserRole)
+        return self.cbLabelType.currentData(Qt.ItemDataRole.UserRole)
 
     def onAddGroup(self):
         self.mLabelGroupModel.addGroup(self.labelGroup())
@@ -219,7 +219,7 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
             exists = False
             for r in range(m.rowCount()):
                 item = m.item(r)
-                if grp == item.data(Qt.DisplayRole):
+                if grp == item.data(Qt.ItemDataRole.DisplayRole):
                     exists = True
                     break
             if not exists:
@@ -307,17 +307,17 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
         w = None
         if labelType == LabelShortcutType.Classification:
             w = QComboBox(parent)
-        elif fieldType == QMetaType.QDate:
+        elif fieldType == QMetaType.Type.QDate:
             w = QgsDateEdit(parent)
-        elif fieldType == QMetaType.QDateTime:
+        elif fieldType == QMetaType.Type.QDateTime:
             w = QgsDateTimeEdit(parent)
-        elif fieldType == QMetaType.QTime:
+        elif fieldType == QMetaType.Type.QTime:
             w = QgsTimeEdit(parent)
-        elif fieldType == [QMetaType.Float, QMetaType.Double]:
+        elif fieldType == [QMetaType.Type.Float, QMetaType.Type.Double]:
             w = QgsDoubleSpinBox(parent)
             w.setShowClearButton(True)
-        elif fieldType in [QMetaType.Int, QMetaType.Long, QMetaType.LongLong,
-                           QMetaType.UInt, QMetaType.ULong, QMetaType.ULongLong]:
+        elif fieldType in [QMetaType.Type.Int, QMetaType.Type.Long, QMetaType.Type.LongLong,
+                           QMetaType.Type.UInt, QMetaType.Type.ULong, QMetaType.Type.ULongLong]:
             w = QgsSpinBox(parent)
             w.setShowClearButton(True)
         else:
@@ -418,10 +418,10 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
 
         elif isinstance(editor, QComboBox) and labelType == LabelShortcutType.Classification:
             if isinstance(self.mModel, ClassificationSchemeComboBoxModel):
-                c: ClassInfo = editor.currentData(Qt.UserRole)
-                if typeCode in [QMetaType.QString]:
+                c: ClassInfo = editor.currentData(Qt.ItemDataRole.UserRole)
+                if typeCode in [QMetaType.Type.QString]:
                     return c.name()
-                elif typeCode in [QMetaType.QColor]:
+                elif typeCode in [QMetaType.Type.QColor]:
                     return c.color()
                 else:
                     return c.label()
@@ -447,7 +447,7 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
         # elif isinstance(self.mEditor, QLineEdit):
         w = self.widget()
 
-        if value in [None, QVariant()]:
+        if value in [None, NULL]:
             if isinstance(w, (QgsTimeEdit, QgsDateEdit, QgsDateTimeEdit)):
                 w.setEmpty()
             elif isinstance(w, (QgsSpinBox, QgsDoubleSpinBox)):
@@ -473,7 +473,7 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
                 w.setText(str(value))
             elif isinstance(w, QComboBox):
                 for i in range(w.count()):
-                    c: ClassInfo = w.itemData(i, role=Qt.UserRole)
+                    c: ClassInfo = w.itemData(i, role=Qt.ItemDataRole.UserRole)
                     if value in [c.color(), c.label(), c.name()]:
                         w.setCurrentIndex(i)
                         break
@@ -608,10 +608,10 @@ class LabelShortcutGroupModel(QAbstractListModel):
         if not index.isValid():
             return None
 
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             return self.mGroups[index.row()]
 
-        if role == Qt.ToolTipRole:
+        if role == Qt.ItemDataRole.ToolTipRole:
             grp = self.mGroups[index.row()]
 
             if grp == '':
@@ -619,7 +619,7 @@ class LabelShortcutGroupModel(QAbstractListModel):
             else:
                 return f'Group "{grp}"'
 
-        if role == Qt.EditRole:
+        if role == Qt.ItemDataRole.EditRole:
             return self.mGroups[index.row()]
 
         return None
@@ -651,18 +651,18 @@ class LabelShortcutTypeModel(QAbstractListModel):
         }
 
     def headerData(self, section, orientation, role=None):
-        if orientation == Qt.Horizontal:
+        if orientation == Qt.Orientation.Horizontal:
             return 'Label Type'
 
     def flags(self, index: QModelIndex):
 
         if not index.isValid():
-            return Qt.NoItemFlags
+            return Qt.ItemFlag.NoItemFlags
 
         lt = self.mShortcutTypes[index.row()]
-        flags = Qt.NoItemFlags
+        flags = Qt.ItemFlag.NoItemFlags
         if self.mShortcutEnabled[lt]:
-            flags = flags | Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = flags | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
 
         return flags
 
@@ -680,11 +680,11 @@ class LabelShortcutTypeModel(QAbstractListModel):
 
         st = self.mShortcutTypes[index.row()]
 
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             return st.name
-        if role == Qt.ToolTipRole:
+        if role == Qt.ItemDataRole.ToolTipRole:
             return QUICK_LABEL_SHORTCUT_TYPE_TOOLTIPS.get(st, st.name)
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             return st
         return None
 

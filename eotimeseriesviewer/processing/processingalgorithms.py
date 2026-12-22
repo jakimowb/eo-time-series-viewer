@@ -12,7 +12,7 @@ from eotimeseriesviewer.timeseries.source import TimeSeriesSource
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
 from qgis.PyQt.QtCore import NULL, QMetaType, QVariant
 from qgis.PyQt.QtGui import QIcon
-from qgis.core import QgsCoordinateTransform, QgsRasterLayer, QgsProject
+from qgis.core import QgsCoordinateTransform, QgsRasterLayer, QgsProject, NULL
 from qgis.core import (edit, Qgis, QgsApplication, QgsFeature, QgsFeatureSink, QgsField, QgsFields, QgsMapLayer,
                        QgsProcessing, QgsProcessingAlgorithm, QgsProcessingContext, QgsProcessingException,
                        QgsProcessingFeedback,
@@ -22,7 +22,7 @@ from qgis.core import (edit, Qgis, QgsApplication, QgsFeature, QgsFeatureSink, Q
                        QgsProcessingParameterNumber, QgsProcessingParameterString, QgsProcessingParameterVectorLayer,
                        QgsProcessingProvider, QgsProcessingRegistry, QgsProcessingUtils, QgsVectorFileWriter,
                        QgsVectorLayer,
-                       QgsProcessingOutputLayerDefinition)
+                       QgsProcessingOutputLayerDefinition, NULL)
 
 
 class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
@@ -96,8 +96,8 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
             'expression': None,
             'length': 0,
             'precision': 0,
-            'sub_type': 0,
-            'type': 10,
+            'sub_type': QMetaType.Type.UnknownType,
+            'type': QMetaType.Type.QString,
             'type_name': 'text'}
 
         # LUT between output QgsProcessingParameterFeatureSink and keywords of QgsField
@@ -115,7 +115,7 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
             fdef: dict
             # replace QVariant() with None
             for k in fdef.keys():
-                if fdef[k] in [QVariant(), NULL]:
+                if fdef[k] in [NULL, NULL]:
                     fdef[k] = None
 
             if 'name' not in fdef:
@@ -130,6 +130,9 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
                 field_kw = default_field_attributes.copy()
                 field_kw.update(fdef)
                 field_kw = {LUT_KW[k]: v for k, v in field_kw.items() if k in LUT_KW}
+                for key in ('type', 'subType'):
+                    if isinstance(field_kw[key], int):
+                        field_kw[key] = QMetaType.Type(field_kw[key])
 
                 new_field = QgsField(**field_kw)
             if 'alias' in fdef:
@@ -293,7 +296,7 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
         p1 = QgsProcessingParameterVectorLayer(
             self.INPUT,
             "Input Vector Layer",
-            [QgsProcessing.TypeVectorPoint]
+            [QgsProcessing.SourceType.TypeVectorPoint]
         )
         p1.setHelp('Point vector layer with coordinates to read temporal profiles from.')
 
@@ -318,7 +321,7 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
         p4 = QgsProcessingParameterNumber(
             self.N_THREADS,
             description="Number of threads used to read files",
-            type=QgsProcessingParameterNumber.Integer,
+            type=QgsProcessingParameterNumber.Type.Integer,
             minValue=1,
             maxValue=16,
             defaultValue=4,
@@ -379,7 +382,7 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
         if profile_field in input_layer.fields().names():
             field = input_layer.fields()[profile_field]
 
-            if not field.type() in [QMetaType.QString, QMetaType.QVariantMap]:
+            if not field.type() in [QMetaType.Type.QString, QMetaType.Type.QVariantMap]:
                 feedback.pushError(f"Field {profile_field} does not support storing of temporal profiles.")
                 return False
 

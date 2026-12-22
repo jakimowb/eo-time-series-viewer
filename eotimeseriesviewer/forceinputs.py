@@ -72,7 +72,7 @@ class FindFORCEProductsTask(EOTSVTask):
                  **kwds):
         super().__init__(
             *args,
-            flags=QgsTask.Silent | QgsTask.CanCancel | QgsTask.CancelWithoutPrompt,
+            flags=QgsTask.Flag.Silent | QgsTask.Flag.CanCancel | QgsTask.Flag.CancelWithoutPrompt,
             **kwds)
 
         self.mTileIDs: List[str] = tile_ids if tile_ids else []
@@ -182,7 +182,7 @@ class FORCEProductImportDialog(QDialog):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         loadUi(DIR_UI / 'forceproductimportdialog.ui', self)
-        self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
         self.mModel = OptionListModel()
         for p, (r, n) in FORCE_PRODUCTS.items():
             self.mModel.addOption(Option(p, name=n))
@@ -348,7 +348,7 @@ class FORCEProductImportDialog(QDialog):
             t.cancel()
 
         if len(errors) == 0:
-            self.buttonBox().button(QDialogButtonBox.Ok).setEnabled(True)
+            self.buttonBox().button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
             for t in self.mTasks:
                 t.cancel()
             self.mTasks.clear()
@@ -362,7 +362,7 @@ class FORCEProductImportDialog(QDialog):
             QgsApplication.taskManager().addTask(task)
 
         else:
-            self.buttonBox().button(QDialogButtonBox.Ok).setEnabled(False)
+            self.buttonBox().button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
 
         # print(self.mTasks)
 

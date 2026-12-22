@@ -162,7 +162,7 @@ if __name__ == '__main__':
     assert isinstance(vlEventPolygons, QgsVectorLayer)
     symbolLayer = vlEventPolygons.renderer().symbol().symbolLayer(0)
     assert isinstance(symbolLayer, QgsFillSymbolLayer)
-    symbolLayer.setBrushStyle(Qt.NoBrush)
+    symbolLayer.setBrushStyle(Qt.BrushStyle.NoBrush)
     symbolLayer.setStrokeColor(QColor('yellow'))
     QgsApplication.processEvents()
 
@@ -224,14 +224,14 @@ if __name__ == '__main__':
 
             if sensor == sensorLS:
                 style.setExpression('(b4 - b3)/(b4 + b3)')
-                style.linePen.setStyle(Qt.SolidLine)
+                style.linePen.setStyle(Qt.PenStyle.SolidLine)
             if sensor == sensorRE:
                 style.setExpression('(b5 - b3)/(b5 + b3)')
-                style.linePen.setStyle(Qt.DotLine)
+                style.linePen.setStyle(Qt.PenStyle.DotLine)
 
     mapProperties('mapviewdock_map.png')
     mapViews('mapviews.png')
     rasterLayerProperties('rasterlayer_properties.png')
     temporalProfiles('temporal_profiles.png')
 
-app.exec_()
+app.exec()

@@ -21,13 +21,13 @@
 import logging
 import os
 import sys
+import weakref
 from itertools import chain
 from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
-
-from eotimeseriesviewer import DIR_UI
-from eotimeseriesviewer.timeseries.timeseries import TimeSeries
+import pyqtgraph as pg
+from pyqtgraph import mkBrush, mkPen, SignalProxy
 from qgis.PyQt.QtCore import QMetaObject
 from qgis.PyQt.QtCore import pyqtSignal, QAbstractItemModel, QDateTime, QItemSelectionModel, QModelIndex, QObject, \
     QPoint, Qt
@@ -37,13 +37,14 @@ from qgis.core import QgsApplication, QgsCoordinateTransform, QgsExpression, Qgs
     QgsExpressionContextUtils, QgsFeature, QgsFeatureRequest, QgsField, QgsFields, QgsGeometry, QgsMapLayer, QgsPointXY, \
     QgsProject, QgsTaskManager, QgsVectorLayer, QgsVectorLayerUtils
 from qgis.gui import QgsDockWidget, QgsFilterLineEdit
+
+from eotimeseriesviewer import DIR_UI
+from eotimeseriesviewer.timeseries.timeseries import TimeSeries
 from .datetimeplot import DateTimePlotDataItem, DateTimePlotWidget
 from .plotsettings import PlotSettingsProxyModel, PlotSettingsTreeModel, PlotSettingsTreeView, \
     PlotSettingsTreeViewDelegate, TPVisGroup
 from .temporalprofile import LoadTemporalProfileTask, TemporalProfileUtils
 from ..qgispluginsupport.qps.plotstyling.plotstyling import PlotStyle
-from ..qgispluginsupport.qps.pyqtgraph import pyqtgraph as pg
-from ..qgispluginsupport.qps.pyqtgraph.pyqtgraph import mkBrush, mkPen, SignalProxy
 from ..qgispluginsupport.qps.signalproxy import SignalProxyUndecorated
 from ..qgispluginsupport.qps.utils import loadUi, SpatialPoint
 from ..qgispluginsupport.qps.vectorlayertools import VectorLayerTools
@@ -101,7 +102,7 @@ class _SensorPoints(pg.PlotDataItem):
 
     # On right-click, raise the context menu
     def mouseClickEvent(self, ev):
-        if ev.button() == Qt.RightButton:
+        if ev.button() == Qt.MouseButton.RightButton:
             if self.raiseContextMenu(ev):
                 ev.accept()
 
@@ -135,7 +136,7 @@ class _SensorPoints(pg.PlotDataItem):
 
             alpha = QWidgetAction(self.menu)
             alphaSlider = QSlider()
-            alphaSlider.setOrientation(Qt.Horizontal)
+            alphaSlider.setOrientation(Qt.Orientation.Horizontal)
             alphaSlider.setMaximum(255)
             alphaSlider.setValue(255)
             alphaSlider.valueChanged.connect(self.setAlpha)
@@ -167,7 +168,7 @@ class TemporalProfileVisualization(QObject):
         self.mPreUpdateTasks = list()
 
         # self.mLayerConnections: List[QgsVectorLayer] = []
-        self.mLayerConnectionSignalProxys: Dict[str, List[pg.SignalProxy]] = dict()
+        self.mLayerConnectionSignalProxys: Dict[str, List[Union[SignalProxy, QMetaObject.Connection]]] = dict()
 
         self.mModel = PlotSettingsTreeModel()
         self.mModel.setPlotWidget(self.mPlotWidget)
@@ -253,8 +254,12 @@ class TemporalProfileVisualization(QObject):
                 # register signals
                 rl = 60
 
+                def on_layer_deleted(*args, layer_id=lid, ref=weakref.ref(self)):
+                    if (vis := ref()) is not None:
+                        vis.removeLayerConnection(layer_id)
+
                 proxies = [
-                    # lyr.willBeDeleted.connect(lambda *args, _lid=lid: self.removeLayerConnection(_lid)),
+                    lyr.willBeDeleted.connect(on_layer_deleted),
                     # lyr.attributeValueChanged.connect(lambda *args: self.updatePlot()),
                     # lyr.selectionChanged.connect(lambda *args: self.onLayerFeatureSelectionChanged()),
                     # lyr.selectionChanged.connect(lambda *args: self.updatePlot()),
@@ -271,7 +276,6 @@ class TemporalProfileVisualization(QObject):
 
                 ]
                 self.mLayerConnectionSignalProxys[lid] = proxies
-                lyr.willBeDeleted.connect(lambda *args, fid=lyr.id(): self.removeLayerConnection(fid))
 
         for lid in old_lids:
             if lid not in new_lids:
@@ -529,8 +533,8 @@ class TemporalProfileVisualization(QObject):
             field = v.field()
 
             if (TemporalProfileUtils.isProfileLayer(lyr)
-                    and field in lyr.fields().names()
-                    and TemporalProfileUtils.isProfileField(lyr.fields()[field])):
+                and field in lyr.fields().names()
+                and TemporalProfileUtils.isProfileField(lyr.fields()[field])):
                 vis.setLayer(lyr)
                 vis.setField(field)
                 # other settings to copy?
@@ -569,7 +573,7 @@ class TemporalProfileVisualization(QObject):
             m = self.mTreeView.model()
             for r in range(m.rowCount()):
                 idx = m.index(r, 0)
-                item = m.data(idx, Qt.UserRole)
+                item = m.data(idx, Qt.ItemDataRole.UserRole)
                 if isinstance(item, TPVisGroup) and item.mLayerID == lid:
                     sm: QItemSelectionModel = self.mTreeView.selectionModel()
                     sm.select(idx,
@@ -596,7 +600,7 @@ class TemporalProfileVisualization(QObject):
         indices = self.mTreeView.selectedIndexes()
         selected = []
         for idx in indices:
-            item = idx.data(Qt.UserRole)
+            item = idx.data(Qt.ItemDataRole.UserRole)
             if isinstance(item, TPVisGroup) and item not in selected:
                 selected.append(item)
         return selected

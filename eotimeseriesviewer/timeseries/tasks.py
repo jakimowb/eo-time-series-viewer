@@ -134,7 +134,7 @@ class TimeSeriesFindOverlapSubTask(QgsTask):
                  sources: List[str],
                  progress_interval: int = 5,
                  sample_size: int = 16):
-        super().__init__(flags=QgsTask.CancelWithoutPrompt)
+        super().__init__(flags=QgsTask.Flag.CancelWithoutPrompt)
         assert isinstance(extent, QgsRectangle)
         assert isinstance(crs, QgsCoordinateReferenceSystem)
         assert isinstance(sources, list)
@@ -212,7 +212,7 @@ class TimeSeriesFindOverlapTask(EOTSVTask):
                 description = 'Find image overlap'
 
         super().__init__(description=description,
-                         flags=QgsTask.CancelWithoutPrompt | QgsTask.Silent)
+                         flags=QgsTask.Flag.CancelWithoutPrompt | QgsTask.Flag.Silent)
         assert sample_size >= 1
         assert isinstance(extent, SpatialExtent)
 
@@ -363,7 +363,7 @@ class TimeSeriesLoadingTask(EOTSVTask):
         :param progress_interval:
         """
         super().__init__(description=description,
-                         flags=QgsTask.Silent | QgsTask.CanCancel | QgsTask.CancelWithoutPrompt)
+                         flags=QgsTask.Flag.Silent | QgsTask.Flag.CanCancel | QgsTask.Flag.CancelWithoutPrompt)
 
         assert progress_interval >= 1
 

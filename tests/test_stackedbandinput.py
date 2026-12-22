@@ -28,8 +28,8 @@ from osgeo import gdal, gdal_array, osr
 
 from qgis.PyQt.QtWidgets import QApplication, QDialog
 from qgis.core import QgsProject, QgsRasterLayer
-from qgis.PyQt.QtCore import QDateTime
 from qgis.PyQt.QtGui import QColor
+from eotimeseriesviewer import initAll
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
 from eotimeseriesviewer.qgispluginsupport.qps.utils import nextColor
@@ -39,6 +39,7 @@ from eotimeseriesviewer.tests import EOTSVTestCase, start_app
 from eotimeseriesviewer.timeseries.source import TimeSeriesSource
 
 start_app()
+initAll()
 
 PATH_STACK = r'T:\4BJ\2018-2018_000-000_LEVEL4_TSA_SEN2L_EVI_C0_S0_TSS.tif'
 
@@ -74,7 +75,7 @@ class TestStackedInputs(EOTSVTestCase):
             ds.SetMetadataItem('wavelength', dateString, 'ENVI')
 
             for b, date in enumerate(r):
-                dt = QDateTime(date.astype(object))
+                dt = ImageDateUtils.datetime(date.astype(object))
                 decimalYear = ImageDateUtils.decimalYear(dt)
 
                 band = ds.GetRasterBand(b + 1)
@@ -183,10 +184,10 @@ class TestStackedInputs(EOTSVTestCase):
         dialog = StackedBandInputDialog()
         dialog.addSources(testdata)
 
-        r = dialog.exec_()
+        r = dialog.exec()
 
-        self.assertTrue(r in [QDialog.Rejected, QDialog.Accepted])
-        if r == QDialog.Accepted:
+        self.assertTrue(r in [QDialog.DialogCode.Rejected, QDialog.DialogCode.Accepted])
+        if r == QDialog.DialogCode.Accepted:
             dialog.saveImages()
             images = dialog.writtenFiles()
             self.assertTrue(len(images) > 0)

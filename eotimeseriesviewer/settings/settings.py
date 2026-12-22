@@ -63,14 +63,14 @@ class EOTSVSettings(object):
 
         mapTextFormat = QgsTextFormat()
         mapTextFormat.setColor(QColor('black'))
-        mapTextFormat.setSizeUnit(QgsUnitTypes.RenderPoints)
+        mapTextFormat.setSizeUnit(QgsUnitTypes.RenderUnit.RenderPoints)
         mapTextFormat.setFont(QFont('Helvetica'))
         mapTextFormat.setSize(11)
 
         buffer = QgsTextBufferSettings()
         buffer.setColor(QColor('white'))
         buffer.setSize(5)
-        buffer.setSizeUnit(QgsUnitTypes.RenderPixels)
+        buffer.setSizeUnit(QgsUnitTypes.RenderUnit.RenderPixels)
         buffer.setEnabled(True)
         mapTextFormat.setBuffer(buffer)
         self.mapTextFormat = mapTextFormat

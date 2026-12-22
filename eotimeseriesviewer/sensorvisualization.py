@@ -45,7 +45,7 @@ class SensorDockUI(QgsDockWidget):
         self.mSensorModel = SensorTableModel(self.TS)
         self.mSortedModel.setSourceModel(self.mSensorModel)
         self.sensorView.setModel(self.mSortedModel)
-        self.sensorView.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.sensorView.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
 
 
 class SensorTableModel(QAbstractTableModel):
@@ -146,7 +146,7 @@ class SensorTableModel(QAbstractTableModel):
     def columnCount(self, parent=QModelIndex()):
         return len(self.mColumNames)
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role is None or not index.isValid():
             return None
 
@@ -156,7 +156,7 @@ class SensorTableModel(QAbstractTableModel):
         sensor = self.getSensorFromIndex(index)
         assert isinstance(sensor, SensorInstrument)
 
-        if role in [Qt.DisplayRole, Qt.EditRole]:
+        if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole]:
 
             if c == self.cName:
                 value = sensor.name()
@@ -185,11 +185,11 @@ class SensorTableModel(QAbstractTableModel):
                     if sensor.wlu is not None:
                         value += '[{}]'.format(sensor.wlu)
 
-        elif role == Qt.CheckStateRole:
+        elif role == Qt.ItemDataRole.CheckStateRole:
             if c == self.cName:
                 value = None
 
-        elif role == Qt.UserRole:
+        elif role == Qt.ItemDataRole.UserRole:
             value = sensor
 
         return value
@@ -203,7 +203,7 @@ class SensorTableModel(QAbstractTableModel):
         sensor = self.getSensorFromIndex(index)
         assert isinstance(sensor, SensorInstrument)
         b = False
-        if role == Qt.EditRole and c == self.cName:
+        if role == Qt.ItemDataRole.EditRole and c == self.cName:
             if len(value) == 0:  # do not accept empty strings
                 b = False
             else:
@@ -219,9 +219,9 @@ class SensorTableModel(QAbstractTableModel):
 
     def flags(self, index):
         if index.isValid():
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             if index.column() in [self.cName]:  # allow check state
-                flags = flags | Qt.ItemIsUserCheckable | Qt.ItemIsEditable
+                flags = flags | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEditable
             return flags
             # return item.qt_flags(index.column())
         return None
@@ -229,9 +229,9 @@ class SensorTableModel(QAbstractTableModel):
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.mColumNames[col]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col + 1
         return None
 
@@ -248,7 +248,7 @@ class SensorListModel(QAbstractListModel):
 
         self.mSensors = []
         self.sortColumnIndex = 0
-        self.sortOrder = Qt.AscendingOrder
+        self.sortOrder = Qt.SortOrder.AscendingOrder
         for s in self.TS.sensors():
             self.insertSensor(s)
 
@@ -273,7 +273,7 @@ class SensorListModel(QAbstractListModel):
             return
 
         self.layoutAboutToBeChanged.emit()
-        r = order != Qt.AscendingOrder
+        r = order != Qt.SortOrder.AscendingOrder
         self.mSensors.sort(key=lambda s: s.name(), reverse=r)
         self.layoutChanged.emit()
 
@@ -297,7 +297,7 @@ class SensorListModel(QAbstractListModel):
             return self.mSensors[index.row()]
         return None
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role is None or not index.isValid():
             return None
 
@@ -305,15 +305,15 @@ class SensorListModel(QAbstractListModel):
         sensor = self.idx2sensor(index)
         assert isinstance(sensor, SensorInstrument)
 
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             value = sensor.name()
-        elif role == Qt.UserRole:
+        elif role == Qt.ItemDataRole.UserRole:
             value = sensor
         return value
 
     def flags(self, index):
         if index.isValid():
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             return flags
             # return item.qt_flags(index.column())
         return None
@@ -321,8 +321,8 @@ class SensorListModel(QAbstractListModel):
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.columnames[col]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col
         return None

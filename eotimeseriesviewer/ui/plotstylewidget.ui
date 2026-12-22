@@ -6,7 +6,7 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>305</width>
+    <width>352</width>
     <height>204</height>
    </rect>
   </property>
@@ -121,10 +121,10 @@
        <height>16777215</height>
       </size>
      </property>
-     <property name="colorDialogTitle">
+     <property name="colorDialogTitle" stdset="0">
       <string>Select Map Canvas Background Color</string>
      </property>
-     <property name="color">
+     <property name="color" stdset="0">
       <color>
        <red>255</red>
        <green>0</green>
@@ -166,10 +166,10 @@
        <height>16777215</height>
       </size>
      </property>
-     <property name="colorDialogTitle">
+     <property name="colorDialogTitle" stdset="0">
       <string>Select Map Canvas Background Color</string>
      </property>
-     <property name="color">
+     <property name="color" stdset="0">
       <color>
        <red>255</red>
        <green>0</green>
@@ -189,10 +189,10 @@
        <height>16777215</height>
       </size>
      </property>
-     <property name="colorDialogTitle">
+     <property name="colorDialogTitle" stdset="0">
       <string>Select Map Canvas Background Color</string>
      </property>
-     <property name="color">
+     <property name="color" stdset="0">
       <color>
        <red>255</red>
        <green>0</green>
@@ -241,6 +241,7 @@
    <class>QgsColorButton</class>
    <extends>QToolButton</extends>
    <header>qgscolorbutton.h</header>
+   <container>1</container>
   </customwidget>
   <customwidget>
    <class>PlotWidget</class>

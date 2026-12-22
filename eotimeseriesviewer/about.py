@@ -20,7 +20,7 @@ class AboutDialogUI(QDialog):
         """Constructor."""
         super(AboutDialogUI, self).__init__(parent)
         loadUi(DIR_UI / 'aboutdialog.ui', self)
-        self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
+        self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
         self.init()
 
     def init(self):

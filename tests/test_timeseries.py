@@ -29,6 +29,7 @@ from eotimeseriesviewer.timeseries.widgets import TimeSeriesDock
 from qgis.PyQt.QtCore import QAbstractItemModel, QDateTime, QMimeData, QPointF, \
     QSortFilterProxyModel, Qt, QUrl
 from qgis.PyQt.QtGui import QDropEvent
+from qgis.PyQt.QtTest import QSignalSpy
 from qgis.PyQt.QtWidgets import QTreeView
 from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsDateTimeRange, QgsMimeDataUtils, \
     QgsProject, QgsRasterLayer, QgsVector
@@ -315,8 +316,8 @@ class TestTimeSeries(EOTSVTestCase):
     def test_add_sources(self):
 
         d = {}
-        dtg1 = QDateTime.fromString('2014-04-02', Qt.ISODate)
-        dtg2 = QDateTime.fromString('2014-04-03', Qt.ISODate)
+        dtg1 = QDateTime.fromString('2014-04-02', Qt.DateFormat.ISODate)
+        dtg2 = QDateTime.fromString('2014-04-03', Qt.DateFormat.ISODate)
         dtr = QgsDateTimeRange(dtg1, dtg2)
         dtr2 = QgsDateTimeRange(dtg1, dtg2)
 
@@ -368,8 +369,12 @@ class TestTimeSeries(EOTSVTestCase):
             mdui = tss.qgsMimeDataUtilsUri()
             self.assertIsInstance(mdui, QgsMimeDataUtils.Uri)
 
-            lyr, b = mdui.rasterLayer('')
-            self.assertTrue(b)
+            if Qgis.versionInt() >= 40400:
+                lyr, owner, error = mdui.rasterLayer(QgsProject.instance())
+            else:
+                lyr, owner, error = mdui.rasterLayer()
+            self.assertFalse(error)
+            self.assertTrue(owner)
             self.assertIsInstance(lyr, QgsRasterLayer)
             self.assertTrue(lyr.isValid())
             self.assertEqual(lyr.width(), tss.ns())
@@ -416,8 +421,8 @@ class TestTimeSeries(EOTSVTestCase):
             img2.FlushCache()
             images = [img1, img2]
             image_dates = [
-                QDateTime.fromString(t1, Qt.ISODateWithMs),
-                QDateTime.fromString(t2, Qt.ISODateWithMs),
+                QDateTime.fromString(t1, Qt.DateFormat.ISODateWithMs),
+                QDateTime.fromString(t2, Qt.DateFormat.ISODateWithMs),
             ]
 
             for dt, img in zip(image_dates, images):
@@ -471,7 +476,7 @@ class TestTimeSeries(EOTSVTestCase):
         for r in range(TS.rowCount()):
             idxTSD = TS.index(r, 0)
 
-            tsd = TS.data(idxTSD, Qt.UserRole)
+            tsd = TS.data(idxTSD, Qt.ItemDataRole.UserRole)
             assert isinstance(tsd, TimeSeriesDate)
             assert idxTSD == TS.tsdToIdx(tsd)
             assert tsd == idxTSD.internalPointer()
@@ -480,7 +485,7 @@ class TestTimeSeries(EOTSVTestCase):
             assert n_tss > 0
             for r_tss in range(TS.rowCount(idxTSD)):
                 idxTSS = TS.index(r_tss, 0, idxTSD)
-                tss = TS.data(idxTSS, Qt.UserRole)
+                tss = TS.data(idxTSS, Qt.ItemDataRole.UserRole)
                 assert isinstance(tss, TimeSeriesSource)
                 assert idxTSS.internalPointer() == tss
                 assert tss in tsd
@@ -659,6 +664,10 @@ class TestTimeSeries(EOTSVTestCase):
         TS: TimeSeries = TimeSeries()
         TS.setDateTimePrecision(DateTimePrecision.Day)
         self.assertIsInstance(TS, QAbstractItemModel)
+        changes = QSignalSpy(TS.dataChanged)
+        TS.setVisibleDates([])
+        self.assertEqual(len(changes), 0)
+
         sources = TestObjects.createMultiSourceTimeSeries()
         n_sources = len(sources)
 
@@ -717,7 +726,7 @@ class TestTimeSeries(EOTSVTestCase):
         md = QMimeData()
         md.setUrls(urls)
         pos = QPointF()
-        event = QDropEvent(pos, Qt.CopyAction, md, Qt.LeftButton, Qt.NoModifier)
+        event = QDropEvent(pos, Qt.DropAction.CopyAction, md, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
         dock.timeSeriesWidget().timeSeriesTreeView().dropEvent(event)
         self.taskManagerProcessEvents()
         self.showGui(dock)

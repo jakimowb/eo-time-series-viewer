@@ -372,7 +372,7 @@ class ImageDateUtils(object):
             return None
 
         # try Qt Formats
-        for fmt in [Qt.ISODateWithMs, Qt.ISODate, Qt.TextDate]:
+        for fmt in [Qt.DateFormat.ISODateWithMs, Qt.DateFormat.ISODate, Qt.DateFormat.TextDate]:
             try:
                 dtg: QDateTime = QDateTime.fromString(text, fmt)
                 if dtg.isValid():
@@ -511,12 +511,12 @@ class ImageDateUtils(object):
             return QDateTime(datetime.fromtimestamp(dtg))
         if isinstance(dtg, str):
             return cls.dateTimeFromString(dtg)
-        if isinstance(dtg, (datetime, date)):
+        if isinstance(dtg, datetime):
             return QDateTime(dtg)
         if isinstance(dtg, QDateTime):
             return dtg
-        if isinstance(dtg, QDate):
-            return QDateTime(dtg, QTime())
+        if isinstance(dtg, (date, QDate)):
+            return QDateTime(dtg, QTime(0, 0))
         raise NotImplementedError(f'Unknown type: {type(dtg)}')
 
     @classmethod
@@ -545,8 +545,8 @@ class ImageDateUtils(object):
         :return:
         """
         d: QDate = dateTime.date()
-        d0 = QDateTime(QDate(d.year(), 1, 1))
-        d1 = QDateTime(QDate(d.year() + 1, 1, 1))
+        d0 = QDateTime(QDate(d.year(), 1, 1), QTime(0, 0, 0))
+        d1 = QDateTime(QDate(d.year() + 1, 1, 1), QTime(0, 0, 0))
 
         total_msecs = d1.toMSecsSinceEpoch() - d0.toMSecsSinceEpoch()
         msecs_since_d0 = dateTime.toMSecsSinceEpoch() - d0.toMSecsSinceEpoch()
@@ -566,7 +566,7 @@ class ImageDateUtils(object):
                         if isinstance(md, dict):
                             for k, v in md.items():
                                 if rx.match(k):
-                                    dtg = QDateTime.fromString(v, Qt.ISODate)
+                                    dtg = QDateTime.fromString(v, Qt.DateFormat.ISODate)
                                     if dtg.isValid():
                                         return dtg
 
@@ -625,17 +625,17 @@ class ImageDateUtils(object):
             )
 
         elif precision == DateTimePrecision.Day:
-            d0 = QDateTime(QDate(d.year(), d.month(), d.day()))
+            d0 = QDateTime(QDate(d.year(), d.month(), d.day()), QTime(0, 0, 0))
             d1 = d0.addDays(1).addMSecs(-1)
             result = QgsDateTimeRange(d0, d1)
 
         elif precision == DateTimePrecision.Month:
-            d0 = QDateTime(QDate(d.year(), d.month(), 1))
+            d0 = QDateTime(QDate(d.year(), d.month(), 1), QTime(0, 0, 0))
             d1 = d0.addMonths(1).addMSecs(-1)
             result = QgsDateTimeRange(d0, d1)
 
         elif precision == DateTimePrecision.Year:
-            d0 = QDateTime(QDate(d.year(), 1, 1))
+            d0 = QDateTime(QDate(d.year(), 1, 1), QTime(0, 0, 0))
             d1 = d0.addYears(1).addMSecs(-1)
             result = QgsDateTimeRange(d0, d1)
 
@@ -679,7 +679,7 @@ class ImageDateUtils(object):
             return ''
         elif not isinstance(dtg, str):
             try:
-                dtg = cls.datetime(dtg).toString(Qt.ISODate)
+                dtg = cls.datetime(dtg).toString(Qt.DateFormat.ISODate)
             except Exception as ex:
                 dtg = ''
 
@@ -714,19 +714,19 @@ class ImageDateUtils(object):
         if not dtg.isValid():
             return ''
         if precision == DateTimePrecision.Millisecond:
-            return dtg.toString(Qt.ISODateWithMs)
+            return dtg.toString(Qt.DateFormat.ISODateWithMs)
         if precision == DateTimePrecision.Second:
-            return dtg.toString(Qt.ISODate)
+            return dtg.toString(Qt.DateFormat.ISODate)
         if precision == DateTimePrecision.Minute:
-            return dtg.toString(Qt.ISODateWithMs)[0:-7]
+            return dtg.toString(Qt.DateFormat.ISODateWithMs)[0:-7]
         if precision == DateTimePrecision.Hour:
-            return dtg.toString(Qt.ISODateWithMs)[0:-10]
+            return dtg.toString(Qt.DateFormat.ISODateWithMs)[0:-10]
         if precision == DateTimePrecision.Day:
-            return dtg.toString(Qt.ISODateWithMs)[0:10]
+            return dtg.toString(Qt.DateFormat.ISODateWithMs)[0:10]
         if precision == DateTimePrecision.Month:
-            return dtg.toString(Qt.ISODateWithMs)[0:7]
+            return dtg.toString(Qt.DateFormat.ISODateWithMs)[0:7]
         if precision == DateTimePrecision.Year:
-            return dtg.toString(Qt.ISODateWithMs)[0:4]
+            return dtg.toString(Qt.DateFormat.ISODateWithMs)[0:4]
         if precision == DateTimePrecision.Week:
             return '{1}-{0:03}'.format(*dtg.date().weekNumber())
         raise NotImplementedError(f'{precision}')

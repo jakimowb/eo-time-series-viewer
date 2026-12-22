@@ -5,16 +5,16 @@ from pathlib import Path
 from typing import Any, Dict, Generator, List, Optional, Tuple, Union
 
 import numpy as np
-
-from eotimeseriesviewer.dateparser import ImageDateUtils
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotDataItem
-from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
+from pyqtgraph import PlotDataItem
 from qgis.PyQt.QtCore import pyqtSignal, QObject, Qt
 from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QCheckBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMenu, QTabWidget, \
     QVBoxLayout, QWidget, QDialogButtonBox
 from qgis.PyQt.QtWidgets import QToolButton
 from qgis.gui import QgsCodeEditorPython, QgsMessageBar
+
+from eotimeseriesviewer.dateparser import ImageDateUtils
+from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
 
 
 def dpdiInputData(pdi: PlotDataItem) -> dict[str, Any]:
@@ -254,7 +254,7 @@ class DPDIControllerModel(QObject):
         if isinstance(self.mExampleFolder, Path):
             d.setExampleFolder(self.mExampleFolder)
 
-        if d.exec_() == QDialog.Accepted:
+        if d.exec() == QDialog.DialogCode.Accepted:
             d.updateModel(self)
 
     def setExampleFolder(self, path: Union[str, Path]):
@@ -507,7 +507,7 @@ class DPDIControllerSettingsDialog(QDialog):
 
         loadUi(UI_DIR / 'dpdicontrollersettingsdialog.ui', self)
         self.setWindowTitle('Derived Plot Data Item Settings')
-        self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
 
         path_help = UI_DIR / 'controllerhelp.md'
         if path_help.is_file():
@@ -536,7 +536,7 @@ class DPDIControllerSettingsDialog(QDialog):
 
         self.buttonBox.accepted.connect(self.accept)
         self.buttonBox.rejected.connect(self.reject)
-        self.buttonBox.button(QDialogButtonBox.Apply).clicked.connect(self.controllerChanged)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(self.controllerChanged)
 
         self.connectControllerModel(model)
 
@@ -607,10 +607,10 @@ class DPDIControllerSettingsDialog(QDialog):
                 a: QAction = menu.addAction(udf_file.name)
                 a.setToolTip(f'Load {udf_file}')
                 a.triggered.connect(lambda *args, f=udf_file: self.loadUDF(f))
-            self.btnLoadUDF.setPopupMode(QToolButton.MenuButtonPopup)
+            self.btnLoadUDF.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
             self.btnLoadUDF.setMenu(menu)
         else:
-            self.btnLoadUDF.setPopupMode(QToolButton.DelayedPopup)
+            self.btnLoadUDF.setPopupMode(QToolButton.ToolButtonPopupMode.DelayedPopup)
 
     def currentUDFWidget(self) -> Optional[DPDIControllerSettingsWidget]:
         w = self.mTabWidget.currentWidget()
