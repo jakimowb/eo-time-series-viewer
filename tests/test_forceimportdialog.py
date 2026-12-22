@@ -119,7 +119,7 @@ class FORCEImportTestCases(EOTSVTestCase):
     def get_example_tiledir(self) -> str:
 
         tiles = [d.name for d in FORCEUtils.tileDirs(FORCE_CUBE)]
-        assert len(tiles) > 0
+        self.assertGreater(len(tiles), 0)
         if 'X0066_Y0058' in tiles:
             tile_id = 'X0066_Y0058'
         else:

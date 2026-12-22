@@ -55,26 +55,26 @@ class TestMain(EOTSVTestCase):
             TSV.createMapView('True Color')
             TSV.createMapView('False Color')
 
-            assert len(QgsProject.instance().mapLayers()) == 0
+            self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
             TSV.loadExampleTimeSeries(loadAsync=True)
             self.taskManagerProcessEvents()
 
-            assert len(QgsProject.instance().mapLayers()) == 0
+            self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
 
             if len(TSV.timeSeries()) > 0:
                 tsd = TSV.timeSeries()[-1]
                 TSV.setCurrentDate(tsd)
 
             TSV.addVectorData(examplePoints)
-            assert len(QgsProject.instance().mapLayers()) == 0
+            self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
 
             self.taskManagerProcessEvents()
 
         self.showGui([TSV.ui])  #
 
         TSV.close()
-        assert len(QgsProject.instance().mapLayers()) == 0
-        assert len(TSV.project().mapLayers()) == 0
+        self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
+        self.assertEqual(len(TSV.project().mapLayers()), 0)
         # QgsProject.instance().removeAllMapLayers()
         # s = ""
 
@@ -85,7 +85,7 @@ class TestMain(EOTSVTestCase):
         TSV = EOTimeSeriesViewer()
         TSV.loadExampleTimeSeries(loadAsync=False)
         n = len(TSV.timeSeries())
-        assert n > 0
+        self.assertGreater(n, 0)
         save_dir = self.createTestOutputDirectory()
         path_ts = save_dir / 'my_timeseries.csv'
 

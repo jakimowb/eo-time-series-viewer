@@ -21,7 +21,7 @@ class UserFunctionTests(TestCase):
 
     def test_DateTimeDerivationDataItem(self):
         path_ufunc_example = DIR_REPO / 'eotimeseriesviewer/temporalprofile/userfunctions/user_function_example.py'
-        assert path_ufunc_example.is_file()
+        self.assertTrue(path_ufunc_example.is_file())
         with open(path_ufunc_example, 'r') as f:
             code = f.read()
         code_obj = compile(code, path_ufunc_example.name, 'exec')
@@ -61,7 +61,7 @@ class UserFunctionTests(TestCase):
 
         pi = w.plotItem
         model = pi.mPlotDataControllerModel
-        assert isinstance(model, DPDIControllerModel)
+        self.assertIsInstance(model, DPDIControllerModel)
 
         example_folder = DIR_REPO / 'eotimeseriesviewer/temporalprofile/userfunctions'
         model.setExampleFolder(example_folder)
@@ -76,7 +76,7 @@ coefficients = np.polyfit(x, y, deg=1)
 y2 = np.polyval(coefficients, x)
 results = {'y':y2, 'x':x, 'pen': 'red', 'name':'linear'}"""
 
-        assert c.setFunction(code), c.error()
+        self.assertTrue(c.setFunction(code), c.error())
 
         model.addController(c)
 
@@ -84,9 +84,9 @@ results = {'y':y2, 'x':x, 'pen': 'red', 'name':'linear'}"""
         items = list(pi.dateTimePlotDataItems())
         derivedItems = model.createDerivedItems(items)
 
-        assert len(derivedItems) > 0
+        self.assertGreater(len(derivedItems), 0)
         for i in derivedItems:
-            assert isinstance(i, PlotDataItem)
+            self.assertIsInstance(i, PlotDataItem)
 
         if not TestCase.runsInCI():
             model.showControllerSettingsDialog()

@@ -229,7 +229,7 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
         project = QgsProject()
         context.setProject(project)
         alg = QgsApplication.processingRegistry().createAlgorithmById('native:randompointsinextent')
-        assert isinstance(alg, QgsProcessingAlgorithm)
+        self.assertIsInstance(alg, QgsProcessingAlgorithm)
         results, success = alg.run(par, context=context, feedback=feedback)
         self.assertTrue(success)
 
@@ -254,7 +254,7 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
             sources = sources[:n_max]
 
         lyr = QgsRasterLayer(sources[0])
-        assert lyr.isValid()
+        self.assertTrue(lyr.isValid())
 
         TEST_DIR = self.createTestOutputDirectory()
 
@@ -277,9 +277,9 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
             uri = "point?crs=epsg:4326&field=id:integer"
             vLyr = QgsVectorLayer(uri, "Scratch point layer", "memory")
         with edit(vLyr):
-            assert vLyr.addAttribute(QgsField('px_x', QMetaType.Type.Int))
-            assert vLyr.addAttribute(QgsField('px_y', QMetaType.Type.Int))
-            assert vLyr.addAttribute(QgsField('in_extent', QMetaType.Type.Bool))
+            self.assertTrue(vLyr.addAttribute(QgsField('px_x', QMetaType.Type.Int)))
+            self.assertTrue(vLyr.addAttribute(QgsField('px_y', QMetaType.Type.Int)))
+            self.assertTrue(vLyr.addAttribute(QgsField('in_extent', QMetaType.Type.Bool)))
 
             mapUnitsPerPixel = lyr.rasterUnitsPerPixelX()
             extent = lyr.extent()
@@ -301,7 +301,7 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
                 # in_extent = extent.contains(gPt)
                 # if in_extent is False:
                 #     s = ""
-                assert vLyr.updateFeature(f)
+                self.assertTrue(vLyr.updateFeature(f))
 
         path = TEST_DIR / 'testsample_ogr.gpkg'
         if True:

@@ -204,11 +204,11 @@ class TestMapCanvas(EOTSVTestCase):
         lyr = ts[0][0].asRasterLayer()
         canvas.setLayers([lyr])
 
-        assert len(p1.mapLayers()) == 1
-        assert len(p0.mapLayers()) == 0
+        self.assertEqual(len(p1.mapLayers()), 1)
+        self.assertEqual(len(p0.mapLayers()), 0)
         canvas.onOpenLayersInQGIS([lyr])
-        assert len(p1.mapLayers()) == 1
-        assert len(p0.mapLayers()) == 1
+        self.assertEqual(len(p1.mapLayers()), 1)
+        self.assertEqual(len(p0.mapLayers()), 1)
 
         QgsProject.instance().removeAllMapLayers()
 

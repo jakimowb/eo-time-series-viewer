@@ -60,13 +60,13 @@ class TestStackedInputs(EOTSVTestCase):
         crs = osr.SpatialReference()
         crs.ImportFromEPSG(32633)
 
-        assert isinstance(drv, gdal.Driver)
+        self.assertIsInstance(drv, gdal.Driver)
         datasets: List[gdal.Dataset] = []
         for i, r in enumerate([r1, r2]):
             p = vsiDir / f'stacksource_{i + 1}.bsq'
             nb = len(r)
             ds = drv.Create(p.as_posix(), ns, nl, nb, eType=gdal.GDT_Float32)
-            assert isinstance(ds, gdal.Dataset)
+            self.assertIsInstance(ds, gdal.Dataset)
 
             ds.SetProjection(crs.ExportToWkt())
             ds.SetGeoTransform([0.0, 1.0, 0.0, 1.0, 0.0, -1.0])
@@ -79,7 +79,7 @@ class TestStackedInputs(EOTSVTestCase):
                 decimalYear = ImageDateUtils.decimalYear(dt)
 
                 band = ds.GetRasterBand(b + 1)
-                assert isinstance(band, gdal.Band)
+                self.assertIsInstance(band, gdal.Band)
                 arr = band.ReadAsArray()
                 arr[:] = decimalYear
                 arr[0, 0] = decimalYear - 100
@@ -96,7 +96,7 @@ class TestStackedInputs(EOTSVTestCase):
                 classNames = ['unclassified']
                 colorTable = gdal.ColorTable()
                 colorTable.SetColorEntry(0, (0, 0, 0))
-                assert isinstance(colorTable, gdal.ColorTable)
+                self.assertIsInstance(colorTable, gdal.ColorTable)
                 color = QColor('green')
 
                 for j, date in enumerate(r):
@@ -111,7 +111,7 @@ class TestStackedInputs(EOTSVTestCase):
                 ds.GetRasterBand(1).SetColorTable(colorTable)
                 ds.GetRasterBand(1).SetCategoryNames(classNames)
 
-                assert isinstance(ds, gdal.Dataset)
+                self.assertIsInstance(ds, gdal.Dataset)
                 ds.SetMetadataItem('wavelength', dateString, 'ENVI')
                 ds.FlushCache()
                 datasets.append(ds)

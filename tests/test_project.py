@@ -152,11 +152,11 @@ class TestProjectIO(EOTSVTestCase):
 
         TSV.createMapView('True Color')
         # reds0b = TSV.mapWidget()._allReds()
-        assert len(QgsProject.instance().mapLayers()) == 0
+        self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
         TSV.loadExampleTimeSeries(loadAsync=False)
         # reds0c = TSV.mapWidget()._allReds()
 
-        assert len(QgsProject.instance().mapLayers()) == 0
+        self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
         self.taskManagerProcessEvents()
         if len(TSV.timeSeries()) > 0:
             tsd = TSV.timeSeries()[-1]
@@ -166,7 +166,7 @@ class TestProjectIO(EOTSVTestCase):
         lyr.setName('MyTestLayer')
         TSV.mapViews()[0].setName('True Color')
         TSV.addMapLayers([lyr])
-        assert len(QgsProject.instance().mapLayers()) == 0
+        self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
         TSV.createMapView('My 2nd View')
         TSV.applyAllVisualChanges()
 
@@ -297,8 +297,8 @@ class TestProjectIO(EOTSVTestCase):
         self.showGui([TSV.ui])  #
 
         TSV.close()
-        assert len(QgsProject.instance().mapLayers()) == 0
-        assert len(TSV.project().mapLayers()) == 0
+        self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
+        self.assertEqual(len(TSV.project().mapLayers()), 0)
         QgsProject.instance().removeAllMapLayers()
 
         # QgsApplication.processEvents()

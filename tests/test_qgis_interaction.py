@@ -61,8 +61,8 @@ class TestQGISInteraction(EOTSVTestCase):
 
         def moveCanvasToCorner(canvas: QgsMapCanvas, pos: str) -> SpatialPoint:
             pos = pos.upper()
-            assert pos in ['UL', 'LR', 'UR', 'LL']
-            assert isinstance(canvas, QgsMapCanvas)
+            self.assertIn(pos, ['UL', 'LR', 'UR', 'LL'])
+            self.assertIsInstance(canvas, QgsMapCanvas)
             m2p: QgsMapToPixel = canvas.mapSettings().mapToPixel()
             tol = m2p.toMapCoordinates(0, 0) - m2p.toMapCoordinates(1, 1)
             # center = canvas.center()

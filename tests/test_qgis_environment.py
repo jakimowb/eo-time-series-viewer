@@ -22,7 +22,7 @@ class TestQGISEnvironment(EOTSVTestCase):
         layer2.setName('free layer')
         layer3fix = TestObjects.createVectorLayer()
         layer3fix.setName('Time Series Raster')
-        assert isinstance(layer3fix, QgsMapLayer)
+        self.assertIsInstance(layer3fix, QgsMapLayer)
         layer3fix.setProperty('eotsv/fixed', True)
         QgsProject.instance().addMapLayers([layer, layer2, layer3fix])
         w = QWidget()
@@ -47,8 +47,6 @@ class TestQGISEnvironment(EOTSVTestCase):
 
             def __init__(self, view: QgsLayerTreeView, canvas: QgsMapCanvas):
                 super(MenuProvider, self).__init__()
-                assert isinstance(view, QgsLayerTreeView)
-                assert isinstance(canvas, QgsMapCanvas)
                 self._view = view
                 self._canvas = canvas
                 self.mDefActions = QgsLayerTreeViewDefaultActions(self._view)
@@ -103,6 +101,8 @@ class TestQGISEnvironment(EOTSVTestCase):
         v = QgsLayerTreeView()
         # v.setContextMenuPolicy(Qt.DefaultContextMenu)
         v.setModel(model)
+        self.assertIsInstance(v, QgsLayerTreeView)
+        self.assertIsInstance(c, QgsMapCanvas)
         menuProvider = MenuProvider(v, c)
         v.setMenuProvider(menuProvider)
 

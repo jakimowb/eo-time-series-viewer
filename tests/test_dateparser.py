@@ -145,7 +145,7 @@ class TestDateParser(EOTSVTestCase):
         del ds
 
         dtg = ImageDateUtils.dateTimeFromLayer(path)
-        assert isinstance(dtg, QDateTime)
+        self.assertIsInstance(dtg, QDateTime)
         print(dtg.toString(Qt.DateFormat.ISODate))
 
         self.assertIsInstance(dtg, QDateTime)
@@ -201,7 +201,7 @@ class TestDateParser(EOTSVTestCase):
     def test_dateRangeString(self):
 
         dtg = QDateTime.fromString('2024-12-02T12:34:23.999', Qt.DateFormat.ISODateWithMs)
-        assert dtg.isValid()
+        self.assertTrue(dtg.isValid())
 
         examples = [
             # date , expected begin / end of date range, precission

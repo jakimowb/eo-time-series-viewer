@@ -48,8 +48,8 @@ class TestTemporalProfilesV2(EOTSVTestCase):
 
         vl = QgsVectorLayer(path_vector.as_posix(), 'Profiles', 'ogr')
         self.assertTrue(vl.isValid())
-        assert vl.featureCount() > 0
-        assert TemporalProfileUtils.isProfileLayer(vl)
+        self.assertGreater(vl.featureCount(), 0)
+        self.assertTrue(TemporalProfileUtils.isProfileLayer(vl))
 
         pfield = TemporalProfileUtils.profileFields(vl).field(0)
 
@@ -58,7 +58,7 @@ class TestTemporalProfilesV2(EOTSVTestCase):
             if isinstance(data, str):
                 data = TemporalProfileUtils.profileDictFromJson(data)
 
-            assert isinstance(data, dict)
+            self.assertIsInstance(data, dict)
             # sensors = TemporalProfileUtils.profileSensors(data)
             TemporalProfileUtils.profileSensors(data)
             # s = ""
@@ -163,7 +163,7 @@ class TestTemporalProfilesV2(EOTSVTestCase):
                 print(f'\r{progress: 0.2f}')
 
         path_cube = FORCE_CUBE
-        assert path_cube.is_dir()
+        self.assertTrue(path_cube.is_dir())
         for tileDir in FORCEUtils.tileDirs(path_cube):
             files = FORCEUtils.productFiles(tileDir, 'BOA')
             lyr = QgsRasterLayer(files[0].as_posix())

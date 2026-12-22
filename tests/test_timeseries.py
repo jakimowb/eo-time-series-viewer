@@ -325,7 +325,7 @@ class TestTimeSeries(EOTSVTestCase):
         sid = 'foobar'
         d[(dtr.begin(), sid)] = 'foo'
 
-        assert (dtr2.begin(), sid) in d
+        self.assertIn((dtr2.begin(), sid), d)
 
         ts = TimeSeries()
         tss = TimeSeriesSource.fromGDALDataset(example.Images.Img_2014_03_20_LC82270652014079LGN00_BOA)
@@ -480,18 +480,18 @@ class TestTimeSeries(EOTSVTestCase):
             idxTSD = TS.index(r, 0)
 
             tsd = TS.data(idxTSD, Qt.ItemDataRole.UserRole)
-            assert isinstance(tsd, TimeSeriesDate)
-            assert idxTSD == TS.tsdToIdx(tsd)
-            assert tsd == idxTSD.internalPointer()
+            self.assertIsInstance(tsd, TimeSeriesDate)
+            self.assertEqual(idxTSD, TS.tsdToIdx(tsd))
+            self.assertEqual(tsd, idxTSD.internalPointer())
 
             n_tss = TS.rowCount(idxTSD)
-            assert n_tss > 0
+            self.assertGreater(n_tss, 0)
             for r_tss in range(TS.rowCount(idxTSD)):
                 idxTSS = TS.index(r_tss, 0, idxTSD)
                 tss = TS.data(idxTSS, Qt.ItemDataRole.UserRole)
-                assert isinstance(tss, TimeSeriesSource)
-                assert idxTSS.internalPointer() == tss
-                assert tss in tsd
+                self.assertIsInstance(tss, TimeSeriesSource)
+                self.assertEqual(idxTSS.internalPointer(), tss)
+                self.assertIn(tss, tsd)
 
         self.showGui(TSV.ui)
         TSV.close()

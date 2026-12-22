@@ -55,47 +55,22 @@ start_app()
 initAll()
 
 
-def getChildElements(node):
-    assert isinstance(node, QDomNode)
-    childs = node.childNodes()
-    return [childs.at(i) for i in range(childs.count())]
-
-
-def compareXML(element1, element2):
-    assert isinstance(element1, QDomNode)
-    assert isinstance(element2, QDomNode)
-
-    tag1 = element1.nodeName()
-    tag2 = element2.nodeName()
-    if tag1 != tag2:
-        return False
-
-    elts1 = getChildElements(element1)
-    elts2 = getChildElements(element2)
-
-    if len(elts1) != len(elts2):
-        return False
-
-    if len(elts1) == 0:
-
-        value1 = element1.nodeValue()
-        value2 = element2.nodeValue()
-
-        if value1 != value2:
-            return False
-        else:
-            return True
-    else:
-        for e1, e2 in zip(elts1, elts2):
-            if not compareXML(e1, e2):
-                return False
-
-        return True
-
-
 # @unittest.skip('Not working yet')
 class TestMapVisualization(EOTSVTestCase):
     """Test resources work."""
+
+    def assertXmlEqual(self, element1, element2):
+        self.assertIsInstance(element1, QDomNode)
+        self.assertIsInstance(element2, QDomNode)
+        self.assertEqual(element1.nodeName(), element2.nodeName())
+
+        children1 = element1.childNodes()
+        children2 = element2.childNodes()
+        self.assertEqual(children1.count(), children2.count())
+        if children1.count() == 0:
+            self.assertEqual(element1.nodeValue(), element2.nodeValue())
+        for i in range(children1.count()):
+            self.assertXmlEqual(children1.at(i), children2.at(i))
 
     def setUp(self):
         from eotimeseriesviewer.main import EOTimeSeriesViewer
@@ -197,9 +172,9 @@ class TestMapVisualization(EOTSVTestCase):
         task.run_task_manager()
 
         for result in task.mResults:
-            assert isinstance(result, dict)
-            assert 'legend_layer' in result
-            assert 'uri' in result
+            self.assertIsInstance(result, dict)
+            self.assertIn('legend_layer', result)
+            self.assertIn('uri', result)
             self.assertIsInstance(result.get('layer'), QgsMapLayer)
 
         self.assertTrue(len(task.mErrors) == 1)
@@ -228,7 +203,7 @@ class TestMapVisualization(EOTSVTestCase):
         controllW = QWidget()
         controllW.setLayout(QGridLayout())
         g = controllW.layout()
-        assert isinstance(g, QGridLayout)
+        self.assertIsInstance(g, QGridLayout)
 
         def onNMapViews(n):
             mvs = w.mapViews()
@@ -511,8 +486,7 @@ class TestMapVisualization(EOTSVTestCase):
             xmlClone = rendererToXml(rClone)
             self.assertIsInstance(xmlClone, QDomDocument)
 
-            similar = compareXML(xml1.firstChild(), xml2.firstChild())
-            self.assertTrue(similar)
+            self.assertXmlEqual(xml1.firstChild(), xml2.firstChild())
             del rClone, xmlClone
 
         print('Read style files')

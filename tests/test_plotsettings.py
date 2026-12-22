@@ -190,17 +190,17 @@ class PlotSettingsTests(EOTSVTestCase):
         aPan: QAction = dock.actionPanToSelected
         aZoom: QAction = dock.actionZoomToSelected
 
-        assert dock.mVis.layers() == [lyr]
+        self.assertEqual(dock.mVis.layers(), [lyr])
 
         self.assertFalse(aPan.isEnabled())
         self.assertFalse(aZoom.isEnabled())
 
         lyr.selectByIds([fid])
-        assert dock.mVis.selectLayer(lyr)
+        self.assertTrue(dock.mVis.selectLayer(lyr))
 
         dock.mVis.flushSignals()
-        assert lyr.selectedFeatureCount() == 1
-        assert dock.mVis.layers() == [lyr]
+        self.assertEqual(lyr.selectedFeatureCount(), 1)
+        self.assertEqual(dock.mVis.layers(), [lyr])
 
         self.assertTrue(aPan.isEnabled())
         self.assertTrue(aZoom.isEnabled())

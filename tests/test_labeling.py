@@ -72,7 +72,7 @@ class TestLabeling(EOTSVTestCase):
         lyr.addAttribute(QgsField('class1n', QMetaType.Type.QString, 'varchar'))
         lyr.addAttribute(QgsField('class2l', QMetaType.Type.Int, 'int'))
         lyr.addAttribute(QgsField('class2n', QMetaType.Type.QString, 'varchar'))
-        assert lyr.commitChanges()
+        self.assertTrue(lyr.commitChanges())
         # names = lyr.fields().names()
 
         return lyr
@@ -205,11 +205,11 @@ class TestLabeling(EOTSVTestCase):
 
                 feature = QgsFeature(vl.fields())
                 feature.setGeometry(geometry)
-                assert vl.addFeature(feature)
+                self.assertTrue(vl.addFeature(feature))
 
         eotsv.addMapLayers([vl])
         eotsv.showAttributeTable(vl)
-        assert vl.featureCount() > 0
+        self.assertGreater(vl.featureCount(), 0)
 
         vl.selectByIds([vl.allFeatureIds()[0]])
         self.showGui(eotsv.ui)
@@ -231,13 +231,13 @@ class TestLabeling(EOTSVTestCase):
             self.assertIsInstance(possibleTypes, LabelShortcutType)
 
             if re.search('string', field.typeName(), re.I):
-                assert LabelShortcutType.SourceImage in possibleTypes
+                self.assertIn(LabelShortcutType.SourceImage, possibleTypes)
 
             elif re.search('integer', field.typeName(), re.I):
-                assert LabelShortcutType.DOY in possibleTypes
+                self.assertIn(LabelShortcutType.DOY, possibleTypes)
 
             elif re.search('real', field.typeName(), re.I):
-                assert LabelShortcutType.DecimalYear in possibleTypes
+                self.assertIn(LabelShortcutType.DecimalYear, possibleTypes)
 
         QgsProject.instance().removeAllMapLayers()
 
@@ -391,7 +391,7 @@ class TestLabeling(EOTSVTestCase):
         canvas.setVisible(False)
 
         dv = QgsDualView(parent)
-        assert isinstance(dv, QgsDualView)
+        self.assertIsInstance(dv, QgsDualView)
         dv.init(vl, canvas)  # , context=self.mAttributeEditorContext)
         dv.setView(QgsDualView.ViewMode.AttributeTable)
 
@@ -511,7 +511,7 @@ class TestLabeling(EOTSVTestCase):
 
         def onIndexChanged(index):
             ts = cb.currentData(Qt.ItemDataRole.UserRole)
-            assert isinstance(ts, LabelShortcutType)
+            self.assertIsInstance(ts, LabelShortcutType)
             print(f'Selected {ts}')
 
         cb.currentIndexChanged.connect(onIndexChanged)
@@ -713,7 +713,7 @@ class TestLabeling(EOTSVTestCase):
                         else:
                             value2 = transformer.transform(ctx, value)
                             print(f'fid: {feature.id()}: Set {field.name()} ({field.typeName()}) = {value2}')
-                            assert vl.changeAttributeValue(feature.id(), fidx, value2)
+                            self.assertTrue(vl.changeAttributeValue(feature.id(), fidx, value2))
                     # s = ""
         TS.clear()
 

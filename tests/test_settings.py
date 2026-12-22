@@ -111,7 +111,7 @@ class TestSettings(EOTSVTestCase):
         sensorID = tss.sid()
 
         jsonDict = json.loads(sensorID)
-        assert isinstance(jsonDict, dict)
+        self.assertIsInstance(jsonDict, dict)
 
         for k in ['nb', 'px_size_x', 'px_size_y', 'dt', 'wl', 'wlu', 'name']:
             self.assertTrue(k in jsonDict.keys())
