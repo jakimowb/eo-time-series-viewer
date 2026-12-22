@@ -72,7 +72,8 @@ def create_plugin(include_testdata: bool = False,
                   copy_to_profile: bool = False,
                   build_name: str = None,
                   experimental: bool = False) -> Optional[Path]:
-    assert (DIR_REPO / '.git').is_dir()
+    if not (DIR_REPO / '.git').is_dir():
+        raise Exception(f'Missing .git directory in {DIR_REPO}')
 
     # BUILD_NAME = '{}.{}.{}'.format(__version__, timestamp, currentBranch)
     # BUILD_NAME = re.sub(r'[:-]', '', BUILD_NAME)
@@ -89,7 +90,8 @@ def create_plugin(include_testdata: bool = False,
     VERSION = config['eotsv:metadata']['version']
 
     # check if the version string follows PEP440
-    assert is_canonical(VERSION), f'Invalid version string: {VERSION}'
+    if not is_canonical(VERSION):
+        raise Exception(f'Invalid version string: {VERSION}')
     #  write a version number like 2.3.0 instead of 2.3 to ensure proper ordering
     while len(VERSION.split('.')) < 3:
         VERSION += '.0'
@@ -166,7 +168,8 @@ def create_plugin(include_testdata: bool = False,
              ]
 
     for fileSrc in files:
-        assert fileSrc.is_file()
+        if not fileSrc.is_file():
+            raise Exception(f'Missing source file: {fileSrc}')
         fileDst = PLUGIN_DIR / fileSrc.relative_to(DIR_REPO)
         os.makedirs(fileDst.parent, exist_ok=True)
         shutil.copy(fileSrc, fileDst.parent)
@@ -203,19 +206,22 @@ def create_plugin(include_testdata: bool = False,
 
         if 'QGIS_PROFILE_FOLDER' in os.environ:
             folder = Path(os.environ.get('QGIS_PROFILE_FOLDER'))
-            assert folder.is_dir()
-            assert (folder / 'profiles.ini').is_file()
+            if not folder.is_dir():
+                raise Exception(f'Invalid QGIS profile folder: {folder}')
+            if not (folder / 'profiles.ini').is_file():
+                raise Exception(f'Missing profiles.ini in {folder}')
             profileManager = QgsUserProfileManager(str(folder))
         else:
             profileManager: QgsUserProfileManager = userProfileManager()
 
-        assert len(profileManager.allProfiles()) > 0
+        if not profileManager.allProfiles():
+            raise Exception('No QGIS profiles found')
         if isinstance(copy_to_profile, str):
             profileName = copy_to_profile
         else:
             profileName = profileManager.lastProfileName()
-        assert profileManager.profileExists(profileName), \
-            f'QGIS profiles "{profileName}" does not exist in {profileManager.allProfiles()}'
+        if not profileManager.profileExists(profileName):
+            raise Exception(f'QGIS profiles "{profileName}" does not exist in {profileManager.allProfiles()}')
 
         profileManager.setActiveUserProfile(profileName)
         profile: QgsUserProfile = profileManager.userProfile()

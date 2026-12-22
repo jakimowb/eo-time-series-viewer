@@ -19,12 +19,11 @@ from eotimeseriesviewer import DIR_REPO, URL_QGIS_RESOURCES
 
 
 def install_zipfile(url: str, localPath: Path, zip_root: str = None):
-    assert isinstance(localPath, Path)
     localPath = localPath.resolve()
 
     print('Download {} \nto {}'.format(url, localPath))
 
-    response = requests.get(url, stream=True)
+    response = requests.get(url, stream=True, timeout=10)
 
     z = zipfile.ZipFile(io.BytesIO(response.content))
     os.makedirs(localPath, exist_ok=True)

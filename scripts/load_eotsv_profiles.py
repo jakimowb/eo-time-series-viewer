@@ -315,24 +315,33 @@ class SourceInfoProvider(object):
         :param wlu: str, wavelength unit
         :return: str
         """
-        assert dt in GDAL_DATATYPES.values()
-        assert isinstance(dt, int)
-        assert isinstance(nb, int) and nb > 0
-        assert isinstance(px_size_x, (int, float)) and px_size_x > 0
-        assert isinstance(px_size_y, (int, float)) and px_size_y > 0
+        if dt not in GDAL_DATATYPES.values():
+            raise Exception(f'Unsupported GDAL data type: {dt}')
+        if not isinstance(dt, int):
+            raise Exception('GDAL data type must be an integer')
+        if not isinstance(nb, int) or nb <= 0:
+            raise Exception('Band count must be a positive integer')
+        if not (isinstance(px_size_x, (int, float)) and px_size_x > 0):
+            raise Exception('Pixel width must be positive')
+        if not (isinstance(px_size_y, (int, float)) and px_size_y > 0):
+            raise Exception('Pixel height must be positive')
 
         if wl is not None:
-            assert isinstance(wl, list)
-            assert len(wl) == nb
+            if not isinstance(wl, list):
+                raise Exception('Wavelengths must be a list')
+            if len(wl) != nb:
+                raise Exception('Expected one wavelength per band')
 
             if all([w is None for w in wl]):
                 wl = None
 
         if wlu is not None:
-            assert isinstance(wlu, str)
+            if not isinstance(wlu, str):
+                raise Exception('Wavelength unit must be a string')
 
         if name is not None:
-            assert isinstance(name, str)
+            if not isinstance(name, str):
+                raise Exception('Sensor name must be a string')
 
         jsonDict = {'nb': nb,
                     'px_size_x': px_size_x,
@@ -360,8 +369,10 @@ def read_profiles(files: List,
     # get Lat Lon coordinates in Lon Lat / x y order
     srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
 
-    assert isinstance(srs, osr.SpatialReference)
-    assert srs.Validate() == OGRERR_NONE, f'Invalid SRS: {srs_wkt}'
+    if not isinstance(srs, osr.SpatialReference):
+        raise Exception('Expected a spatial reference')
+    if srs.Validate() != OGRERR_NONE:
+        raise Exception(f'Invalid SRS: {srs_wkt}')
 
     # ensure that point coordinates are stored as tuple
     def point2tuple(p):
@@ -371,7 +382,8 @@ def read_profiles(files: List,
             p = ogr.CreateGeometryFromWkb(p)
         if isinstance(p, ogr.Geometry):
             p = p.GetPoint()
-        assert 2 <= len(p) <= 3, f'Invalid point: {p}'
+        if not 2 <= len(p) <= 3:
+            raise Exception(f'Invalid point: {p}')
         return p
 
     points = {fid: point2tuple(g) for fid, g in points.items()}
@@ -490,7 +502,8 @@ def file_search(rootdir,
     :param fullpath: set True if the entire path should be evaluated and not the file-name only
     :return: enumerator over file paths
     """
-    assert os.path.isdir(rootdir), "Path is not a directory:{}".format(rootdir)
+    if not os.path.isdir(rootdir):
+        raise Exception("Path is not a directory:{}".format(rootdir))
 
     with os.scandir(rootdir) as entry_search:
         for entry in entry_search:
@@ -545,7 +558,8 @@ def search_raster_files(rasters: List[Path],
                         n_max: Optional[int] = None) -> List[Path]:
     print('Search for source raster files ...')
 
-    assert isinstance(rasters, list)
+    if not isinstance(rasters, list):
+        raise Exception('Expected a list of rasters')
 
     if isinstance(pattern, str) and pattern.startswith('rx:'):
         pattern = re.compile(pattern[3:])
@@ -580,7 +594,8 @@ def search_raster_files(rasters: List[Path],
 
 
 def create_qml(layer: ogr.Layer, field_name: str = 'profiles', ds=None) -> Optional[Path]:
-    assert isinstance(layer, ogr.Layer)
+    if not isinstance(layer, ogr.Layer):
+        raise Exception('Expected an OGR layer')
     if ds is None:
         ds: gdal.Dataset = layer.GetDataset()
 
@@ -623,7 +638,8 @@ def create_profile_layer(rasters, vector,
     if isinstance(pattern, str):
         pattern = pattern.strip()
 
-    assert isinstance(vector, (str, Path))
+    if not isinstance(vector, (str, Path)):
+        raise Exception('Vector path must be a string or Path')
     if output_vector is None:
         # in_place
         ds = ogr.Open(str(vector), update=gdal.OF_UPDATE)
@@ -662,10 +678,12 @@ def create_profile_layer(rasters, vector,
         else:
             lyr_src = ds_src.GetLayer()
 
-        assert isinstance(lyr_src, ogr.Layer), f"Could not find layer {layer_name}"
+        if not isinstance(lyr_src, ogr.Layer):
+            raise Exception(f"Could not find layer {layer_name}")
         layer_name = lyr_src.GetName()
 
-        assert lyr_src.GetFeatureCount() > 0, f'Layer {layer_name} is empty'
+        if lyr_src.GetFeatureCount() <= 0:
+            raise Exception(f'Layer {layer_name} is empty')
 
         # copy the existing source layer
 
@@ -678,7 +696,8 @@ def create_profile_layer(rasters, vector,
         del lyr_src
         del ds_src
 
-    assert isinstance(ds, (gdal.Dataset, ogr.DataSource)), 'Unable to open vector dataset'
+    if not isinstance(ds, (gdal.Dataset, ogr.DataSource)):
+        raise Exception('Unable to open vector dataset')
 
     if isinstance(layer_name, str):
         lyr = ds.GetLayerByName(layer_name)
@@ -687,17 +706,21 @@ def create_profile_layer(rasters, vector,
     else:
         lyr = ds.GetLayer()
 
-    assert isinstance(lyr, ogr.Layer), 'Could not find layer'
-    assert lyr.GetFeatureCount() > 0, f'Layer {lyr.GetName()} is empty'
-    assert isinstance(output_field, str)
+    if not isinstance(lyr, ogr.Layer):
+        raise Exception('Could not find layer')
+    if lyr.GetFeatureCount() <= 0:
+        raise Exception(f'Layer {lyr.GetName()} is empty')
+    if not isinstance(output_field, str):
+        raise Exception('Output field name must be a string')
     field_names = [field.GetName() for field in lyr.schema]
     if output_field not in field_names:
-        assert ogr.OGRERR_NONE == lyr.CreateField(
-            ogr.FieldDefn(output_field, ogr.OFSTJSON))
+        if lyr.CreateField(ogr.FieldDefn(output_field, ogr.OFSTJSON)) != ogr.OGRERR_NONE:
+            raise Exception(f'Failed to create field {output_field}')
 
     files = search_raster_files(rasters, pattern, recursive=recursive, n_max=n_max)
     n_total = len(files)
-    assert n_total > 0, 'No raster files found'
+    if n_total <= 0:
+        raise Exception('No raster files found')
     print(f'Found {n_total} files')
 
     points, srs_wkt = points_info(lyr)
@@ -803,7 +826,8 @@ def points_info(layer: ogr.Layer) -> Tuple[dict, str]:
     """
     Returns a dictionary of point geometries and their corresponding SRS as WKT string.
     """
-    assert isinstance(layer, ogr.Layer)
+    if not isinstance(layer, ogr.Layer):
+        raise Exception('Expected an OGR layer')
     points = dict()
     for feature in layer:
         feature: ogr.Feature
