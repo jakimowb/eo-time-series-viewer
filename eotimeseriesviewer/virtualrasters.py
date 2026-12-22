@@ -30,6 +30,7 @@ from qgis.core import (QgsCoordinateReferenceSystem, QgsCoordinateTransform, Qgs
 from qgis.PyQt.QtCore import pyqtSignal, QObject, QSizeF
 
 from eotimeseriesviewer.qgispluginsupport.qps.models import Option, OptionListModel
+from eotimeseriesviewer.validation import require, require_instance
 
 # lookup GDAL Data Type and its size in bytes
 LUT_GDT_SIZE = {gdal.GDT_Byte: 1,
@@ -102,15 +103,15 @@ def write_vsimem(fn: str, data: str) -> int:
     :return: result of gdal.VSIFCloseL(vsifile)
     """
     '''Write GDAL vsimem files'''
-    assert isinstance(fn, str)
-    assert isinstance(data, str)
+    require_instance(fn, str, 'fn')
+    require_instance(data, str, 'data')
     file_info = gdal.VSIStatL(fn)
-    assert file_info is None
+    require(lambda: file_info is None, 'Virtual file already exists')
     vsifile = gdal.VSIFOpenL(fn, 'w')
     size = len(data)
     gdal.VSIFWriteL(data, 1, size, vsifile)
     ret_val = gdal.VSIFCloseL(vsifile)
-    assert ret_val == gdal.CPLE_None
+    require(lambda: ret_val == gdal.CPLE_None, 'Failed to close virtual file')
     return ret_val
 
 
@@ -133,21 +134,22 @@ def describeRawFile(pathRaw, pathVrt, xsize, ysize,
     :param headerOffset: header offset in bytes, default = 0
     :return: gdal.Dataset of created VRT
     """
-    assert xsize > 0
-    assert ysize > 0
-    assert bands > 0
-    assert eType > 0
+    require(lambda: xsize > 0, 'Raster width must be positive')
+    require(lambda: ysize > 0, 'Raster height must be positive')
+    require(lambda: bands > 0, 'Band count must be positive')
+    require(lambda: eType > 0, 'Invalid raster data type')
 
-    assert eType in LUT_GDT_SIZE.keys(), 'dataType "{}" is not a valid gdal datatype'.format(eType)
+    if eType not in LUT_GDT_SIZE.keys():
+        raise AssertionError('dataType "{}" is not a valid gdal datatype'.format(eType))
     interleave = interleave.lower()
 
-    assert interleave in ['bsq', 'bil', 'bip']
-    assert byteOrder in ['LSB', 'MSB']
+    require(lambda: interleave in ['bsq', 'bil', 'bip'], 'Unsupported band interleave')
+    require(lambda: byteOrder in ['LSB', 'MSB'], 'Unsupported byte order')
 
     drvVRT = gdal.GetDriverByName('VRT')
-    assert isinstance(drvVRT, gdal.Driver)
+    require_instance(drvVRT, gdal.Driver, 'drvVRT')
     dsVRT = drvVRT.Create(pathVrt, xsize, ysize, bands=0, eType=eType)
-    assert isinstance(dsVRT, gdal.Dataset)
+    require_instance(dsVRT, gdal.Dataset, 'dsVRT')
 
     # vrt = ['<VRTDataset rasterXSize="{xsize}" rasterYSize="{ysize}">'.format(xsize=xsize,ysize=ysize)]
 
@@ -193,10 +195,10 @@ def describeRawFile(pathRaw, pathVrt, xsize, ysize,
         # md = {}
         # md['source_0'] = xml
         # vrtBand = dsVRT.GetRasterBand(b + 1)
-        assert dsVRT.AddBand(eType, options=options) == 0
+        require(lambda: dsVRT.AddBand(eType, options=options) == 0, 'Failed to add raw VRT band')
 
         vrtBand = dsVRT.GetRasterBand(b + 1)
-        assert isinstance(vrtBand, gdal.Band)
+        require_instance(vrtBand, gdal.Band, 'vrtBand')
         # vrtBand.SetMetadata(md, 'vrt_sources')
     dsVRT.FlushCache()
     return dsVRT
@@ -267,7 +269,7 @@ class VRTRasterBand(QObject):
         return len(self.mSources)
 
     def setName(self, name):
-        assert isinstance(name, str)
+        require_instance(name, str, 'name')
         oldName = self.mName
         self.mName = name
         if oldName != self.mName:
@@ -277,11 +279,11 @@ class VRTRasterBand(QObject):
         return self.mName
 
     def addSource(self, virtualBandInputSource):
-        assert isinstance(virtualBandInputSource, VRTRasterInputSourceBand)
+        require_instance(virtualBandInputSource, VRTRasterInputSourceBand, 'virtualBandInputSource')
         self.insertSource(len(self.mSources), virtualBandInputSource)
 
     def insertSource(self, index, virtualBandInputSource):
-        assert isinstance(virtualBandInputSource, VRTRasterInputSourceBand)
+        require_instance(virtualBandInputSource, VRTRasterInputSourceBand, 'virtualBandInputSource')
         virtualBandInputSource.mVirtualBand = self
         if index <= len(self.mSources):
             self.mSources.insert(index, virtualBandInputSource)
@@ -319,7 +321,7 @@ class VRTRasterBand(QObject):
     def __repr__(self):
         infos = ['VirtualBand name="{}"'.format(self.mName)]
         for i, info in enumerate(self.mSources):
-            assert isinstance(info, VRTRasterInputSourceBand)
+            require_instance(info, VRTRasterInputSourceBand, 'info')
             infos.append('\t{} SourceFileName {} SourceBand {}'.format(i + 1, info.mPath, info.mBandIndex))
         return '\n'.join(infos)
 
@@ -400,9 +402,9 @@ class VRTRaster(QObject):
                 trans.setDestinationCrs(self.mCrs)
                 rectangle = trans.transform(rectangle)
 
-            assert isinstance(rectangle, QgsRectangle)
-            assert rectangle.width() > 0
-            assert rectangle.height() > 0
+            require_instance(rectangle, QgsRectangle, 'rectangle')
+            require(lambda: rectangle.width() > 0, 'Rectangle width must be positive')
+            require(lambda: rectangle.height() > 0, 'Rectangle height must be positive')
             self.mExtent = rectangle
 
         if last != self.mExtent:
@@ -423,11 +425,11 @@ class VRTRaster(QObject):
             self.mResolution = 'average'
         else:
             if isinstance(xy, QSizeF):
-                assert xy.width() > 0
-                assert xy.height() > 0
+                require(lambda: xy.width() > 0, 'Width must be positive')
+                require(lambda: xy.height() > 0, 'Height must be positive')
                 self.mResolution = QSizeF(xy)
             elif isinstance(xy, str):
-                assert xy in ['average', 'highest', 'lowest']
+                require(lambda: xy in ['average', 'highest', 'lowest'], 'Invalid resolution mode')
                 self.mResolution = xy
 
         if last != self.mResolution:
@@ -471,7 +473,7 @@ class VRTRaster(QObject):
         :param virtualBand: the VirtualBand to be added
         :return: VirtualBand
         """
-        assert isinstance(virtualBand, VRTRasterBand)
+        require_instance(virtualBand, VRTRasterBand, 'virtualBand')
         return self.insertVirtualBand(len(self), virtualBand)
 
     def insertSourceBand(self, virtualBandIndex, pathSource, sourceBandIndex):
@@ -495,8 +497,8 @@ class VRTRaster(QObject):
         :param virtualBand: the VirtualBand to be inserted
         :return: the VirtualBand
         """
-        assert isinstance(virtualBand, VRTRasterBand)
-        assert index <= len(self.mBands)
+        require_instance(virtualBand, VRTRasterBand, 'virtualBand')
+        require(lambda: index <= len(self.mBands), 'Band insertion index out of range')
         if len(virtualBand.name()) == 0:
             virtualBand.setName('Band {}'.format(index + 1))
         virtualBand.mVRT = self
@@ -512,7 +514,7 @@ class VRTRaster(QObject):
         return self[index]
 
     def removeVirtualBands(self, bandsOrIndices):
-        assert isinstance(bandsOrIndices, list)
+        require_instance(bandsOrIndices, list, 'bandsOrIndices')
         to_remove = []
         for virtualBand in bandsOrIndices:
             if not isinstance(virtualBand, VRTRasterBand):
@@ -525,9 +527,9 @@ class VRTRaster(QObject):
             self.sigBandRemoved.emit(index, virtualBand)
 
     def removeInputSource(self, path):
-        assert path in self.sourceRaster()
+        require(lambda: path in self.sourceRaster(), 'Unknown source raster')
         for vBand in self.mBands:
-            assert isinstance(vBand, VRTRasterBand)
+            require_instance(vBand, VRTRasterBand, 'vBand')
             if path in vBand.mSources():
                 vBand.removeSource(path)
 
@@ -542,14 +544,14 @@ class VRTRaster(QObject):
 
         for file in files:
             ds = gdal.Open(file)
-            assert isinstance(ds, gdal.Dataset)
+            require_instance(ds, gdal.Dataset, 'ds')
             nb = ds.RasterCount
             for b in range(nb):
                 if b + 1 < len(self):
                     # add new virtual band
                     self.addVirtualBand(VRTRasterBand())
                 vBand = self[b]
-                assert isinstance(vBand, VRTRasterBand)
+                require_instance(vBand, VRTRasterBand, 'vBand')
                 vBand.addSourceBand(file, b)
         return self
 
@@ -562,13 +564,14 @@ class VRTRaster(QObject):
         """
         for file in files:
             ds = gdal.Open(file)
-            assert isinstance(ds, gdal.Dataset), 'Can not open {}'.format(file)
+            if not isinstance(ds, gdal.Dataset):
+                raise AssertionError('Can not open {}'.format(file))
             nb = ds.RasterCount
             ds = None
             for b in range(nb):
                 # each new band is a new virtual band
                 vBand = self.addVirtualBand(VRTRasterBand())
-                assert isinstance(vBand, VRTRasterBand)
+                require_instance(vBand, VRTRasterBand, 'vBand')
                 vBand.addSource(VRTRasterInputSourceBand(file, b))
 
         return self
@@ -576,7 +579,7 @@ class VRTRaster(QObject):
     def sourceRaster(self):
         files = set()
         for vBand in self.mBands:
-            assert isinstance(vBand, VRTRasterBand)
+            require_instance(vBand, VRTRasterBand, 'vBand')
             files.update(set(vBand.sourceFiles()))
         return sorted(list(files))
 
@@ -617,8 +620,8 @@ class VRTRaster(QObject):
             bandIndex = len(self.mBands)
 
         ds = gdal.Open(pathVRT)
-        assert isinstance(ds, gdal.Dataset)
-        assert ds.GetDriver().GetDescription() == 'VRT'
+        require_instance(ds, gdal.Dataset, 'ds')
+        require(lambda: ds.GetDriver().GetDescription() == 'VRT', 'Expected a VRT dataset')
 
         for b in range(ds.RasterCount):
             srcBand = ds.GetRasterBand(b + 1)
@@ -644,8 +647,9 @@ class VRTRaster(QObject):
 
         see https://raw.githubusercontent.com/OSGeo/gdal/master/data/gdalvrt.xsd
         """
-        assert len(self) >= 1, 'VRT needs to define at least 1 band'
-        assert os.path.splitext(pathVRT)[-1].lower() == '.vrt'
+        if len(self) < 1:
+            raise AssertionError('VRT needs to define at least 1 band')
+        require(lambda: os.path.splitext(pathVRT)[-1].lower() == '.vrt', 'Expected a .vrt file')
 
         pathVRT = Path(pathVRT)
         srcLookup = dict()
@@ -660,7 +664,7 @@ class VRTRaster(QObject):
         drvVRT = gdal.GetDriverByName('VRT')
         for i, pathSrc in enumerate(self.sourceRaster()):
             dsSrc = gdal.Open(pathSrc)
-            assert isinstance(dsSrc, gdal.Dataset)
+            require_instance(dsSrc, gdal.Dataset, 'dsSrc')
             band = dsSrc.GetRasterBand(1)
             noData = band.GetNoDataValue()
             if noData and srcNodata is None:
@@ -683,10 +687,12 @@ class VRTRaster(QObject):
                 wops = gdal.WarpOptions(format='VRT',
                                         dstSRS=self.mCrs.toWkt())
                 tmp = gdal.Warp(warpedFileName, dsSrc, options=wops)
-                assert isinstance(tmp, gdal.Dataset), \
-                    f'Failed to warp {dsSrc.GetDescription()} with:\n' + \
-                    f'\tgeoprojection = {dsSrc.GetProjection()}\n' + \
-                    f'\tgeotransformation = {dsSrc.GetGeoTransform()}'
+                if not isinstance(tmp, gdal.Dataset):
+                    raise AssertionError(
+                        f'Failed to warp {dsSrc.GetDescription()} with:\n'
+                        f'\tgeoprojection = {dsSrc.GetProjection()}\n'
+                        f'\tgeotransformation = {dsSrc.GetGeoTransform()}'
+                    )
 
                 # vrtXML = read_vsimem(warpedFileName)
 
@@ -713,7 +719,7 @@ class VRTRaster(QObject):
                 kwds['xRes'] = res.width()
                 kwds['yRes'] = res.height()
             else:
-                assert res in ['highest', 'lowest', 'average']
+                require(lambda: res in ['highest', 'lowest', 'average'], 'Invalid resolution mode')
                 kwds['resolution'] = res
 
             if isinstance(extent, QgsRectangle):
@@ -727,7 +733,7 @@ class VRTRaster(QObject):
             vro = gdal.BuildVRTOptions(separate=True, **kwds)
             with gdal.BuildVRT(path_vsimem_vrt, srcFiles, options=vro) as dsVRTDst:
 
-                assert isinstance(dsVRTDst, gdal.Dataset)
+                require_instance(dsVRTDst, gdal.Dataset, 'dsVRTDst')
 
                 ns, nl = dsVRTDst.RasterXSize, dsVRTDst.RasterYSize
                 gt = dsVRTDst.GetGeoTransform()
@@ -777,10 +783,10 @@ class VRTRaster(QObject):
 
         # 2. build final VRT from scratch
         drvVRT = gdal.GetDriverByName('VRT')
-        assert isinstance(drvVRT, gdal.Driver)
+        require_instance(drvVRT, gdal.Driver, 'drvVRT')
         dsVRTDst = drvVRT.Create(pathVRT.as_posix(), ns, nl, 0, eType=eType)
         # 2.1. set general properties
-        assert isinstance(dsVRTDst, gdal.Dataset)
+        require_instance(dsVRTDst, gdal.Dataset, 'dsVRTDst')
 
         if srs is not None:
             dsVRTDst.SetProjection(srs)
@@ -788,15 +794,18 @@ class VRTRaster(QObject):
 
         # 2.2. add virtual bands
         for i, vBand in enumerate(self.mBands):
-            assert isinstance(vBand, VRTRasterBand)
-            assert dsVRTDst.AddBand(eType, options=['subClass=VRTSourcedRasterBand']) == 0
+            require_instance(vBand, VRTRasterBand, 'vBand')
+            require(
+                lambda: dsVRTDst.AddBand(eType, options=['subClass=VRTSourcedRasterBand']) == 0,
+                'Failed to add sourced VRT band'
+            )
             vrtBandDst = dsVRTDst.GetRasterBand(i + 1)
-            assert isinstance(vrtBandDst, gdal.Band)
+            require_instance(vrtBandDst, gdal.Band, 'vrtBandDst')
             vrtBandDst.SetDescription(vBand.name())
             md = {}
             # add all input sources for this virtual band
             for iSrc, sourceInfo in enumerate(vBand.mSources):
-                assert isinstance(sourceInfo, VRTRasterInputSourceBand)
+                require_instance(sourceInfo, VRTRasterInputSourceBand, 'sourceInfo')
                 bandIndex = sourceInfo.mBandIndex
 
                 # if sourceInfo.mPath not in srcLookup:
@@ -814,7 +823,7 @@ class VRTRaster(QObject):
 
         # check if we get what we like to get
         dsCheck = gdal.Open(pathVRT.as_posix())
-        assert isinstance(dsCheck, gdal.Dataset)
+        require_instance(dsCheck, gdal.Dataset, 'dsCheck')
 
         return dsCheck
 
@@ -860,7 +869,7 @@ def createVirtualBandMosaic(bandFiles, pathVRT):
     vrtDS = gdal.BuildVRT(pathVRT, bandFiles, options=vrtOptions)
     vrtDS.FlushCache()
 
-    assert vrtDS.RasterCount == nb
+    require(lambda: vrtDS.RasterCount == nb, 'Unexpected VRT band count')
     return vrtDS
 
 
@@ -881,7 +890,7 @@ def createVirtualBandStack(bandFiles, pathVRT):
     vrtDS = gdal.BuildVRT(pathVRT, bandFiles, options=vrtOptions)
     vrtDS.FlushCache()
 
-    assert vrtDS.RasterCount == nb
+    require(lambda: vrtDS.RasterCount == nb, 'Unexpected VRT band count')
 
     # copy band metadata from
     for i in range(nb):

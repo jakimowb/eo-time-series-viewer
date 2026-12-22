@@ -2,16 +2,16 @@ import os
 import re
 import webbrowser
 
-from eotimeseriesviewer import DIR_UI, PATH_CONTRIBUTORS
-from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
 from qgis.PyQt.QtCore import Qt, QUrl
 from qgis.PyQt.QtGui import QPixmap
 from qgis.PyQt.QtWidgets import QDialog
 
+from eotimeseriesviewer import DIR_UI, PATH_CONTRIBUTORS
+from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
+
 
 def anchorClicked(url: QUrl):
     """Opens a URL in local browser / mail client"""
-    assert isinstance(url, QUrl)
     webbrowser.open(url.url())
 
 

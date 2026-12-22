@@ -4,6 +4,7 @@ from typing import Union, Optional, Tuple, Type, List, Dict
 from eotimeseriesviewer.tasks import EOTSVTask
 from qgis.core import QgsRasterLayer, QgsMapLayer, QgsVectorTileLayer, QgsVectorLayer, Qgis, QgsRasterFileWriter, \
     QgsVectorFileWriter, QgsApplication
+from eotimeseriesviewer.validation import require_instance
 
 LAYER_CLASSES = dict()
 for layer_class in [QgsRasterLayer, QgsVectorLayer, QgsVectorTileLayer]:
@@ -26,7 +27,7 @@ class LoadMapCanvasLayers(EOTSVTask):
         """
         Keeps a global reference on tasks
         """
-        assert isinstance(task, LoadMapCanvasLayers)
+        require_instance(task, LoadMapCanvasLayers, 'task')
         LoadMapCanvasLayers.tasks.append(task)
 
     @staticmethod
@@ -42,9 +43,9 @@ class LoadMapCanvasLayers(EOTSVTask):
         :param kwds:
         """
         super().__init__()
-        assert isinstance(sources, List)
+        require_instance(sources, List, 'sources')
         for s in sources:
-            assert isinstance(s, dict)
+            require_instance(s, dict, 's')
         self.mSources: List[dict] = sources.copy()
         self.mResults: List[dict] = list()
         self.mErrors: Dict[str, str] = dict()

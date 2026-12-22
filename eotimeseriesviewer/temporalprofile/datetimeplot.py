@@ -25,6 +25,7 @@ from eotimeseriesviewer.qgispluginsupport.qps.plotstyling.plotstyling import Plo
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialPoint
 from eotimeseriesviewer.temporalprofile.plotitems import MapDateRangeItem
 from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileUtils
+from eotimeseriesviewer.validation import require, require_instance
 
 
 class DateTimePlotDataItem(pg.PlotDataItem):
@@ -49,14 +50,14 @@ class DateTimePlotDataItem(pg.PlotDataItem):
         self.mSelectedStyle: Union[None, PlotStyle, Callable] = self.default_selection_style_function
 
     def setSelectedStyle(self, style: Union[None, PlotStyle, Callable]):
-        assert isinstance(style, PlotStyle) or callable(style)
+        require(lambda: isinstance(style, PlotStyle) or callable(style), 'Expected a plot style or callable')
         self.mSelectedStyle = style
 
     def isSelected(self) -> bool:
         return self.mIsSelected
 
     def setSelected(self, selected: bool):
-        assert isinstance(selected, bool)
+        require_instance(selected, bool, 'selected')
         was_selected = self.isSelected()
         self.mIsSelected = selected
 
@@ -159,8 +160,8 @@ class DateTimePlotItem(pg.PlotItem):
                 self.removeItem(d)
 
     def setSelectionTolerance(self, margin: int):
-        assert isinstance(margin, int)
-        assert margin >= 0
+        require_instance(margin, int, 'margin')
+        require(lambda: margin >= 0, 'Margin cannot be negative')
         self.mSelectionTolerance = margin
         for item in self.items:
             if item.curveClickable():
@@ -263,7 +264,7 @@ class DateTimeViewBox(pg.ViewBox):
     sigXAxisUnitChanged = pyqtSignal(str)
 
     def setXAxisUnit(self, unit):
-        assert unit in ['date', 'doy']
+        require(lambda: unit in ['date', 'doy'], 'Unknown date unit')
         old = self.mXAxisUnit
         self.mXAxisUnit = unit
         if old != self.mXAxisUnit:
@@ -289,7 +290,7 @@ class DateTimeViewBox(pg.ViewBox):
             self.setXRange(t0, t1)
 
     def updateCurrentDate(self, dtg: QDateTime):
-        assert isinstance(dtg, QDateTime)
+        require_instance(dtg, QDateTime, 'dtg')
         self.mCurrentDate = dtg
         # print(f'# Update actionMovetoDate: {dtg.toString(Qt.ISODate)}')
         self.mActionMoveToDate.setData(dtg)
@@ -317,7 +318,7 @@ def copyProfiles(pdis: List[DateTimePlotDataItem], mode: str):
     :param mode:
     :return:
     """
-    assert mode in ['csv', 'json', 'tp_json']
+    require(lambda: mode in ['csv', 'json', 'tp_json'], 'Unknown profile export format')
 
     text = None
     if mode == 'tp_json':
@@ -457,7 +458,7 @@ class DateTimePlotWidget(pg.PlotWidget):
         pi.addItem(self.mCrosshairLineH, ignoreBounds=True)
         pi.addItem(self.mMapDateRangeItem, ignoreBounds=True)
 
-        assert isinstance(self.scene(), pg.GraphicsScene)
+        require_instance(self.scene(), pg.GraphicsScene, 'self.scene()')
         self.mSignalProxyMouseMoved = pg.SignalProxy(self.scene().sigMouseMoved, rateLimit=60, slot=self.onMouseMoved2D)
         self.mHoveredPositions: Dict[str, List[Tuple[DateTimePlotDataItem, SpotItem]]] = dict()
         self.mClickedPositions: Dict[Tuple, Tuple[DateTimePlotDataItem, int]] = dict()
@@ -647,7 +648,7 @@ class DateTimePlotWidget(pg.PlotWidget):
         plotItem = self.getPlotItem()
 
         vb = plotItem.vb
-        assert isinstance(vb, DateTimeViewBox)
+        require_instance(vb, DateTimeViewBox, 'vb')
         if plotItem.sceneBoundingRect().contains(pos) and self.underMouse():
             mousePoint = vb.mapSceneToView(pos)
             x = mousePoint.x()

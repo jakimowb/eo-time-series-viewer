@@ -16,6 +16,7 @@ from qgis.gui import QgsCodeEditorPython, QgsMessageBar
 from eotimeseriesviewer.dateparser import ImageDateUtils
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
 from eotimeseriesviewer.temporalprofile.profilecode import run_profile_code
+from eotimeseriesviewer.validation import require_instance
 
 
 def dpdiInputData(pdi: PlotDataItem) -> dict[str, Any]:
@@ -72,7 +73,7 @@ class DPDIController(QObject):
             self.visibilityChanged.emit(self.mShow)
 
     def createDerivedPlotDataItems(self, pdi: PlotDataItem) -> List[PlotDataItem]:
-        assert isinstance(pdi, PlotDataItem)
+        require_instance(pdi, PlotDataItem, 'pdi')
         """
         Creates one (or more) PlotDataItems relating to the input PlotDataItem ``pdi``,
         using the function set by `setFunction(func)`
@@ -494,7 +495,7 @@ class DPDIControllerSettingsDialog(QDialog):
     def __init__(self, model: DPDIControllerModel, udf_folder: Union[str, Path, None] = None, parent=None):
         super().__init__(parent)
 
-        assert isinstance(model, DPDIControllerModel)
+        require_instance(model, DPDIControllerModel, 'model')
 
         UI_DIR = Path(__file__).parent
 
@@ -520,7 +521,7 @@ class DPDIControllerSettingsDialog(QDialog):
         self.actionSaveUDF.triggered.connect(self.saveUDF)
 
         self.mTabWidget: QTabWidget
-        assert isinstance(self.mTabWidget, QTabWidget)
+        require_instance(self.mTabWidget, QTabWidget, 'self.mTabWidget')
         self.mUDFFolder: Optional[Path] = None
         self.mCodeWidgets: List[DPDIControllerSettingsWidget] = []
 
@@ -640,7 +641,7 @@ class DPDIControllerSettingsDialog(QDialog):
     def updateModel(self, model: Optional[DPDIControllerModel] = None):
         if model is None:
             model = self.mModel
-        assert isinstance(model, DPDIControllerModel)
+        require_instance(model, DPDIControllerModel, 'model')
         model.clearController()
         model.setShowSelectedOnly(self.showSelectedOnly())
 
@@ -686,7 +687,7 @@ class DPDIControllerSettingsDialog(QDialog):
             self.addControllerSettingsWidget(w)
 
     def addControllerSettingsWidget(self, w: DPDIControllerSettingsWidget):
-        assert isinstance(w, DPDIControllerSettingsWidget)
+        require_instance(w, DPDIControllerSettingsWidget, 'w')
         w.nameChanged.connect(self.onNameChanged)
         idx = self.mTabWidget.addTab(w, w.name())
         self.mCodeWidgets.append(w)
@@ -746,7 +747,7 @@ class DPDIControllerSettingsDialog(QDialog):
         :param w:
         :return:
         """
-        assert isinstance(w, DPDIControllerSettingsWidget)
+        require_instance(w, DPDIControllerSettingsWidget, 'w')
         if w in self.mCodeWidgets:
             self.mTabWidget.removeTab(self.mTabWidget.indexOf(w))
             self.mCodeWidgets.remove(w)

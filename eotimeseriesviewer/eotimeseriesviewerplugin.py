@@ -28,6 +28,7 @@ from eotimeseriesviewer import TITLE
 from qgis.PyQt.QtCore import QCoreApplication
 from qgis.PyQt.QtWidgets import QAction, QApplication
 from qgis.gui import QgisInterface
+from eotimeseriesviewer.validation import require_instance
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +56,7 @@ class EOTimeSeriesViewerPlugin:
     def initGui(self):
         self.mToolbarActions: List[QAction] = []
         from qgis.utils import iface
-        assert isinstance(self.iface, QgisInterface)
+        require_instance(self.iface, QgisInterface, 'self.iface')
 
         import eotimeseriesviewer
 

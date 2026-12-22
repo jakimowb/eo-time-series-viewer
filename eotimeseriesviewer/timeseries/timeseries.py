@@ -44,6 +44,7 @@ from qgis.PyQt.QtXml import QDomDocument
 from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDateTimeRange, \
     QgsRasterLayer, QgsRectangle, QgsTask, QgsProcessingFeedback, QgsProcessingMultiStepFeedback, \
     QgsTaskManager, QgsProviderSublayerDetails, QgsSpatialIndex
+from eotimeseriesviewer.validation import require, require_instance
 
 logger = logging.getLogger(__name__)
 gdal.SetConfigOption('VRT_SHARED_SOURCE', '0')  # !important. really. do not change this.
@@ -63,11 +64,11 @@ LUT_WAVELENGTH_UNITS[r'decimeters'] = r'dm'
 
 def transformGeometry(geom, crsSrc, crsDst, trans=None):
     if trans is None:
-        assert isinstance(crsSrc, QgsCoordinateReferenceSystem)
-        assert isinstance(crsDst, QgsCoordinateReferenceSystem)
+        require_instance(crsSrc, QgsCoordinateReferenceSystem, 'crsSrc')
+        require_instance(crsDst, QgsCoordinateReferenceSystem, 'crsDst')
         return transformGeometry(geom, None, None, trans=QgsCoordinateTransform(crsSrc, crsDst))
     else:
-        assert isinstance(trans, QgsCoordinateTransform)
+        require_instance(trans, QgsCoordinateTransform, 'trans')
         return trans.transform(geom)
 
 
@@ -86,8 +87,8 @@ METRIC_EXPONENTS['kilometers'] = METRIC_EXPONENTS['km']
 
 
 def convertMetricUnit(value, u1, u2):
-    assert u1 in METRIC_EXPONENTS.keys()
-    assert u2 in METRIC_EXPONENTS.keys()
+    require(lambda: u1 in METRIC_EXPONENTS.keys(), 'Unknown source unit')
+    require(lambda: u2 in METRIC_EXPONENTS.keys(), 'Unknown target unit')
 
     e1 = METRIC_EXPONENTS[u1]
     e2 = METRIC_EXPONENTS[u2]
@@ -107,7 +108,7 @@ def getDS(pathOrDataset) -> Optional[gdal.Dataset]:
         return pathOrDataset
     elif isinstance(pathOrDataset, str):
         ds = gdal.Open(pathOrDataset)
-        assert isinstance(ds, gdal.Dataset)
+        require_instance(ds, gdal.Dataset, 'ds')
         return ds
     else:
         return None
@@ -198,7 +199,7 @@ class TimeSeries(QAbstractItemModel):
         :type date_of_interest:
         :param ext: SpatialExtent
         """
-        assert isinstance(ext, SpatialExtent)
+        require_instance(ext, SpatialExtent, 'ext')
 
         sources = list(self.sources())
 
@@ -262,7 +263,7 @@ class TimeSeries(QAbstractItemModel):
             nb, px_size_x, px_size_y, dt, wl, wlu, name = sensorIDtoProperties(sensorID)
 
         elif isinstance(sensorID, tuple):
-            assert len(sensorID) == 7
+            require(lambda: len(sensorID) == 7, 'Expected seven sensor ID components')
             nb, px_size_x, px_size_y, dt, wl, wlu, name = sensorID
         else:
             raise NotImplementedError()
@@ -294,7 +295,7 @@ class TimeSeries(QAbstractItemModel):
         :param sensor_id: str, sensor id
         :return: SensorInstrument
         """
-        assert isinstance(sensor_id, str)
+        require_instance(sensor_id, str, 'sensor_id')
 
         nb, px_size_x, px_size_y, dt, wl, wlu, name = sensorIDtoProperties(sensor_id)
 
@@ -393,9 +394,9 @@ class TimeSeries(QAbstractItemModel):
         """
         if isinstance(path, str):
             path = Path(path)
-        assert isinstance(path, Path)
+        require_instance(path, Path, 'path')
 
-        assert path.suffix in ['.csv', '.txt', '.json']
+        require(lambda: path.suffix in ['.csv', '.txt', '.json'], 'Unsupported time series file extension')
 
         to_write = None
 
@@ -404,7 +405,7 @@ class TimeSeries(QAbstractItemModel):
             lines.append('#Time series definition file: {}'.format(np.datetime64('now').astype(str)))
             lines.append('#<image path>')
             for TSD in self:
-                assert isinstance(TSD, TimeSeriesDate)
+                require_instance(TSD, TimeSeriesDate, 'TSD')
                 for TSS in TSD:
                     uri = TSS.source()
                     if relative_path:
@@ -446,7 +447,7 @@ class TimeSeries(QAbstractItemModel):
         """
         extent = None
         for i, tsd in enumerate(self.mTSDs.values()):
-            assert isinstance(tsd, TimeSeriesDate)
+            require_instance(tsd, TimeSeriesDate, 'tsd')
             ext = tsd.spatialExtent(crs=crs)
             if isinstance(extent, SpatialExtent):
                 extent = extent.combineExtentWith(ext)
@@ -605,7 +606,7 @@ class TimeSeries(QAbstractItemModel):
             sensors = [sensors]
         added_sensors = []
         for sensor in sensors:
-            assert isinstance(sensor, SensorInstrument)
+            require_instance(sensor, SensorInstrument, 'sensor')
 
             if sensor not in self.mSensors:
                 self._connectSensor(sensor)
@@ -662,7 +663,7 @@ class TimeSeries(QAbstractItemModel):
         :param sensor: SensorInstrument
         :return: SensorInstrument or none, if sensor was not defined in the TimeSeries
         """
-        assert isinstance(sensor, SensorInstrument)
+        require_instance(sensor, SensorInstrument, 'sensor')
         if sensor in self.mSensors:
             uri_to_remove = [uri for uri, s in self.mTSS2Sensor.items() if sensor == s]
             self.beginResetModel()
@@ -730,7 +731,7 @@ class TimeSeries(QAbstractItemModel):
 
             if runAsync:
                 tm: QgsTaskManager = QgsApplication.taskManager()
-                assert isinstance(tm, QgsTaskManager)
+                require_instance(tm, QgsTaskManager, 'tm')
                 tm.addTask(qgsTask)
             else:
                 qgsTask.run_serial()
@@ -770,7 +771,7 @@ class TimeSeries(QAbstractItemModel):
         if isinstance(tss, TimeSeriesSource):
             tss = [tss]
         else:
-            assert isinstance(tss, list)
+            require_instance(tss, list, 'tss')
 
         tss = [TimeSeriesSource.fromMap(d) if isinstance(d, dict) else d for d in tss]
 
@@ -784,7 +785,7 @@ class TimeSeries(QAbstractItemModel):
         self.beginResetModel()
 
         for t in tss:
-            assert isinstance(t, TimeSeriesSource)
+            require_instance(t, TimeSeriesSource, 't')
             uri = t.source()
             if uri in self.mTSS:
                 continue
@@ -831,7 +832,7 @@ class TimeSeries(QAbstractItemModel):
         :param mode: TimeSeriesViewer:DateTimePrecision
         :return:
         """
-        assert isinstance(mode, DateTimePrecision)
+        require_instance(mode, DateTimePrecision, 'mode')
         # all_sources = list(self.mTSS.values())
         self.beginResetModel()
         self._clear()
@@ -848,8 +849,9 @@ class TimeSeries(QAbstractItemModel):
         :param flags:
         :return:
         """
-        assert isinstance(flags, SensorMatching)
-        assert bool(flags & SensorMatching.PX_DIMS), 'SensorMatching flags PX_DIMS needs to be set'
+        require_instance(flags, SensorMatching, 'flags')
+        if not bool(flags & SensorMatching.PX_DIMS):
+            raise AssertionError('SensorMatching flags PX_DIMS needs to be set')
         self.mSensorMatchingFlags = flags
 
     def sourceUris(self) -> List[str]:
@@ -859,7 +861,7 @@ class TimeSeries(QAbstractItemModel):
         """
         uris = []
         for tsd in self:
-            assert isinstance(tsd, TimeSeriesDate)
+            require_instance(tsd, TimeSeriesDate, 'tsd')
             uris.extend(tsd.sourceUris())
         return uris
 
@@ -885,7 +887,7 @@ class TimeSeries(QAbstractItemModel):
         return '\n'.join(info)
 
     def headerData(self, section, orientation, role):
-        assert isinstance(section, int)
+        require_instance(section, int, 'section')
 
         if orientation == Qt.Orientation.Horizontal:
             if role == Qt.ItemDataRole.DisplayRole:
@@ -962,7 +964,7 @@ class TimeSeries(QAbstractItemModel):
         if parent is None:
             parent = self.mRootIndex
         else:
-            assert isinstance(parent, QModelIndex)
+            require_instance(parent, QModelIndex, 'parent')
 
         if parent == self.mRootIndex:
             return self.createIndex(row, column, self[row])
@@ -1102,7 +1104,7 @@ class TimeSeries(QAbstractItemModel):
         :param role: Qt.ItemRole
         :return: object
         """
-        assert isinstance(index, QModelIndex)
+        require_instance(index, QModelIndex, 'index')
         if not index.isValid():
             return None
 
@@ -1258,7 +1260,7 @@ class TimeSeries(QAbstractItemModel):
         return tsds[i]
 
     def flags(self, index):
-        assert isinstance(index, QModelIndex)
+        require_instance(index, QModelIndex, 'index')
         if not index.isValid():
             return Qt.ItemFlag.NoItemFlags
 
@@ -1269,7 +1271,7 @@ class TimeSeries(QAbstractItemModel):
 
 
 def getSpatialPropertiesFromDataset(ds):
-    assert isinstance(ds, gdal.Dataset)
+    require_instance(ds, gdal.Dataset, 'ds')
 
     nb = ds.RasterCount
     nl = ds.RasterYSize
@@ -1304,7 +1306,7 @@ def extractWavelengthsFromGDALMetaData(ds: gdal.Dataset) -> (list, str):
     wl = []
     for b in range(ds.RasterCount):
         band = ds.GetRasterBand(b + 1)
-        assert isinstance(band, gdal.Band)
+        require_instance(band, gdal.Band, 'band')
         domains = band.GetMetadataDomainList()
         if not isinstance(domains, list):
             continue
@@ -1372,7 +1374,7 @@ def extractWavelengthsFromDIMAPXML(ds: gdal.Dataset, dom: QDomDocument) -> (list
     :return: (list of wavelengths, str wavelength unit)
     """
     # DIMAP XML metadata?
-    assert isinstance(dom, QDomDocument)
+    require_instance(dom, QDomDocument, 'dom')
     nodes = dom.elementsByTagName('Band_Spectral_Range')
     if nodes.count() > 0:
         candidates = []

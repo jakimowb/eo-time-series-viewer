@@ -12,6 +12,7 @@ from qgis.PyQt.QtCore import pyqtSignal, QDateTime
 from qgis.core import Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCoordinateTransformContext, \
     QgsProject, QgsRasterBandStats, QgsRasterLayer, QgsRectangle, QgsTask
 from qgis.core import QgsRasterDataProvider, QgsPointXY
+from eotimeseriesviewer.validation import require, require_instance
 
 EMPTY_STATS: QgsRasterBandStats = QgsRasterBandStats()
 
@@ -136,10 +137,10 @@ class TimeSeriesFindOverlapSubTask(QgsTask):
                  progress_interval: int = 5,
                  sample_size: int = 16):
         super().__init__(flags=QgsTask.Flag.CancelWithoutPrompt)
-        assert isinstance(extent, QgsRectangle)
-        assert isinstance(crs, QgsCoordinateReferenceSystem)
-        assert isinstance(sources, list)
-        assert isinstance(sample_size, int) and sample_size > 0
+        require_instance(extent, QgsRectangle, 'extent')
+        require_instance(crs, QgsCoordinateReferenceSystem, 'crs')
+        require_instance(sources, list, 'sources')
+        require(lambda: isinstance(sample_size, int) and sample_size > 0, 'Sample size must be a positive integer')
 
         self.progress_interval = progress_interval
         self.extent = extent
@@ -180,8 +181,8 @@ class TimeSeriesFindOverlapSubTask(QgsTask):
                 intersections.clear()
                 t0 = datetime.datetime.now()
 
-        assert len(intersections) == 0
-        assert len(self.intersections) == len(self.sources)
+        require(lambda: len(intersections) == 0, 'Unprocessed intersections remain')
+        require(lambda: len(self.intersections) == len(self.sources), 'Expected one intersection per source')
         self.executed.emit(True, self.intersections)
         return True
 
@@ -214,8 +215,8 @@ class TimeSeriesFindOverlapTask(EOTSVTask):
 
         super().__init__(description=description,
                          flags=QgsTask.Flag.CancelWithoutPrompt | QgsTask.Flag.Silent)
-        assert sample_size >= 1
-        assert isinstance(extent, SpatialExtent)
+        require(lambda: sample_size >= 1, 'Sample size must be positive')
+        require_instance(extent, SpatialExtent, 'extent')
 
         sources = list(time_series_sources)
 
@@ -299,7 +300,7 @@ class TimeSeriesLoadingSubTask(QgsTask):
                  progress_interval: int = 5,
                  report_block_size: int = 25, **kwds):
         super().__init__(*args, **kwds)
-        assert 0 < report_block_size
+        require(lambda: 0 < report_block_size, 'Report block size must be positive')
         self.report_block_size = report_block_size
         self.sources = [str(s) for s in sources]
         self.progress_interval = progress_interval
@@ -322,7 +323,8 @@ class TimeSeriesLoadingSubTask(QgsTask):
 
             try:
                 tss = TimeSeriesSource.create(source)
-                assert isinstance(tss, TimeSeriesSource), f'Unable to open {source} as TimeSeriesSource'
+                if not isinstance(tss, TimeSeriesSource):
+                    raise AssertionError(f'Unable to open {source} as TimeSeriesSource')
                 # self.mSources.append(tss)
                 self.valid_sources.append(tss)
                 block.append(tss)
@@ -366,7 +368,7 @@ class TimeSeriesLoadingTask(EOTSVTask):
         super().__init__(description=description,
                          flags=QgsTask.Flag.Silent | QgsTask.Flag.CanCancel | QgsTask.Flag.CancelWithoutPrompt)
 
-        assert progress_interval >= 1
+        require(lambda: progress_interval >= 1, 'Progress interval must be positive')
 
         n_badge = math.ceil(len(files) / n_threads)
 
@@ -396,7 +398,7 @@ class TimeSeriesLoadingTask(EOTSVTask):
 
     def run(self) -> bool:
         for subTask in self._sub_tasks:
-            assert isinstance(subTask, TimeSeriesLoadingSubTask)
+            require_instance(subTask, TimeSeriesLoadingSubTask, 'subTask')
             self.mInvalidSources.extend(subTask.invalid_sources)
             self.mValidSources.extend(subTask.valid_sources)
         self.executed.emit(True, self)

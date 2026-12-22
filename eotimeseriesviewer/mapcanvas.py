@@ -61,6 +61,8 @@ from .settings.settings import EOTSVSettingsManager
 from .timeseries.source import TimeSeriesDate, TimeSeriesSource
 from .utils import copyMapLayerStyle, layerStyleString, setLayerStyleString
 
+from eotimeseriesviewer.validation import require, require_instance
+
 KEY_LAST_CLICKED = 'LAST_CLICKED'
 
 STYLE_CATEGORIES = QgsMapLayer.StyleCategory.Symbology | QgsMapLayer.StyleCategory.Rendering
@@ -85,7 +87,7 @@ class MapLoadingInfoItem(QgsMapCanvasItem):
     PROGRESS_TIMER.start(100)
 
     def __init__(self, mapCanvas):
-        assert isinstance(mapCanvas, QgsMapCanvas)
+        require_instance(mapCanvas, QgsMapCanvas, 'mapCanvas')
         super(MapLoadingInfoItem, self).__init__(mapCanvas)
         self.mCanvas = mapCanvas
         self.mProgressConnection = None
@@ -132,7 +134,7 @@ class MapCanvasInfoItem(QgsMapCanvasItem):
     """
 
     def __init__(self, mapCanvas):
-        assert isinstance(mapCanvas, QgsMapCanvas)
+        require_instance(mapCanvas, QgsMapCanvas, 'mapCanvas')
         super(MapCanvasInfoItem, self).__init__(mapCanvas)
         self.mCanvas = mapCanvas
 
@@ -163,7 +165,7 @@ class MapCanvasInfoItem(QgsMapCanvasItem):
             self.mInfoText[alignment] = str(text)
 
     def setTextFormat(self, fmt: QgsTextFormat):
-        assert isinstance(fmt, QgsTextFormat)
+        require_instance(fmt, QgsTextFormat, 'fmt')
         self.mTextFormat = fmt
         self.updateCanvas()
 
@@ -221,7 +223,7 @@ class MapCanvasInfoItem(QgsMapCanvasItem):
         # rect = self.mCanvas.extent().toRectF()
 
         textFormat = self.mTextFormat
-        assert isinstance(textFormat, QgsTextFormat)
+        require_instance(textFormat, QgsTextFormat, 'textFormat')
         th = r.textHeight(context, textFormat, text, Qgis.TextLayoutMode.Rectangle)
         # tw = r.textWidth(context, textFormat, text)
 
@@ -381,7 +383,7 @@ def source_id(layer: QgsMapLayer) -> str:
     Returns the source string of a QgsMapLayer.
     If defined, the "eotsv/sourceid" value is returned from the custom properties.
     """
-    assert isinstance(layer, QgsMapLayer)
+    require_instance(layer, QgsMapLayer, 'layer')
 
     sid = layer.customProperty(KEY_SOURCE_ID, defaultValue=None)
     if sid:
@@ -516,7 +518,7 @@ class MapCanvas(QgsMapCanvas):
         """
         from eotimeseriesviewer.mapvisualization import MapView
 
-        assert isinstance(mapView, MapView)
+        require_instance(mapView, MapView, 'mapView')
 
         self.mMapView = mapView
         self.mInfoItem.setTextFormat(mapView.mapTextFormat())
@@ -597,7 +599,7 @@ class MapCanvas(QgsMapCanvas):
         Sets the SpatialCenter
         :param center: SpatialPoint
         """
-        assert isinstance(center, SpatialPoint)
+        require_instance(center, SpatialPoint, 'center')
         center = center.toCrs(self.crs())
         self.setCenter(center)
 
@@ -606,7 +608,7 @@ class MapCanvas(QgsMapCanvas):
         Changes the map-canvas size
         :param size: QSize
         """
-        assert isinstance(size, QSize)
+        require_instance(size, QSize, 'size')
         if self.size() != size:
             super(MapCanvas, self).setFixedSize(size)
 
@@ -616,7 +618,7 @@ class MapCanvas(QgsMapCanvas):
         :param crs:
         :return:
         """
-        assert isinstance(crs, QgsCoordinateReferenceSystem)
+        require_instance(crs, QgsCoordinateReferenceSystem, 'crs')
         if self.crs() != crs:
             self.setDestinationCrs(crs)
 
@@ -633,7 +635,10 @@ class MapCanvas(QgsMapCanvas):
         :param mapLayers:
         """
         for layer in mapLayers:
-            assert not isinstance(layer.dataProvider(), SensorMockupDataProvider)
+            require(
+                lambda: not isinstance(layer.dataProvider(), SensorMockupDataProvider),
+                'Canvas layers cannot use a mock sensor provider'
+            )
 
         self.project().addMapLayers(mapLayers)
         super(MapCanvas, self).setLayers(mapLayers)
@@ -807,7 +812,7 @@ class MapCanvas(QgsMapCanvas):
 
             # update the list of sources that should be shown
             for legend_lyr in self.legendLayers():
-                assert isinstance(legend_lyr, QgsMapLayer)
+                require_instance(legend_lyr, QgsMapLayer, 'legend_lyr')
 
                 if lyr := canvas_layers_by_id.get(legend_lyr.id(), None):
                     canvas_layer_new.append(lyr)
@@ -892,7 +897,7 @@ class MapCanvas(QgsMapCanvas):
         if lyr is None:
             lyr = self.sender()
 
-        assert isinstance(lyr, QgsRasterLayer)
+        require_instance(lyr, QgsRasterLayer, 'lyr')
         sid = sensorIDFromLayer(lyr)
         if sid:
             masterLyr = self.mapView().sensorProxyLayer(sid)
@@ -909,7 +914,7 @@ class MapCanvas(QgsMapCanvas):
             self.mCrosshairItem.crosshairStyle.setShow(False)
             self.mCrosshairItem.update()
         else:
-            assert isinstance(crosshairStyle, CrosshairStyle)
+            require_instance(crosshairStyle, CrosshairStyle, 'crosshairStyle')
             self.mCrosshairItem.setCrosshairStyle(crosshairStyle)
 
         # if emitSignal:
@@ -979,14 +984,14 @@ class MapCanvas(QgsMapCanvas):
         :param pos: Map mouse event or canvas pixel position.
         :return: QMenu
         """
-        assert isinstance(menu, QMenu)
+        require_instance(menu, QMenu, 'menu')
         menu.setToolTipsVisible(True)
 
         if isinstance(pos, QgsMapMouseEvent):
             pointGeo = pos.mapPoint()
         else:
             pointGeo = self.mapSettings().mapToPixel().toMapCoordinates(pos.x(), pos.y())
-        assert isinstance(pointGeo, QgsPointXY)
+        require_instance(pointGeo, QgsPointXY, 'pointGeo')
 
         tsd = self.tsd()
 
@@ -1162,7 +1167,7 @@ class MapCanvas(QgsMapCanvas):
             action.setToolTip('Sends {} source URI(s) to the clipboard.'.format(len(tsd)))
 
             extent = self.extent()
-            assert isinstance(extent, QgsRectangle)
+            require_instance(extent, QgsRectangle, 'extent')
             action = m.addAction('Extent')
             action.triggered.connect(lambda _, _extent=extent: QApplication.clipboard().setText(_extent.toString()))
             action.setToolTip('Sends the map extent to the clipboard.')
@@ -1331,7 +1336,7 @@ class MapCanvas(QgsMapCanvas):
         iface = qgis.utils.iface
         if isinstance(iface, QgisInterface):
             grpNode = iface.layerTreeView().currentGroupNode()
-            assert isinstance(grpNode, QgsLayerTreeGroup)
+            require_instance(grpNode, QgsLayerTreeGroup, 'grpNode')
             for layer in mapLayers:
                 if isinstance(layer, QgsRasterLayer):
                     lqgis = iface.addRasterLayer(layer.source(), layer.name())
@@ -1388,7 +1393,7 @@ class MapCanvas(QgsMapCanvas):
         if not isinstance(extent, SpatialExtent):
             return False
 
-        assert isinstance(dp, QgsRasterDataProvider)
+        require_instance(dp, QgsRasterDataProvider, 'dp')
 
         def getCE(band) -> Optional[QgsContrastEnhancement]:
 
@@ -1486,7 +1491,7 @@ class MapCanvas(QgsMapCanvas):
         Sets the SpatialExtent to be shown. Keeps the CRS.
         :param spatialExtent: SpatialExtent
         """
-        assert isinstance(spatialExtent, SpatialExtent)
+        require_instance(spatialExtent, SpatialExtent, 'spatialExtent')
 
         se = spatialExtent.toCrs(self.crs())
         if isinstance(se, SpatialExtent) and self.spatialExtent() != se:
@@ -1526,7 +1531,7 @@ class MapCanvas(QgsMapCanvas):
 class CanvasBoundingBoxItem(QgsGeometryRubberBand):
 
     def __init__(self, mapCanvas):
-        assert isinstance(mapCanvas, QgsMapCanvas)
+        require_instance(mapCanvas, QgsMapCanvas, 'mapCanvas')
         super(CanvasBoundingBoxItem, self).__init__(mapCanvas)
 
         self.canvas = mapCanvas
@@ -1536,8 +1541,8 @@ class CanvasBoundingBoxItem(QgsGeometryRubberBand):
         self.setIconType(QgsGeometryRubberBand.IconType.ICON_NONE)
 
     def connectCanvas(self, canvas):
-        assert isinstance(canvas, QgsMapCanvas)
-        assert canvas != self.canvas
+        require_instance(canvas, QgsMapCanvas, 'canvas')
+        require(lambda: canvas != self.canvas, 'Expected a different canvas')
         if canvas not in self.mCanvasExtents.keys():
             self.mCanvasExtents[canvas] = None
             canvas.extentsChanged.connect(lambda: self.onExtentsChanged(canvas))
@@ -1548,13 +1553,13 @@ class CanvasBoundingBoxItem(QgsGeometryRubberBand):
         self.mCanvasExtents.pop(canvas)
 
     def onExtentsChanged(self, canvas):
-        assert isinstance(canvas, QgsMapCanvas)
+        require_instance(canvas, QgsMapCanvas, 'canvas')
 
         ext = SpatialExtent.fromMapCanvas(canvas)
         ext = ext.toCrs(self.canvas.mapSettings().destinationCrs())
 
         geom = QgsPolygon()
-        assert geom.fromWkt(ext.asWktPolygon())
+        require(lambda: geom.fromWkt(ext.asWktPolygon()), 'Failed to create extent geometry')
 
         self.mCanvasExtents[canvas] = (ext, geom)
         self.refreshExtents()
@@ -1582,9 +1587,9 @@ class CanvasBoundingBoxItem(QgsGeometryRubberBand):
                 painter.drawText(ULpx, txt)
 
     def setShow(self, b):
-        assert isinstance(b, bool)
+        require_instance(b, bool, 'b')
         self.mShow = b
 
     def setShowTitles(self, b):
-        assert isinstance(b, bool)
+        require_instance(b, bool, 'b')
         self.mShowTitles = b

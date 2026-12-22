@@ -14,6 +14,7 @@ from qgis.PyQt.QtWidgets import QAbstractItemView, QAction, QMainWindow, QMenu, 
 from qgis.PyQt.QtWidgets import QHeaderView
 from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsProject
 from qgis.gui import QgisInterface, QgsDockWidget
+from eotimeseriesviewer.validation import require_instance
 
 
 class TimeSeriesTreeView(QTreeView):
@@ -216,7 +217,7 @@ class TimeSeriesWidget(QMainWindow):
         loadUi(DIR_UI / 'timeserieswidget.ui', self)
 
         self.mTimeSeriesTreeView: TimeSeriesTreeView
-        assert isinstance(self.mTimeSeriesTreeView, TimeSeriesTreeView)
+        require_instance(self.mTimeSeriesTreeView, TimeSeriesTreeView, 'self.mTimeSeriesTreeView')
         self.mTimeSeries: TimeSeries = None
         self.mTSProxyModel: TimeSeriesFilterModel = TimeSeriesFilterModel()
         self.mSelectionModel = None
@@ -265,10 +266,10 @@ class TimeSeriesWidget(QMainWindow):
 
     def moveToDate(self, tsd: TimeSeriesDate):
         tstv = self.timeSeriesTreeView()
-        assert isinstance(tstv, TimeSeriesTreeView)
-        assert isinstance(self.mTSProxyModel, QSortFilterProxyModel)
+        require_instance(tstv, TimeSeriesTreeView, 'tstv')
+        require_instance(self.mTSProxyModel, QSortFilterProxyModel, 'self.mTSProxyModel')
 
-        assert isinstance(self.mTimeSeries, TimeSeries)
+        require_instance(self.mTimeSeries, TimeSeries, 'self.mTimeSeries')
         idxSrc = self.mTimeSeries.tsdToIdx(tsd)
 
         if isinstance(idxSrc, QModelIndex):

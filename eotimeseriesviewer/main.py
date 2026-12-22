@@ -78,6 +78,7 @@ from eotimeseriesviewer.timeseries.timeseries import TimeSeries, \
 from eotimeseriesviewer.timeseries.widgets import TimeSeriesDock, TimeSeriesTreeView, TimeSeriesWidget
 from eotimeseriesviewer.utils import fixMenuButtons
 from eotimeseriesviewer.vectorlayertools import EOTSVVectorLayerTools
+from eotimeseriesviewer.validation import require, require_instance
 
 logger = logging.getLogger(__name__)
 
@@ -199,7 +200,7 @@ class EOTimeSeriesViewerUI(QMainWindow):
         :return: QAction
         """
 
-        assert isinstance(a, QAction)
+        require_instance(a, QAction, 'a')
         if a not in self.mMapToolActions:
             self.mMapToolActions.append(a)
         a.setCheckable(True)
@@ -212,13 +213,13 @@ class EOTimeSeriesViewerUI(QMainWindow):
         :param b:
         :param action:
         """
-        assert isinstance(action, QAction)
+        require_instance(action, QAction, 'action')
         otherActions = [a for a in self.mMapToolActions if a != action]
 
         # enable / disable the other maptool actions
         if b is True:
             for a in otherActions:
-                assert isinstance(a, QAction)
+                require_instance(a, QAction, 'a')
                 a.setChecked(False)
 
         else:
@@ -389,7 +390,8 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         QgisInterface.__init__(self)
         # QApplication.processEvents()
 
-        assert EOTimeSeriesViewer.instance() is None, 'EOTimeSeriesViewer instance already exists.'
+        if EOTimeSeriesViewer.instance() is not None:
+            raise AssertionError('EOTimeSeriesViewer instance already exists.')
         EOTimeSeriesViewer._instance = self
         self.ui = EOTimeSeriesViewerUI()
 
@@ -423,14 +425,14 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         tswidget: TimeSeriesWidget = self.ui.dockTimeSeries.timeSeriesWidget()
         mw: MapWidget = self.ui.mMapWidget
 
-        assert isinstance(mvd, MapViewDock)
-        assert isinstance(mw, MapWidget)
-        assert isinstance(tswidget, TimeSeriesWidget)
+        require_instance(mvd, MapViewDock, 'mvd')
+        require_instance(mw, MapWidget, 'mw')
+        require_instance(tswidget, TimeSeriesWidget, 'tswidget')
 
         self.ui.sigAboutToBeClosed.connect(self.beforeClose)
 
         import qgis.utils
-        assert isinstance(qgis.utils.iface, QgisInterface)
+        require_instance(qgis.utils.iface, QgisInterface, 'qgis.utils.iface')
         QgsProject.instance().layersWillBeRemoved.connect(self.onLayersWillBeRemoved)
         QgsApplication.instance().messageLog().messageReceived.connect(self.logMessage)
 
@@ -490,7 +492,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         mw.sigFilesDropped.connect(self.addTimeSeriesImages)
         self.ui.optionSyncMapCenter.toggled.connect(self.mapWidget().setSyncWithQGISMapCanvas)
         tb = self.ui.toolBarTimeControl
-        assert isinstance(tb, QToolBar)
+        require_instance(tb, QToolBar, 'tb')
         tb.addAction(mw.actionFirstDate)
         tb.addAction(mw.actionBackwardFast)
         tb.addAction(mw.actionBackward)
@@ -499,7 +501,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         tb.addAction(mw.actionLastDate)
 
         tstv: TimeSeriesTreeView = tswidget.timeSeriesTreeView()
-        assert isinstance(tstv, TimeSeriesTreeView)
+        require_instance(tstv, TimeSeriesTreeView, 'tstv')
         tstv.sigMoveToDate.connect(self.setCurrentDate)
         tstv.sigMoveToSource.connect(self.setCurrentSource)
         tstv.sigMoveToExtent.connect(self.setSpatialExtent)
@@ -510,8 +512,8 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         self.ui.actionLockMapPanelSize.toggled.connect(self.lockCentralWidgetSize)
 
         def initMapToolAction(action: QAction, key: MapTools):
-            assert isinstance(action, QAction)
-            assert isinstance(key, MapTools)
+            require_instance(action, QAction, 'action')
+            require_instance(key, MapTools, 'key')
 
             action.triggered.connect(lambda: self.setMapTool(key))
             action.setProperty('eotsv/maptoolkey', key)
@@ -525,7 +527,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         initMapToolAction(self.ui.actionIdentify, MapTools.CursorLocation)
 
         initMapToolAction(self.ui.mActionSelectFeatures, MapTools.SelectFeature)
-        assert isinstance(self.ui.mActionSelectFeatures, QAction)
+        require_instance(self.ui.mActionSelectFeatures, QAction, 'self.ui.mActionSelectFeatures')
         initMapToolAction(self.ui.mActionAddFeature, MapTools.AddFeature)
 
         self.ui.mActionZoomToLayer.triggered.connect(self.onZoomToLayer)
@@ -559,7 +561,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
 
         # create edit toolbar
         tb = self.ui.toolBarVectorFeatures
-        assert isinstance(tb, QToolBar)
+        require_instance(tb, QToolBar, 'tb')
 
         # set default map tool
         self.ui.actionPan.toggle()
@@ -729,7 +731,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
             if g := mainWindow.get('geometry'):
                 self.ui.setGeometry(QRect(*g))
                 QApplication.processEvents()
-                assert self.ui.height() == g[-1]
+                require(lambda: self.ui.height() == g[-1], 'Window height does not match saved geometry')
 
     def asJson(self) -> str:
         return json.dumps(self.asMap(), ensure_ascii=False)
@@ -878,12 +880,12 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
 
         to_remove = []
         for d in self.ui.findChildren(SpectralLibraryDockWidget):
-            assert isinstance(d, SpectralLibraryDockWidget)
+            require_instance(d, SpectralLibraryDockWidget, 'd')
             if isinstance(d.speclib(), QgsVectorLayer) and d.speclib().id() in ids:
                 to_remove.append(d)
 
         for d in self.ui.findChildren(LabelDockWidget):
-            assert isinstance(d, LabelDockWidget)
+            require_instance(d, LabelDockWidget, 'd')
             if isinstance(d.vectorLayer(), QgsVectorLayer) and d.vectorLayer().id() in ids:
                 to_remove.append(d)
 
@@ -956,9 +958,9 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         Removes all feature selections (across all map canvases)
         """
         for canvas in self.mapCanvases():
-            assert isinstance(canvas, QgsMapCanvas)
+            require_instance(canvas, QgsMapCanvas, 'canvas')
             for vl in [layer for layer in canvas.layers() if isinstance(layer, QgsVectorLayer)]:
-                assert isinstance(vl, QgsVectorLayer)
+                require_instance(vl, QgsVectorLayer, 'vl')
                 vl.removeSelection()
 
     def exportMapsToImages(self,
@@ -1001,13 +1003,13 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
             if progressDialog.wasCanceled():
                 return
 
-            assert isinstance(mapCanvas, MapCanvas)
+            require_instance(mapCanvas, MapCanvas, 'mapCanvas')
             mapCanvas.timedRefresh()
             tsd = mapCanvas.tsd()
             if not isinstance(tsd, TimeSeriesDate):
                 continue
             mv = mapCanvas.mapView()
-            assert isinstance(mv, MapView)
+            require_instance(mv, MapView, 'mv')
             mapCanvas.waitWhileRendering()
             imgPath = '{}.{}.{}'.format(tsd.dtg(), mv.title(), format)
 
@@ -1246,7 +1248,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         m = self.ui.mActionSelectFeatures.menu()
         if isinstance(a, QAction) and isinstance(m, QMenu) and a in m.actions():
             for ca in m.actions():
-                assert isinstance(ca, QAction)
+                require_instance(ca, QAction, 'ca')
                 if ca == a:
                     self.ui.mActionSelectFeatures.setIcon(a.icon())
                     self.ui.mActionSelectFeatures.setToolTip(a.toolTip())
@@ -1262,7 +1264,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         :return:
         """
         iface = qgis.utils.iface
-        assert isinstance(iface, QgisInterface)
+        require_instance(iface, QgisInterface, 'iface')
 
         self.ui.actionImportExtent.triggered.connect(
             lambda: self.setSpatialExtent(SpatialExtent.fromMapCanvas(iface.mapCanvas())))
@@ -1356,8 +1358,8 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
             sensors[s.id()] = s
 
         for sid, specs in sensorSpecs.items():
-            assert isinstance(sid, str)
-            assert isinstance(specs, dict)
+            require_instance(sid, str, 'sid')
+            require_instance(specs, dict, 'specs')
             sensor = sensors.get(sid)
             if isinstance(sensor, SensorInstrument):
                 if 'name' in specs.keys():
@@ -1446,7 +1448,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         :param spatialPoint: SpatialPoint
         :param mapCanvas: QgsMapCanvas (optional), the canvas on which the location got selected
         """
-        assert isinstance(spatialPoint, SpatialPoint)
+        require_instance(spatialPoint, SpatialPoint, 'spatialPoint')
 
         try:
             bCLV = self.ui.optionIdentifyCursorLocation.isChecked()
@@ -1490,10 +1492,10 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         :param spatialPoint: SpatialPoint
         :param mapCanvas: QgsMapCanvas
         """
-        assert self.mCurrentMapSpectraLoading in ['TOP', 'ALL']
-        assert isinstance(spatialPoint, SpatialPoint)
+        require(lambda: self.mCurrentMapSpectraLoading in ['TOP', 'ALL'], 'Unknown map spectra loading mode')
+        require_instance(spatialPoint, SpatialPoint, 'spatialPoint')
         from .mapcanvas import MapCanvas
-        assert isinstance(mapCanvas, MapCanvas)
+        require_instance(mapCanvas, MapCanvas, 'mapCanvas')
         # tsd: TimeSeriesDate = mapCanvas.tsd()
 
         sensorLayers = [lyr for lyr in mapCanvas.layers() if has_sensor_id(lyr)]
@@ -1535,7 +1537,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
             # create in-memory speclib and show
             speclib = self.createSpectralLibrary()
 
-        assert is_spectral_library(speclib)
+        require(lambda: is_spectral_library(speclib), 'Expected a spectral library')
         # dock = self.showSpectralLibraryDock(speclib)
         self.showSpectralLibraryDock(speclib)
 
@@ -2024,7 +2026,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         if isinstance(lyr, str):
             lyr = self.project().mapLayer(lyr)
 
-        assert isinstance(lyr, QgsVectorLayer)
+        require_instance(lyr, QgsVectorLayer, 'lyr')
 
         # 1. check if this layer is already opened as dock widgets
         for d in self.attributeTableDockWidgets():
@@ -2082,7 +2084,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         if len(layers) > 0:
             self.project().addMapLayers(layers)
             for mapView in self.mapViews():
-                assert isinstance(mapView, MapView)
+                require_instance(mapView, MapView, 'mapView')
                 for lyr in layers:
                     mapView.addLayer(lyr)
 
@@ -2094,7 +2096,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
 
         reg: QgsProcessingRegistry = QgsApplication.processingRegistry()
         alg = reg.createAlgorithmById(f'{EOTSVProcessingProvider.id()}:{ReadTemporalProfiles.name()}')
-        assert isinstance(alg, ReadTemporalProfiles)
+        require_instance(alg, ReadTemporalProfiles, 'alg')
         # alg = alg.createInstance()
 
         feedback = QgsProcessingFeedback()
@@ -2129,7 +2131,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
 
         reg: QgsProcessingRegistry = QgsApplication.processingRegistry()
         alg = reg.createAlgorithmById(f'{EOTSVProcessingProvider.id()}:{CreateEmptyTemporalProfileLayer.name()}')
-        assert isinstance(alg, CreateEmptyTemporalProfileLayer)
+        require_instance(alg, CreateEmptyTemporalProfileLayer, 'alg')
         feedback = QgsProcessingFeedback()
         context = QgsProcessingContext()
         context.setFeedback(feedback)
@@ -2173,7 +2175,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         speclib.startEditing()
         for field in SPECTRA_PROFILE_FIELDS:
             speclib.addAttribute(field)
-        assert speclib.commitChanges()
+        require(speclib.commitChanges, 'Failed to commit spectral library changes')
         # QgsProject.instance().addMapLayer(speclib)
         self.project().addMapLayer(speclib)
         # w = self.showAttributeTable(speclib)
@@ -2253,8 +2255,8 @@ class SaveAllMapsDialog(QDialog):
         super(SaveAllMapsDialog, self).__init__(parent)
         loadUi(DIR_UI / 'saveallmapsdialog.ui', self)
         self.setWindowTitle('Save Maps')
-        assert isinstance(self.fileWidget, QgsFileWidget)
-        assert isinstance(self.cbFileType, QComboBox)
+        require_instance(self.fileWidget, QgsFileWidget, 'self.fileWidget')
+        require_instance(self.cbFileType, QComboBox, 'self.cbFileType')
 
         self.fileWidget.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
 
@@ -2284,7 +2286,7 @@ class SaveAllMapsDialog(QDialog):
         self.buttonBox.button(QDialogButtonBox.StandardButton.Save).setEnabled(b)
 
     def setDirectory(self, path: str):
-        assert os.path.isdir(path)
+        require(lambda: os.path.isdir(path), 'Expected a directory')
         self.fileWidget.setFilePath(path)
 
     def directory(self) -> str:

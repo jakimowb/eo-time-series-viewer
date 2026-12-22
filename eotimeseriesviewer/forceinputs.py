@@ -14,6 +14,7 @@ from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QLabel
 from qgis.core import QgsApplication, QgsTask
 from qgis.gui import QgsFileWidget
+from eotimeseriesviewer.validation import require
 
 FORCE_PRODUCTS = {
     'BOA': (r'.*_BOA\.(vrt|tif|dat|hdr)$', 'Bottom of Atmosphere (BOA)'),
@@ -78,11 +79,13 @@ class FindFORCEProductsTask(EOTSVTask):
         self.mTileIDs: List[str] = tile_ids if tile_ids else []
 
         for tile_id in self.mTileIDs:
-            assert rx_FORCE_TILEID.match(tile_id), f'Not a force tile_id: {tile_id}'
+            if not rx_FORCE_TILEID.match(tile_id):
+                raise AssertionError(f'Not a force tile_id: {tile_id}')
 
-        assert product in FORCE_PRODUCTS.keys(), f'Unknown FORCE product: {product}'
+        if product not in FORCE_PRODUCTS.keys():
+            raise AssertionError(f'Unknown FORCE product: {product}')
         path = Path(path)
-        assert path.is_dir()
+        require(path.is_dir, 'Expected a directory')
 
         self.mProduct = product
         self.mPath = path
@@ -274,7 +277,7 @@ class FORCEProductImportDialog(QDialog):
             self.fileWidget().setFilePath(folder.as_posix())
 
     def setProductType(self, product: str):
-        assert product in FORCE_PRODUCTS.keys()
+        require(lambda: product in FORCE_PRODUCTS.keys(), 'Unknown FORCE product')
 
         o = self.mModel.findOption(product)
 

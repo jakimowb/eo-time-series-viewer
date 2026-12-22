@@ -36,6 +36,7 @@ from eotimeseriesviewer.dateparser import ImageDateUtils
 from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import AttributeTableWidget
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSource
 from eotimeseriesviewer.vectorlayertools import EOTSVVectorLayerTools
+from eotimeseriesviewer.validation import require, require_instance
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +61,7 @@ def settings():
 
 def fixMenuButtons(w: QWidget):
     for toolButton in w.findChildren(QToolButton):
-        assert isinstance(toolButton, QToolButton)
+        require_instance(toolButton, QToolButton, 'toolButton')
         if isinstance(toolButton.defaultAction(), QAction) and isinstance(toolButton.defaultAction().menu(), QMenu) \
                 or isinstance(toolButton.menu(), QMenu):
             toolButton.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
@@ -97,7 +98,7 @@ def copyMapLayerStyle(styleXml: Union[QgsMapLayer, str],
                       ):
     if isinstance(styleXml, QgsMapLayer):
         styleXml = layerStyleString(styleXml, categories=categories)
-    assert isinstance(styleXml, str)
+    require_instance(styleXml, str, 'styleXml')
 
     oldStyle = layerStyleString(layer, categories=categories)
     if oldStyle != styleXml:
@@ -114,7 +115,7 @@ def setLayerStyleString(layer: QgsMapLayer,
     :param styleXml:
     :return:
     """
-    assert isinstance(layer, QgsMapLayer)
+    require_instance(layer, QgsMapLayer, 'layer')
     if isinstance(styleXml, str):
         doc = QDomDocument()
         doc.setContent(styleXml)
@@ -123,7 +124,7 @@ def setLayerStyleString(layer: QgsMapLayer,
     else:
         raise Exception()
 
-    assert isinstance(doc, QDomDocument)
+    require_instance(doc, QDomDocument, 'doc')
     success, err = layer.importNamedStyle(doc, categories)
     layer.triggerRepaint()
     if not success:
@@ -212,8 +213,8 @@ def index_window(target_index: int, n_indices: int, window_size: int, mode: str 
     if n_indices == 0 or window_size == 0:
         return []
 
-    assert 0 <= target_index < n_indices
-    assert mode in ['center', 'first', 'last', 'start', 'end']
+    require(lambda: 0 <= target_index < n_indices, 'Target index out of range')
+    require(lambda: mode in ['center', 'first', 'last', 'start', 'end'], 'Unknown window positioning mode')
 
     if mode == 'center':
         i0 = target_index - int(0.5 * window_size)
@@ -255,7 +256,7 @@ def findNearestDateIndex(target_date, date_items: List, exact_match: bool = Fals
 
     closest = min(abs_diff)
     if exact_match:
-        assert closest == 0
+        require(lambda: closest == 0, 'No exact date match')
     return abs_diff.index(closest)
 
 
@@ -264,7 +265,7 @@ def gotoFeature(attributeTable: AttributeTableWidget,
                 options: GotoFeatureOptions = GotoFeatureOptions.SelectFeature
 
                 ) -> int:
-    assert isinstance(attributeTable, AttributeTableWidget)
+    require_instance(attributeTable, AttributeTableWidget, 'attributeTable')
 
     tv: QgsAttributeTableView = attributeTable.mMainView.tableView()
     model: QSortFilterProxyModel = tv.model()

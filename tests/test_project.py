@@ -249,7 +249,7 @@ class TestProjectIO(EOTSVTestCase):
         QgsApplication.processEvents()
         new_tss_visibility = dict()
         for tss in TSV.timeSeries().sources():
-            tss.setIsVisible(random.choice([True, False]))
+            tss.setIsVisible(random.choice([True, False]))  # nosec B311 # Test data, no security impact
             new_tss_visibility[tss.source()] = tss.isVisible()
 
         TSV.mapWidget().setMapsPerMapView(*new_maps_per_view)

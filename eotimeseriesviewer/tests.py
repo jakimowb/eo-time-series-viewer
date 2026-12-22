@@ -496,8 +496,7 @@ class TestObjects(TObj):
 
             dsSrc = gdal.Open(pathSrc)
             dtg = ImageDateUtils.datetime(pathSrc)
-            dtg2 = dtg.addSecs(random.randint(60, 300)
-                               )
+            dtg2 = dtg.addSecs(random.randint(60, 300))  # nosec B311 # Test data, no security impact
             pathDst = f'/vsimem/{uid}_shifted_{i}.bsq'
             tops = gdal.TranslateOptions(format='ENVI')
             gdal.Translate(pathDst, dsSrc, options=tops)

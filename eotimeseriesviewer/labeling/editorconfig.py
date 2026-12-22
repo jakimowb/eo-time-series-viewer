@@ -17,6 +17,7 @@ from eotimeseriesviewer.qgispluginsupport.qps.classification.classificationschem
     ClassificationSchemeComboBoxModel, ClassificationSchemeWidget, ClassInfo
 from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import datetime64
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
+from eotimeseriesviewer.validation import require_instance
 
 labelEditorWidgetFactory = None
 EDITOR_WIDGET_REGISTRY_KEY = 'EOTSV Quick Label'
@@ -111,9 +112,9 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
 
         self.cbLabelType: QComboBox
         self.cbLabelGroup: QComboBox
-        assert isinstance(vl, QgsVectorLayer)
+        require_instance(vl, QgsVectorLayer, 'vl')
         field = vl.fields().at(fieldIdx)
-        assert isinstance(field, QgsField)
+        require_instance(field, QgsField, 'field')
 
         self.labelFieldInfo.setText(f'{field.name()} ({field.typeName()})')
 
@@ -168,7 +169,7 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
         self.changed.emit()
 
     def setShortcutType(self, labelType: LabelShortcutType):
-        assert isinstance(labelType, LabelShortcutType)
+        require_instance(labelType, LabelShortcutType, 'labelType')
         currentType = self.shortcutType()
         cb: QComboBox = self.cbLabelType
         if currentType != labelType and self.shortcutModel.isEnabled(labelType):
@@ -259,13 +260,13 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
         return context
 
     def setConfig(self, config: dict):
-        assert isinstance(config, dict)
+        require_instance(config, dict, 'config')
 
         labelType: LabelShortcutType = LabelShortcutType.fromValue(
             config.get(LabelConfigurationKey.LabelType, LabelShortcutType.Off)
         )
 
-        assert isinstance(labelType, LabelShortcutType)
+        require_instance(labelType, LabelShortcutType, 'labelType')
         labelGroup: str = config.get(LabelConfigurationKey.LabelGroup, '')
         self.setLabelGroup(labelGroup)
 
@@ -542,7 +543,7 @@ class LabelShortcutWidgetFactory(QgsEditorWidgetFactory):
         if fieldIdx < 0:
             return 0
         field = vl.fields().at(fieldIdx)
-        assert isinstance(field, QgsField)
+        require_instance(field, QgsField, 'field')
         if field.type() in QUICK_LABEL_SHORTCUT_TYPES:
             return 5
         else:
@@ -630,7 +631,7 @@ class LabelShortcutTypeModel(QAbstractListModel):
     def __init__(self, field: QgsField, **kwds):
 
         super().__init__(**kwds)
-        assert isinstance(field, QgsField)
+        require_instance(field, QgsField, 'field')
         self.mField = field
 
         self.mShortcutTypes = []
@@ -702,7 +703,7 @@ def createWidgetSetup(labelType: LabelShortcutType,
     :param expression: customized expression, optional
     :return:
     """
-    assert isinstance(labelType, LabelShortcutType)
+    require_instance(labelType, LabelShortcutType, 'labelType')
 
     conf = {LabelConfigurationKey.LabelType: labelType.value,
             LabelConfigurationKey.LabelGroup: group}
@@ -732,5 +733,5 @@ def shortcuts(field: QgsField) -> LabelShortcutType:
     :type field:
     :return: [list]
     """
-    assert isinstance(field, QgsField)
+    require_instance(field, QgsField, 'field')
     return QUICK_LABEL_SHORTCUT_TYPES.get(field.type(), LabelShortcutType.Off)

@@ -30,6 +30,7 @@ from eotimeseriesviewer.sensors import sensorIDFromLayer, create_sensor_id
 from eotimeseriesviewer.spectralindices import spectral_index_acronyms, spectral_indices
 from eotimeseriesviewer.tasks import EOTSVTask
 from eotimeseriesviewer.temporalprofile.profilecode import run_profile_code
+from eotimeseriesviewer.validation import require, require_instance
 
 logger = logging.getLogger(__name__)
 
@@ -280,7 +281,7 @@ class TemporalProfileEditorWidgetFactory(QgsEditorWidgetFactory):
         """
         # log(' fieldScore()')
         field = vl.fields().at(fieldIdx)
-        assert isinstance(field, QgsField)
+        require_instance(field, QgsField, 'field')
         if TemporalProfileUtils.isProfileField(field):
             return 20
         elif field.type() in [QMetaType.Type.QVariantMap, QMetaType.Type.QString]:
@@ -508,7 +509,8 @@ class TemporalProfileUtils(object):
             expr = int(expr)
 
         if isinstance(expr, int):
-            assert 0 < expr <= nb, f'Invalid band number: {expr}'
+            if not 0 < expr <= nb:
+                raise AssertionError(f'Invalid band number: {expr}')
             # return the n-th band
             return bandData[:, expr - 1]
         elif isinstance(expr, str):
@@ -567,7 +569,7 @@ class TemporalProfileUtils(object):
 
         # n = len(profileDict[TemporalProfileUtils.Date])
         sensorIds = profileDict[TemporalProfileUtils.SensorIDs]
-        assert isinstance(sensorIds, list)
+        require_instance(sensorIds, list, 'sensorIds')
         nSensors = len(sensorIds)
 
         optionalSource = TemporalProfileUtils.Source in profileDict
@@ -577,19 +579,20 @@ class TemporalProfileUtils(object):
             sensor_profiles = [profile for profile, j in zip(profileDict[TemporalProfileUtils.Values],
                                                              profileDict[TemporalProfileUtils.Sensor]) if i == j]
             for p in sensor_profiles:
-                assert len(p) == sensor_specs['nb']
+                require(lambda: len(p) == sensor_specs['nb'], 'Profile and sensor band counts differ')
 
         for i, (date, sensor, values) in enumerate(zip(profileDict[TemporalProfileUtils.Date],
                                                        profileDict[TemporalProfileUtils.Sensor],
                                                        profileDict[TemporalProfileUtils.Values])):
             try:
-                assert isinstance(date, str)
+                require_instance(date, str, 'date')
                 dtg = datetime.fromisoformat(date)
-                assert dtg is not None
-                assert 0 <= sensor < nSensors
+                require(lambda: dtg is not None, 'Missing observation date')
+                require(lambda: 0 <= sensor < nSensors, 'Sensor index out of range')
                 if optionalSource:
                     src = profileDict[TemporalProfileUtils.Source][i]
-                    assert isinstance(src, str), f'profile source {src} is not string'
+                    if not isinstance(src, str):
+                        raise AssertionError(f'profile source {src} is not string')
 
             except Exception as ex:
                 return False, f'Item {i + 1}: {ex}\n{date},{sensor},{values}'
@@ -637,7 +640,10 @@ class TemporalProfileUtils(object):
         :param name: field name (e.g. 'profile')
         :return: QgsField
         """
-        assert field_type in [QMetaType.Type.QVariantMap, QMetaType.Type.QString]
+        require(
+            lambda: field_type in [QMetaType.Type.QVariantMap, QMetaType.Type.QString],
+            'Unsupported profile field type'
+        )
         field = QgsField(name, type=QMetaType.Type.QVariantMap, typeName=TPF_TYPENAME, subType=TPF_SUBTYPE)
         field.setEditorWidgetSetup(cls.widgetSetup())
         field.setComment(TPF_COMMENT)
@@ -652,7 +658,7 @@ class TemporalProfileUtils(object):
 
         if isinstance(source, (str, Path)):
             lyr = QgsVectorLayer(Path(source).as_posix())
-            assert lyr.isValid()
+            require(lyr.isValid, 'Invalid layer')
             return TemporalProfileUtils.temporalProfileFields(lyr.fields())
 
         elif isinstance(source, (QgsVectorLayer, QgsFeature)):
@@ -687,7 +693,7 @@ class TemporalProfileUtils(object):
         :param layer: QgaVectorLayer
         :return: QgsFields
         """
-        assert isinstance(layer, QgsVectorLayer)
+        require_instance(layer, QgsVectorLayer, 'layer')
         fields = QgsFields()
         for f in layer.fields():
             if cls.isProfileField(f):
@@ -714,12 +720,14 @@ class TemporalProfileUtils(object):
 
         driver = QgsVectorFileWriter.driverForExtension(os.path.splitext(path.name)[1])
         dmd = QgsVectorFileWriter.MetaData()
-        assert QgsVectorFileWriter.driverMetadata(driver, dmd)
+        require(lambda: QgsVectorFileWriter.driverMetadata(driver, dmd), 'Failed to read vector driver metadata')
 
         f1: QgsField = fields['profile']
         f2: QgsField = QgsField(f1)
-        assert TemporalProfileUtils.isProfileField(f1), f'{f1}: {f1.comment()}'
-        assert TemporalProfileUtils.isProfileField(f2), f'{f2}: {f2.comment()}'
+        if not TemporalProfileUtils.isProfileField(f1):
+            raise AssertionError(f'{f1}: {f1.comment()}')
+        if not TemporalProfileUtils.isProfileField(f2):
+            raise AssertionError(f'{f2}: {f2.comment()}')
 
         options = QgsVectorFileWriter.SaveVectorOptions()
         options.driverName = driver
@@ -727,19 +735,20 @@ class TemporalProfileUtils(object):
         options.actionOnExistingFile = QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile
 
         writer = QgsVectorFileWriter.create(path.as_posix(), fields, wkbType, crs, transformContext, options)
-        assert QgsVectorFileWriter.WriterError.NoError == writer.hasError(), \
-            f'Error creating {path}:\n{writer.errorMessage()}'
+        if writer.hasError() != QgsVectorFileWriter.WriterError.NoError:
+            raise AssertionError(f'Error creating {path}:\n{writer.errorMessage()}')
 
         writer.flushBuffer()
 
         del writer
 
         lyr = QgsVectorLayer(path.as_posix())
-        assert lyr.isValid()
+        require(lyr.isValid, 'Invalid layer')
         idx = lyr.fields().lookupField('profile')
         lyr.setEditorWidgetSetup(idx, QgsEditorWidgetSetup(TPF_EDITOR_WIDGET_KEY, {}))
         field: QgsField = lyr.fields()['profile']
-        assert TemporalProfileUtils.isProfileField(field), f'{field}:{field.comment()}'
+        if not TemporalProfileUtils.isProfileField(field):
+            raise AssertionError(f'{field}:{field.comment()}')
         lyr.setName(TPL_NAME)
         return lyr
 
@@ -750,7 +759,7 @@ class LoadTemporalProfileSubTask(QgsTask):
     def __init__(self, sources, points, crs, *args, api: str = 'gdal', **kwds):
         super().__init__(*args, **kwds)
 
-        assert api in ['gdal', 'qgis']
+        require(lambda: api in ['gdal', 'qgis'], 'Unknown profile API')
 
         self.sources = [str(s) for s in sources]
         self.points = [QgsPointXY(p) for p in points]
@@ -770,7 +779,8 @@ class LoadTemporalProfileSubTask(QgsTask):
         error = None
         try:
             ds: gdal.Dataset = gdal.Open(source)
-            assert isinstance(ds, gdal.Dataset), f'Unable to open {source} as gdal.Dataset'
+            if not isinstance(ds, gdal.Dataset):
+                raise AssertionError(f'Unable to open {source} as gdal.Dataset')
 
             no_data_values = [ds.GetRasterBand(b + 1).GetNoDataValue() for b in range(ds.RasterCount)]
             # sid, dtg = self.mdCache[src]
@@ -842,7 +852,8 @@ class LoadTemporalProfileSubTask(QgsTask):
         try:
             options = QgsRasterLayer.LayerOptions(loadDefaultStyle=False)
             lyr = QgsRasterLayer(source, options=options)
-            assert isinstance(lyr, QgsRasterLayer), 'not a raster layer'
+            if not isinstance(lyr, QgsRasterLayer):
+                raise AssertionError('not a raster layer')
             src = lyr.source()
 
             if not lyr.isValid():
@@ -865,7 +876,7 @@ class LoadTemporalProfileSubTask(QgsTask):
                 trans = QgsCoordinateTransform()
                 trans.setSourceCrs(crs)
                 trans.setDestinationCrs(lyr.crs())
-                assert trans.isValid()
+                require(trans.isValid, 'Invalid coordinate transform')
                 pts = [trans.transform(pt) for pt in points]
 
             results = {
@@ -903,7 +914,7 @@ class LoadTemporalProfileSubTask(QgsTask):
             wkt = crs.toWkt(Qgis.CrsWktVariant.PreferredGdal)
             srs = osr.SpatialReference()
             srs.ImportFromWkt(wkt)
-            assert srs.Validate() == OGRERR_NONE
+            require(lambda: srs.Validate() == OGRERR_NONE, 'Invalid spatial reference')
             if crs.axisOrdering()[0] == Qgis.CrsAxisDirection.North:
                 pts = [(p.y(), p.x()) for p in self.points]
             else:
@@ -956,8 +967,8 @@ class LoadTemporalProfileTask(EOTSVTask):
                  n_threads: int = 4,
                  *args, **kwds):
         super().__init__(*args, **kwds)
-        assert n_threads >= 0
-        assert loader in ['gdal', 'qgis']
+        require(lambda: n_threads >= 0, 'Thread count cannot be negative')
+        require(lambda: loader in ['gdal', 'qgis'], 'Unknown profile loader')
         self.mInfo = info.copy() if isinstance(info, dict) else None
         self.mSources: List[str] = [Path(s).as_posix() for s in sources]
         self.mPoints = [QgsPointXY(p) for p in points]
@@ -1056,7 +1067,9 @@ class LoadTemporalProfileTask(EOTSVTask):
             tp[TemporalProfileUtils.Sensor] = sensors
             tp[TemporalProfileUtils.SensorIDs] = sensor_ids
 
-            assert TemporalProfileUtils.verifyProfile(tp)
+            valid, error = TemporalProfileUtils.verifyProfile(tp)
+            if not valid:
+                raise AssertionError(error)
 
         # keep only profile dictionaries for which we have at least one values
         self.mProfiles = temporal_profiles
@@ -1081,7 +1094,7 @@ class TemporalProfileLayerFieldModel(QAbstractListModel):
         self.mProject = QgsProject.instance()
 
     def setProject(self, project: QgsProject):
-        assert isinstance(project, QgsProject)
+        require_instance(project, QgsProject, 'project')
         self.mProject = project
         self.update_model()
 

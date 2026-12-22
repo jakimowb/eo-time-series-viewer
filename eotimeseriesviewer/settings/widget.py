@@ -23,6 +23,7 @@ from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
 from eotimeseriesviewer.settings.settings import EOTSVSettings, EOTSVSettingsManager
 from eotimeseriesviewer.sensors import SensorInstrument, SensorMatching
 from eotimeseriesviewer.utils import setFontButtonPreviewBackgroundColor
+from eotimeseriesviewer.validation import require, require_instance
 
 # standard
 
@@ -69,7 +70,7 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
 
         self.tableViewSensorSettings.setModel(self.mSensorSpecsProxyModel)
         sm = self.tableViewSensorSettings.selectionModel()
-        assert isinstance(sm, QItemSelectionModel)
+        require_instance(sm, QItemSelectionModel, 'sm')
         sm.selectionChanged.connect(self.onSensorSettingsSelectionChanged)
 
         self.btnDeleteSelectedSensors.setDefaultAction(self.actionDeleteSelectedSensors)
@@ -129,7 +130,7 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
     def onRemoveSelectedSensors(self):
 
         sm = self.tableViewSensorSettings.selectionModel()
-        assert isinstance(sm, QItemSelectionModel)
+        require_instance(sm, QItemSelectionModel, 'sm')
 
         toRemove = []
         for r in sm.selectedRows():
@@ -202,7 +203,7 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
         self.mFileWidgetVectorSources.setFilePath(str(settings.dirVectorSources))
 
         for e in DateTimePrecision:
-            assert isinstance(e, enum.Enum)
+            require_instance(e, enum.Enum, 'e')
             self.cbDateTimePrecission.addItem(e.name, e)
 
         i = self.cbDateTimePrecission.findData(settings.dateTimePrecision)
@@ -322,7 +323,7 @@ class SensorSettingsTableModel(QAbstractTableModel):
     def clear(self):
         """Removes all entries"""
         self.removeRows(0, self.rowCount())
-        assert len(self.mSensors) == 0
+        require(lambda: len(self.mSensors) == 0, 'Expected an empty sensor list')
 
     def reload(self):
         """
@@ -353,10 +354,10 @@ class SensorSettingsTableModel(QAbstractTableModel):
         self.addSensors(sensors)
 
     def removeSensors(self, sensors: List[SensorInstrument]):
-        assert isinstance(sensors, list)
+        require_instance(sensors, list, 'sensors')
 
         for sensor in sensors:
-            assert isinstance(sensor, SensorInstrument)
+            require_instance(sensor, SensorInstrument, 'sensor')
             idx = self.sensor2idx(sensor)
             self.beginRemoveRows(QModelIndex(), idx.row(), idx.row())
             self.mSensors.remove(sensor)
@@ -370,7 +371,7 @@ class SensorSettingsTableModel(QAbstractTableModel):
         return self.createIndex(row, 0, sensor)
 
     def addSensors(self, sensors: List[SensorInstrument]):
-        assert isinstance(sensors, list)
+        require_instance(sensors, list, 'sensors')
         n = len(sensors)
 
         if n > 0:
@@ -381,8 +382,8 @@ class SensorSettingsTableModel(QAbstractTableModel):
     def setSpecs(self, specs: dict):
         sensors = []
         for sid, sensorSpecs in specs.items():
-            assert isinstance(sid, str)
-            assert isinstance(sensorSpecs, dict)
+            require_instance(sid, str, 'sid')
+            require_instance(sensorSpecs, dict, 'sensorSpecs')
             sensor = SensorInstrument(sid)
             # apply specs to sensor instance
             sensor.setName(sensorSpecs.get('name', sensor.name()))
@@ -398,7 +399,7 @@ class SensorSettingsTableModel(QAbstractTableModel):
         """
         specs = dict()
         for sensor in self.mSensors:
-            assert isinstance(sensor, SensorInstrument)
+            require_instance(sensor, SensorInstrument, 'sensor')
             s = {'name': sensor.name()}
             specs[sensor.id()] = s
         return specs
@@ -421,7 +422,7 @@ class SensorSettingsTableModel(QAbstractTableModel):
         return flags
 
     def headerData(self, section, orientation, role):
-        assert isinstance(section, int)
+        require_instance(section, int, 'section')
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.columnNames()[section]
         elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
@@ -443,7 +444,7 @@ class SensorSettingsTableModel(QAbstractTableModel):
         :return:
         :rtype:
         """
-        assert isinstance(sensor, SensorInstrument)
+        require_instance(sensor, SensorInstrument, 'sensor')
 
         s = '{}band({})@{}m'.format(sensor.nb, gdal.GetDataTypeName(sensor.dataType), sensor.px_size_x)
         if sensor.wl is not None and sensor.wlu is not None:

@@ -27,6 +27,7 @@ from eotimeseriesviewer.temporalprofile.datetimeplot import DateTimePlotWidget
 from eotimeseriesviewer.temporalprofile.pythoncodeeditor import FieldPythonExpressionWidget
 from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileLayerFieldComboBox, TemporalProfileUtils
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
+from eotimeseriesviewer.validation import require_instance
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +114,7 @@ class ProfileFieldItem(PropertyItem):
 class ActionItem(QStandardItem):
 
     def __init__(self, action: QAction, *args, **kwds):
-        assert isinstance(action, QAction)
+        require_instance(action, QAction, 'action')
         super().__init__(action.text())
 
         self.mAction = action
@@ -197,7 +198,7 @@ class PythonCodeItem(PropertyItem):
             self.setExpression(expr_new)
 
     def setExpression(self, code: str):
-        assert isinstance(code, str)
+        require_instance(code, str, 'code')
         expr_old = self.mPythonExpression
         if code != expr_old:
             self.mPythonExpression = code
@@ -365,7 +366,7 @@ class TPVisGroup(PropertyItemGroup):
 
         def __init__(self, vis_group):
             super().__init__()
-            assert isinstance(vis_group, TPVisGroup)
+            require_instance(vis_group, TPVisGroup, 'vis_group')
             self.mVisGroup: TPVisGroup = vis_group
 
         def createExpressionContext(self) -> QgsExpressionContext:
@@ -480,7 +481,7 @@ class TPVisGroup(PropertyItemGroup):
             p.drawPath(path)
             p.end()
             for i, sensorItem in enumerate(sensorItems):
-                assert isinstance(sensorItem, TPVisSensor)
+                require_instance(sensorItem, TPVisSensor, 'sensorItem')
                 if not sensorItem.checkState() == Qt.CheckState.Checked:
                     continue
 
@@ -518,7 +519,7 @@ class TPVisGroup(PropertyItemGroup):
         self.mPField.setField(field)
 
     def setLayer(self, layer: QgsVectorLayer):
-        assert isinstance(layer, QgsVectorLayer)
+        require_instance(layer, QgsVectorLayer, 'layer')
 
         old_layer = self.layer()
         # self.mLayer.featuresDeleted.disconnect(self.update)
@@ -712,7 +713,7 @@ class TPVisSensor(PropertyItemGroup):
             self.appendRow(item.propertyRow())
 
     def setTimeSeries(self, timeseries: TimeSeries):
-        assert isinstance(timeseries, TimeSeries)
+        require_instance(timeseries, TimeSeries, 'timeseries')
         self.mTimeSeries = timeseries
 
     def validate_sensor_band(self, d: dict):
@@ -859,7 +860,7 @@ class PlotSettingsTreeModel(QStandardItemModel):
         self.insertRow(0, self.mSettingsNode)
 
     def setProject(self, project: QgsProject):
-        assert isinstance(project, QgsProject)
+        require_instance(project, QgsProject, 'project')
         self.mProject = project
 
     def project(self) -> QgsProject:
@@ -898,7 +899,7 @@ class PlotSettingsTreeModel(QStandardItemModel):
         if isinstance(vis, TPVisGroup):
             vis = [vis]
         for v in vis:
-            assert isinstance(v, TPVisGroup)
+            require_instance(v, TPVisGroup, 'v')
             self.mVisualizations.append(v)
             n = self.rowCount()
             self.insertRow(n, v)
@@ -964,7 +965,7 @@ class PlotSettingsTreeModel(QStandardItemModel):
             sensors = [sensors]
 
         for s in sensors:
-            assert isinstance(s, SensorInstrument)
+            require_instance(s, SensorInstrument, 's')
             s: SensorInstrument
             if s.id() not in self.mSensors:
                 self.mSensors[s.id()] = s
@@ -1017,7 +1018,7 @@ class PlotSettingsTreeView(QTreeView):
         self.mProject: QgsProject = QgsProject.instance()
 
     def setProject(self, project: QgsProject):
-        assert isinstance(project, QgsProject)
+        require_instance(project, QgsProject, 'project')
         self.mProject = project
 
     def project(self) -> QgsProject:
@@ -1134,9 +1135,9 @@ class PlotSettingsTreeView(QTreeView):
             menu.exec(self.viewport().mapToGlobal(event.pos()))
 
     def addSpectralIndexMenu(self, menu: QMenu, code_items: List[PythonCodeItem]) -> QMenu:
-        assert isinstance(menu, QMenu)
+        require_instance(menu, QMenu, 'menu')
         for i in code_items:
-            assert isinstance(i, PythonCodeItem)
+            require_instance(i, PythonCodeItem, 'i')
 
         def batched(iterable, n: int):
             """Batch data into tuples of length n. The last batch may be shorter."""
@@ -1201,7 +1202,7 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
     """
 
     def __init__(self, treeView: PlotSettingsTreeView, parent=None):
-        assert isinstance(treeView, PlotSettingsTreeView)
+        require_instance(treeView, PlotSettingsTreeView, 'treeView')
         super().__init__(parent=parent)
         self.mTreeView = treeView
 

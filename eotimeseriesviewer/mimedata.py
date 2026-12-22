@@ -3,6 +3,8 @@ from qgis.PyQt.QtXml import QDomNamedNodeMap, QDomDocument
 from qgis.core import QgsLayerTree, QgsLayerTreeLayer
 from qgis.core import QgsReadWriteContext, QgsProject, QgsMapLayer, QgsRasterLayer, QgsVectorLayer
 
+from eotimeseriesviewer.validation import require_instance
+
 MDF_DOCKTREEMODELDATA = 'application/enmapbox.docktreemodeldata'
 MDF_DOCKTREEMODELDATA_XML = 'dock_tree_model_data'
 
@@ -22,7 +24,7 @@ MDF_TEXT_PLAIN = 'text/plain'
 
 def attributes2dict(attributes):
     d = {}
-    assert isinstance(attributes, QDomNamedNodeMap)
+    require_instance(attributes, QDomNamedNodeMap, 'attributes')
     for i in range(attributes.count()):
         attribute = attributes.item(i)
         d[attribute.nodeName()] = attribute.nodeValue()
@@ -36,7 +38,7 @@ def fromLayerList(mapLayers):
     :return: QMimeData
     """
     for lyr in mapLayers:
-        assert isinstance(lyr, QgsMapLayer)
+        require_instance(lyr, QgsMapLayer, 'lyr')
 
     tree = QgsLayerTree()
     mimeData = QMimeData()
@@ -64,7 +66,7 @@ def toLayerList(mimeData):
     :return: QgsLayerTree
     """
     # supported = [MDF_LAYERTREEMODELDATA, MDF_DATASOURCETREEMODELDATA]
-    assert isinstance(mimeData, QMimeData)
+    require_instance(mimeData, QMimeData, 'mimeData')
     newMapLayers = []
     if MDF_LAYERTREEMODELDATA in mimeData.formats():
         doc = QDomDocument()
@@ -87,7 +89,7 @@ def toLayerList(mimeData):
                 attributesLUT[child.attribute('id')] = attributes2dict(child.attributes())
 
         for treeLayer in layerTree.findLayers():
-            assert isinstance(treeLayer, QgsLayerTreeLayer)
+            require_instance(treeLayer, QgsLayerTreeLayer, 'treeLayer')
 
             mapLayer = treeLayer.layer()
             # if isinstance(mapLayer, QgsMapLayer):
@@ -140,6 +142,6 @@ def textFromByteArray(data):
     :param data: QByteArray
     :return: str
     """
-    assert isinstance(data, QByteArray)
+    require_instance(data, QByteArray, 'data')
     s = data.data().decode()
     return s

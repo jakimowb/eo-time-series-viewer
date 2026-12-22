@@ -11,6 +11,8 @@ from osgeo import gdal
 from qgis.PyQt.QtCore import QDate, QDateTime, Qt, QTime
 from qgis.core import Qgis, QgsDateTimeRange, QgsRasterDataProvider, QgsRasterLayer, QgsRasterLayerTemporalProperties
 
+from eotimeseriesviewer.validation import require_instance
+
 # regular expression. compile them only once
 
 # thanks to user "funkwurm" in
@@ -185,7 +187,7 @@ class ImageDateReader(object):
     """
 
     def __init__(self, dataSet):
-        assert isinstance(dataSet, gdal.Dataset)
+        require_instance(dataSet, gdal.Dataset, 'dataSet')
         self.dataSet = dataSet
         self.filePath = dataSet.GetDescription()
         self.dirName = os.path.dirname(self.filePath)
@@ -206,7 +208,7 @@ class ImageReaderOWS(ImageDateReader):
 
     def readDTG(self):
         drv = self.dataSet.GetDriver()
-        assert isinstance(drv, gdal.Driver)
+        require_instance(drv, gdal.Driver, 'drv')
         if drv.ShortName == 'WCS':
             text = self.dataSet.GetMetadataItem('WCS_GLOBAL#updateSequence', '')
             if isinstance(text, str):
@@ -330,7 +332,7 @@ dateParserList = [
 
 
 def depr_parseDateFromDataSet(dataSet: gdal.Dataset) -> Optional[datetime64]:
-    assert isinstance(dataSet, gdal.Dataset)
+    require_instance(dataSet, gdal.Dataset, 'dataSet')
     for parser in dateParserList:
         dtg = parser(dataSet).readDTG()
         if dtg:
@@ -422,7 +424,7 @@ class ImageDateUtils(object):
 
     @classmethod
     def dateTimeFromGDALDataset(cls, ds: gdal.Dataset) -> Optional[QDateTime]:
-        assert isinstance(ds, gdal.Dataset)
+        require_instance(ds, gdal.Dataset, 'ds')
 
         dtg = None
 
@@ -606,8 +608,8 @@ class ImageDateUtils(object):
         :param precision:
         :return:
         """
-        assert isinstance(dtg, QDateTime)
-        assert isinstance(precision, DateTimePrecision)
+        require_instance(dtg, QDateTime, 'dtg')
+        require_instance(precision, DateTimePrecision, 'precision')
         d: QDate = dtg.date()
         t: QTime = dtg.time()
         if precision == DateTimePrecision.Millisecond:

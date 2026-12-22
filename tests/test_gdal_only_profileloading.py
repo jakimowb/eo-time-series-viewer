@@ -119,7 +119,7 @@ class TestGDALProfileLoading(TestCase):
         p = Path(DIR_REPO) / root / Path(*folders)
 
         if len(p.as_posix()) > max_length:
-            p2 = Path(DIR_REPO) / root / hashlib.md5(p.as_posix().encode()).hexdigest()
+            p2 = Path(DIR_REPO) / root / hashlib.md5(p.as_posix().encode(), usedforsecurity=False).hexdigest()
             info = [f'Path exceeds max_length ({max_length}: {p}).',
                     f'Use MD5 hash instead: {p2}']
             warnings.warn('\n'.join(info), stacklevel=2)
@@ -297,18 +297,18 @@ class TestGDALProfileLoading(TestCase):
                 is_inside = i < n_in
 
                 if is_inside:
-                    x = random.uniform(minx, maxx)
-                    y = random.uniform(miny, maxy)
+                    x = random.uniform(minx, maxx)  # nosec B311 # Test data, no security impact
+                    y = random.uniform(miny, maxy)  # nosec B311 # Test data, no security impact
                 else:
                     # create point outside
-                    if random.choice([True, False]):
-                        x = maxx + random.uniform(0.0001, 0.5 * w)
+                    if random.choice([True, False]):  # nosec B311 # Test data, no security impact
+                        x = maxx + random.uniform(0.0001, 0.5 * w)  # nosec B311 # Test data, no security impact
                     else:
-                        x = minx - random.uniform(0.0001, 0.5 * w)
-                    if random.choice([True, False]):
-                        y = maxy + random.uniform(0.0001, 0.5 * h)
+                        x = minx - random.uniform(0.0001, 0.5 * w)  # nosec B311 # Test data, no security impact
+                    if random.choice([True, False]):  # nosec B311 # Test data, no security impact
+                        y = maxy + random.uniform(0.0001, 0.5 * h)  # nosec B311 # Test data, no security impact
                     else:
-                        y = miny - random.uniform(0.0001, 0.5 * h)
+                        y = miny - random.uniform(0.0001, 0.5 * h)  # nosec B311 # Test data, no security impact
 
                 feat = ogr.Feature(lyr.GetLayerDefn())
                 geom = ogr.Geometry(ogr.wkbPoint)

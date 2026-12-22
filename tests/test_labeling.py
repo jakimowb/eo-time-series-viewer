@@ -197,8 +197,8 @@ class TestLabeling(EOTSVTestCase):
             extent = eotsv.timeSeries()[0].spatialExtent().toCrs(vl.crs())
 
             for _ in range(3):
-                x = random.uniform(extent.xMinimum(), extent.xMaximum())
-                y = random.uniform(extent.yMinimum(), extent.yMaximum())
+                x = random.uniform(extent.xMinimum(), extent.xMaximum())  # nosec B311 # Test data, no security impact
+                y = random.uniform(extent.yMinimum(), extent.yMaximum())  # nosec B311 # Test data, no security impact
 
                 point = QgsPointXY(x, y)
                 geometry = QgsGeometry.fromPointXY(point)
@@ -410,8 +410,8 @@ class TestLabeling(EOTSVTestCase):
         from random import randint
         for i in range(5):
             print('Test mouse press {}'.format(i + 1))
-            x = randint(0, w - 1)
-            y = randint(0, h - 1)
+            x = randint(0, w - 1)  # nosec B311 # Test data, no security impact
+            y = randint(0, h - 1)  # nosec B311 # Test data, no security impact
             localPos = QPointF(x, y)
             event = QMouseEvent(QEvent.Type.MouseButtonPress, localPos, Qt.MouseButton.LeftButton,
                                 Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)

@@ -15,6 +15,7 @@ from eotimeseriesviewer.qgispluginsupport.qps.classification.classificationschem
 from eotimeseriesviewer.qgispluginsupport.qps.fieldvalueconverter import GenericPropertyTransformer
 from eotimeseriesviewer.sensors import SensorInstrument
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSource
+from eotimeseriesviewer.validation import require, require_instance
 
 
 def createQuickLabelField(labelType: LabelShortcutType,
@@ -85,21 +86,21 @@ def addQuickLabelMenu(menu: QMenu, layers, source):
                 a.setToolTip('No features selected')
 
         for layer in quick_label_layers:
-            assert isinstance(layer, QgsVectorLayer)
+            require_instance(layer, QgsVectorLayer, 'layer')
             csf = quickLabelClassSchemes(layer)
             if len(csf) > 0:
                 a: QAction = qlMenu.addSection(layer.name())
                 a.setToolTip(f'"{layer.name()}" {layer.source()}')
                 a.setIcon(QgsIconUtils.iconForLayer(layer))
                 for fieldname, cs in csf.items():
-                    assert isinstance(cs, ClassificationScheme)
+                    require_instance(cs, ClassificationScheme, 'cs')
                     field: QgsField = layer.fields()[fieldname]
-                    assert isinstance(field, QgsField)
+                    require_instance(field, QgsField, 'field')
                     classMenu = qlMenu.addMenu('{} [{}]'.format(fieldname, field.typeName()))
                     classMenu.setIcon(
                         QgsFields.iconForFieldType(field.type(), field.subType(), field.typeName()))
                     for classInfo in cs:
-                        assert isinstance(classInfo, ClassInfo)
+                        require_instance(classInfo, ClassInfo, 'classInfo')
                         a = classMenu.addAction('{} "{}"'.format(classInfo.label(), classInfo.name()))
                         a.setIcon(classInfo.icon())
                         a.triggered.connect(
@@ -187,7 +188,7 @@ def setQuickClassInfo(vectorLayer: QgsVectorLayer,
     :param field: QgsField or int with field index
     :param class_value: ClassInfo
     """
-    assert isinstance(vectorLayer, QgsVectorLayer)
+    require_instance(vectorLayer, QgsVectorLayer, 'vectorLayer')
     if not vectorLayer.isEditable():
         vectorLayer.startEditing()
 
@@ -201,8 +202,8 @@ def setQuickClassInfo(vectorLayer: QgsVectorLayer,
         field = vectorLayer.fields()[field]
         iField = vectorLayer.fields().lookupField(field.name())
 
-    assert isinstance(iField, int)
-    assert isinstance(field, QgsField)
+    require_instance(iField, int, 'iField')
+    require_instance(field, QgsField, 'field')
 
     changed_ids = []
 
@@ -211,7 +212,7 @@ def setQuickClassInfo(vectorLayer: QgsVectorLayer,
 
     if setup.type() == EDITOR_WIDGET_REGISTRY_KEY:
         config = setup.config()
-        assert LabelConfigurationKey.LabelClassification in config
+        require(lambda: LabelConfigurationKey.LabelClassification in config, 'Missing label classification')
         cs = ClassificationScheme.fromMap(config[LabelConfigurationKey.LabelClassification])
     elif setup.type() == CS_KEY:
         cs = classSchemeFromConfig(setup.config())
@@ -245,7 +246,7 @@ def setQuickClassInfo(vectorLayer: QgsVectorLayer,
             if value is not None:
                 vectorLayer.beginEditCommand(f'Set class info "{field.name()}"')
                 for feature in vectorLayer.selectedFeatures():
-                    assert isinstance(feature, QgsFeature)
+                    require_instance(feature, QgsFeature, 'feature')
                     if vectorLayer.changeAttributeValue(feature.id(), iField, value):
                         changed_ids.append(feature.id())
                 vectorLayer.endEditCommand()
@@ -275,7 +276,7 @@ def setQuickLabels(vectorLayer: QgsVectorLayer,
     :param vectorLayer:
     """
 
-    assert isinstance(vectorLayer, QgsVectorLayer)
+    require_instance(vectorLayer, QgsVectorLayer, 'vectorLayer')
     if not vectorLayer.isEditable():
         vectorLayer.startEditing()
 
@@ -392,7 +393,7 @@ def quickLabelExpression(field: QgsField) -> Optional[str]:
     :param field: QgsField
     :return: str
     """
-    assert isinstance(field, QgsField)
+    require_instance(field, QgsField, 'field')
     if not isQuickLabelField(field):
         return None
 
@@ -416,7 +417,7 @@ def quickLabelClassSchemes(layer: QgsVectorLayer) -> Dict[str, ClassificationSch
     :param layer: QgsVectorLayer
     :return: list [(ClassificationScheme, QgsField), ...]
     """
-    assert isinstance(layer, QgsVectorLayer)
+    require_instance(layer, QgsVectorLayer, 'layer')
     from eotimeseriesviewer.qgispluginsupport.qps.classification.classificationscheme import \
         EDITOR_WIDGET_REGISTRY_KEY as CS_KEY
     from eotimeseriesviewer.qgispluginsupport.qps.classification.classificationscheme import classSchemeFromConfig
@@ -427,8 +428,8 @@ def quickLabelClassSchemes(layer: QgsVectorLayer) -> Dict[str, ClassificationSch
         setup = layer.editorWidgetSetup(i)
         field: QgsField = layer.fields().at(i)
 
-        assert isinstance(field, QgsField)
-        assert isinstance(setup, QgsEditorWidgetSetup)
+        require_instance(field, QgsField, 'field')
+        require_instance(setup, QgsEditorWidgetSetup, 'setup')
 
         field_name: str = field.name()
 
@@ -446,9 +447,9 @@ def quickLabelClassSchemes(layer: QgsVectorLayer) -> Dict[str, ClassificationSch
             renderer = layer.renderer()
             cs = ClassificationScheme()
             for category_index, cat in enumerate(renderer.categories()):
-                assert isinstance(cat, QgsRendererCategory)
+                require_instance(cat, QgsRendererCategory, 'cat')
                 symbol = cat.symbol()
-                assert isinstance(symbol, QgsSymbol)
+                require_instance(symbol, QgsSymbol, 'symbol')
                 cs.insertClass(ClassInfo(category_index, name=cat.value(), color=symbol.color()))
 
         if isinstance(cs, ClassificationScheme) and len(cs) > 0:
@@ -463,10 +464,10 @@ def labelShortcutLayerClassificationSchemes(layer: QgsVectorLayer):
     :return: [(ClassificationScheme, QgsField), (ClassificationScheme, QgsField), ...]
     """
     classSchemes = []
-    assert isinstance(layer, QgsVectorLayer)
+    require_instance(layer, QgsVectorLayer, 'layer')
     for i in range(layer.fields().count()):
         setup = layer.editorWidgetSetup(i)
-        assert isinstance(setup, QgsEditorWidgetSetup)
+        require_instance(setup, QgsEditorWidgetSetup, 'setup')
         if setup.type() == EDITOR_WIDGET_REGISTRY_KEY:
             conf = setup.config()
             ci = conf.get(LabelConfigurationKey.ClassificationScheme.value)

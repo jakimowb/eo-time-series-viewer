@@ -31,6 +31,7 @@ from qgis.gui import QgsDockWidget
 
 from eotimeseriesviewer import DIR_UI
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
+from eotimeseriesviewer.validation import require, require_instance
 
 PSUTIL_AVAILABLE = False
 try:
@@ -47,7 +48,7 @@ def value2str(args, separator=''):
 class MapLayerRegistryModel(QAbstractTableModel):
     class LayerWrapper(object):
         def __init__(self, lyr):
-            assert isinstance(lyr, QgsMapLayer)
+            require_instance(lyr, QgsMapLayer, 'lyr')
             self.lyr = lyr
 
     def __init__(self, parent=None):
@@ -134,7 +135,7 @@ class MapLayerRegistryModel(QAbstractTableModel):
         return len(self.columnNames())
 
     def lyr2idx(self, lyr):
-        assert isinstance(lyr, QgsMapLayer)
+        require_instance(lyr, QgsMapLayer, 'lyr')
         # return self.createIndex(self.mSpecLib.index(profile), 0)
         # pw = self.mProfileWrappers[profile]
         if lyr not in self.mLayers:
@@ -142,7 +143,7 @@ class MapLayerRegistryModel(QAbstractTableModel):
         return self.createIndex(self.mLayers.index(lyr), 0)
 
     def idx2lyr(self, index):
-        assert isinstance(index, QModelIndex)
+        require_instance(index, QModelIndex, 'index')
         if not index.isValid():
             return None
         return self.mLayers[index.row()]
@@ -158,7 +159,7 @@ class MapLayerRegistryModel(QAbstractTableModel):
         columnName = self.columnNames()[index.column()]
         lyr = self.idx2lyr(index)
         value = None
-        assert isinstance(lyr, QgsMapLayer)
+        require_instance(lyr, QgsMapLayer, 'lyr')
         if role == Qt.ItemDataRole.DisplayRole:
             if columnName == self.cPID:
                 value = id(lyr)
@@ -201,7 +202,7 @@ class DataLoadingModel(QAbstractTableModel):
         self.mLoadingTimes = OrderedDict()
 
     def addTimeDelta(self, name, timedelta):
-        assert isinstance(timedelta, np.timedelta64)
+        require_instance(timedelta, np.timedelta64, 'timedelta')
         # if timedelta.astype(float) > 0:
         # print(timedelta)
         if name not in self.mLoadingTimes.keys():
@@ -254,13 +255,13 @@ class DataLoadingModel(QAbstractTableModel):
         return len(self.variableNames())
 
     def type2idx(self, type):
-        assert isinstance(type, str)
+        require_instance(type, str, 'type')
         if type not in self.mLoadingTimes.keys():
             return None
         return self.createIndex(self.mLoadingTimes.keys().index(type), 0)
 
     def idx2type(self, index):
-        assert isinstance(index, QModelIndex)
+        require_instance(index, QModelIndex, 'index')
         if not index.isValid():
             return None
         return list(self.mLoadingTimes.keys())[index.row()]
@@ -339,7 +340,7 @@ class SystemInfoDock(QgsDockWidget):
         self.dataLoadingModel.addTimeDelta(type, timedelta)
 
     def contextMenuEvent(self, tableView, event):
-        assert isinstance(tableView, QTableView)
+        require_instance(tableView, QTableView, 'tableView')
         menu = QMenu(self)
         a = menu.addAction("Copy selected")
         a.triggered.connect(lambda: self.onCopy2Clipboard(tableView, 'SELECTED', separator=';'))
@@ -359,10 +360,10 @@ class SystemInfoDock(QgsDockWidget):
             QApplication.clipboard().setText('\n'.join(lines))
 
     def readTableValues(self, key, tableView):
-        assert key in ['SELECTED', 'TABLE']
+        require(lambda: key in ['SELECTED', 'TABLE'], 'Unknown table selection mode')
         # txt = None
         model = tableView.model()
-        assert isinstance(model, QAbstractTableModel)
+        require_instance(model, QAbstractTableModel, 'model')
         lines = []
         if key == 'SELECTED':
             line = []

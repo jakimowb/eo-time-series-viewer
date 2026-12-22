@@ -50,6 +50,7 @@ from ..qgispluginsupport.qps.utils import loadUi, SpatialPoint
 from ..qgispluginsupport.qps.vectorlayertools import VectorLayerTools
 from ..sensors import SensorInstrument
 from ..utils import addFeatures, doEdit
+from eotimeseriesviewer.validation import require, require_instance
 
 logger = logging.getLogger(__name__)
 DEBUG = False
@@ -66,7 +67,7 @@ except ModuleNotFoundError as ex:
 
 
 def getTextColorWithContrast(c):
-    assert isinstance(c, QColor)
+    require_instance(c, QColor, 'c')
     if c.lightness() < 0.5:
         return QColor('white')
     else:
@@ -74,14 +75,14 @@ def getTextColorWithContrast(c):
 
 
 def selectedModelIndices(tableView):
-    assert isinstance(tableView, QTableView)
+    require_instance(tableView, QTableView, 'tableView')
     result = {}
 
     sm = tableView.selectionModel()
     m = tableView.model()
     if isinstance(sm, QItemSelectionModel) and isinstance(m, QAbstractItemModel):
         for idx in sm.selectedIndexes():
-            assert isinstance(idx, QModelIndex)
+            require_instance(idx, QModelIndex, 'idx')
             if idx.row() not in result.keys():
                 result[idx.row()] = idx
     return result.values()
@@ -345,7 +346,7 @@ class TemporalProfileVisualization(QObject):
         :param run_async: bool, set True (default) to load the temporal profile using the QgsTaskManager
         :return: bool, True, if loading was started.
         """
-        assert isinstance(point, SpatialPoint)
+        require_instance(point, SpatialPoint, 'point')
 
         ts: TimeSeries = self.timeSeries()
         if not isinstance(ts, TimeSeries):
@@ -546,7 +547,7 @@ class TemporalProfileVisualization(QObject):
             if TemporalProfileUtils.isProfileLayer(lyr):
                 field = TemporalProfileUtils.profileFields(lyr).field(0)
                 # assert lyr.project() == self.project()
-                assert lyr.id() in self.project().mapLayers()
+                require(lambda: lyr.id() in self.project().mapLayers(), 'Layer is missing from the project')
                 # vis.setProject(lyr.project())
                 vis.setLayer(lyr)
                 vis.setField(field)
@@ -655,7 +656,7 @@ class TemporalProfileVisualization(QObject):
         def settingsValue(key: Union[str, List[str]], default=None):
             if isinstance(key, str):
                 key = key.split('/')
-            assert isinstance(key, list)
+            require_instance(key, list, 'key')
             item = settings
             for k in key:
                 if isinstance(item, dict) and k in item:
@@ -675,7 +676,7 @@ class TemporalProfileVisualization(QObject):
         elif isinstance(cand_linestyle, dict):
             cand_linestyle = PlotStyle.fromMap(cand_linestyle)
 
-        assert isinstance(cand_linestyle, PlotStyle)
+        require_instance(cand_linestyle, PlotStyle, 'cand_linestyle')
 
         antialias = settingsValue('general/antialias', False)
 
@@ -949,7 +950,7 @@ class TemporalProfileVisualization(QObject):
 
         # create a visualization for each known temporal profile layer
         project = self.project()
-        assert isinstance(project, QgsProject)
+        require_instance(project, QgsProject, 'project')
 
         for lyr in TemporalProfileUtils.profileLayers(project):
             fields: QgsFields = TemporalProfileUtils.profileFields(lyr)

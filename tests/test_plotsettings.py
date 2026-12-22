@@ -185,7 +185,7 @@ class PlotSettingsTests(EOTSVTestCase):
         dock.setVectorLayerTools(lyrTools)
         dock.layerAttributeTableRequest.connect(onAttributeTableRequest)
         fids = lyr.allFeatureIds()
-        fid = random.choice(fids)
+        fid = random.choice(fids)  # nosec B311 # Test data, no security impact
 
         aPan: QAction = dock.actionPanToSelected
         aZoom: QAction = dock.actionZoomToSelected
@@ -338,8 +338,8 @@ class PlotSettingsTests(EOTSVTestCase):
 
         def onAddRandomProfile():
             ext = ts.maxSpatialExtent()
-            x = random.uniform(ext.xMinimum(), ext.xMaximum())
-            y = random.uniform(ext.yMinimum(), ext.yMaximum())
+            x = random.uniform(ext.xMinimum(), ext.xMaximum())  # nosec B311 # Test data, no security impact
+            y = random.uniform(ext.yMinimum(), ext.yMaximum())  # nosec B311 # Test data, no security impact
             pt = SpatialPoint(ext.crs(), x, y)
             dock.loadTemporalProfile(pt, run_async=False)
 
