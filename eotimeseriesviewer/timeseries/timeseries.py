@@ -28,6 +28,13 @@ from typing import Any, Iterator, List, Optional, Set, Union, Dict, Tuple, Gener
 
 import numpy as np
 from osgeo import gdal
+from qgis.PyQt.QtCore import pyqtSignal, QAbstractItemModel, QDateTime, QModelIndex, Qt
+from qgis.PyQt.QtGui import QColor
+from qgis.PyQt.QtWidgets import QTreeView
+from qgis.PyQt.QtXml import QDomDocument
+from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDateTimeRange, \
+    QgsRasterLayer, QgsRectangle, QgsTask, QgsProcessingFeedback, QgsProcessingMultiStepFeedback, \
+    QgsTaskManager, QgsProviderSublayerDetails, QgsSpatialIndex
 
 from eotimeseriesviewer import messageLog
 from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
@@ -37,13 +44,6 @@ from eotimeseriesviewer.settings.settings import EOTSVSettingsManager
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSource
 from eotimeseriesviewer.timeseries.tasks import TimeSeriesFindOverlapTask, TimeSeriesLoadingTask
 from eotimeseriesviewer.utils import findNearestDateIndex
-from qgis.PyQt.QtCore import pyqtSignal, QAbstractItemModel, QDateTime, QModelIndex, Qt
-from qgis.PyQt.QtGui import QColor
-from qgis.PyQt.QtWidgets import QTreeView
-from qgis.PyQt.QtXml import QDomDocument
-from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDateTimeRange, \
-    QgsRasterLayer, QgsRectangle, QgsTask, QgsProcessingFeedback, QgsProcessingMultiStepFeedback, \
-    QgsTaskManager, QgsProviderSublayerDetails, QgsSpatialIndex
 
 logger = logging.getLogger(__name__)
 gdal.SetConfigOption('VRT_SHARED_SOURCE', '0')  # !important. really. do not change this.
@@ -604,10 +604,13 @@ class TimeSeries(QAbstractItemModel):
         Removes all data sources from the TimeSeries (which will be empty after calling this routine).
         """
         allTSDs = list(self.mTSDs.values())
+        all_sensors = list(self.mSensors)
         self.beginResetModel()
         self._clear()
         self.endResetModel()
         self.sigTimeSeriesDatesRemoved.emit(allTSDs)
+        for s in all_sensors:
+            self.sigSensorRemoved.emit(s)
 
     def addSensors(self, sensors: Union[SensorInstrument, List[SensorInstrument]]) -> List[SensorInstrument]:
         """
@@ -1269,8 +1272,12 @@ class TimeSeries(QAbstractItemModel):
                     return tssCandidate
         return None
 
-    def findDate(self, date: Union[str, QDateTime, datetime.datetime, TimeSeriesDate, TimeSeriesSource]) \
-            -> Optional[TimeSeriesDate]:
+    def findDate(
+        self,
+        date: Union[
+            str, QDateTime, datetime.datetime, TimeSeriesDate, TimeSeriesSource
+        ]
+    ) -> Optional[TimeSeriesDate]:
         """
         Returns the TimeSeriesDate closest to the date input argument
         :param date: QDateTime | str | TimeSeriesDate | datetime.datetime
