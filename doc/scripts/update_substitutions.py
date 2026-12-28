@@ -2,7 +2,7 @@ import enum
 import os
 import re
 import shutil
-import subprocess
+# import subprocess
 import warnings
 from os import walk
 from pathlib import Path
@@ -14,6 +14,11 @@ import qgis.PyQt.QtGui
 import qgis.PyQt.QtWidgets
 import qgis.core
 import qgis.gui
+from qgis.PyQt.QtGui import QImage, QPainter
+from qgis.PyQt.QtSvg import QSvgRenderer
+from qgis.testing import start_app
+
+start_app()
 
 DIR_REPO = Path(__file__).parents[2]
 DIR_SOURCE = DIR_REPO / 'doc/source'
@@ -58,6 +63,24 @@ class SourceType(enum.Flag):
     Icon = enum.auto()
     Link = enum.auto()
     Raw = enum.auto()
+
+
+def svg_to_png(svg_path, png_path):
+    """Convert SVG file to PNG"""
+
+    # Get the native size of the SVG from the renderer
+    renderer = QSvgRenderer(str(svg_path))
+    default_size = renderer.defaultSize()
+    width = default_size.width()
+    height = default_size.height()
+
+    # Create image with SVG's native size
+    image = QImage(width, height, QImage.Format.Format_ARGB32)
+    image.fill(0)  # Transparent background
+    painter = QPainter(image)
+    renderer.render(painter)
+    image.save(str(png_path), "PNG")
+    painter.end()
 
 
 class Substitute(object):
@@ -262,15 +285,16 @@ class SubstituteCollection(object):
                     path_png = DIR_ICONS / f'{path_src.stem}.png'
                     if path_src.name.endswith('.svg'):
                         print(f'Convert {path_src}\n\tto {path_png}')
-                        cmd = [
-                            #  'inkscape',
-                            f'{self.inkscapeBin()}',
-                            '--export-type=png',
-                            '--export-area-page',
-                            f'--export-filename={path_png}',
-                            f'{path_src}'
-                        ]
-                        subprocess.run(cmd, check=True)
+                        # cmd = [
+                        #     #  'inkscape',
+                        #     f'{self.inkscapeBin()}',
+                        #     '--export-type=png',
+                        #     '--export-area-page',
+                        #     f'--export-filename={path_png}',
+                        #     f'{path_src}'
+                        # ]
+                        # subprocess.run(cmd, check=True)
+                        svg_to_png(path_src, path_png)
                     elif path_src.name.endswith('.png'):
                         print(f'Copy {path_src}\n\tto {path_png}')
                         shutil.copy(path_src, path_png)
