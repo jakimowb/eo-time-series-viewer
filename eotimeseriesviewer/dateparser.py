@@ -1,13 +1,13 @@
 import enum
 import os
 import re
+from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional, Union, Any
 
 from numpy import datetime64, int16, timedelta64
 from osgeo import gdal
-
 from qgis.PyQt.QtCore import QDate, QDateTime, Qt, QTime
 from qgis.core import Qgis, QgsDateTimeRange, QgsRasterDataProvider, QgsRasterLayer, QgsRasterLayerTemporalProperties
 
@@ -236,13 +236,10 @@ class ImageDateReaderDefault(ImageDateReader):
             md = self.dataSet.GetMetadata_Dict(domain)
             for key, value in md.items():
                 if self.regDateKeys.search(key):
-                    try:
+                    with suppress(TypeError, ValueError, OverflowError):
                         # remove timezone characters from end of string, e.g. 'Z' in '2013-03-25T13:45:03.0Z'
                         dtg = datetime64(re.sub(r'\D+$', '', value))
                         return dtg
-                    # except Exception as ex:
-                    except Exception:
-                        pass
 
         # search for ISO date in basename
         # search in basename
@@ -383,16 +380,12 @@ class ImageDateUtils(object):
 
         # try Qt Formats
         for fmt in [Qt.DateFormat.ISODateWithMs, Qt.DateFormat.ISODate, Qt.DateFormat.TextDate]:
-            try:
-                dtg: QDateTime = QDateTime.fromString(text, fmt)
-                if dtg.isValid():
-                    return dtg
-            # except Exception as ex:
-            except Exception:
-                pass
+            dtg = QDateTime.fromString(text, fmt)
+            if dtg.isValid():
+                return dtg
 
         for fmt in DATETIME_FORMATS:
-            try:
+            with suppress(ValueError, TypeError, OverflowError):
                 if isinstance(fmt, str):
                     dtg = datetime.strptime(text, fmt)
                     return QDateTime(dtg)
@@ -402,25 +395,19 @@ class ImageDateUtils(object):
                     if match:
                         dtg = datetime.strptime(match.group('dtg'), fmt)
                         return QDateTime(dtg)
-            # except Exception as ex:
-            except Exception:
-                # s = ""
-                pass
 
         try:
             dt = datetime64(text).astype(object)
-            dtg = None
-            if isinstance(dt, date):
-                dtg = QDateTime(QDate(dtg), QTime())
-            elif isinstance(dt, datetime):
-                dtg = QDateTime(dt)
-            if isinstance(dtg, QDateTime) and dtg.isValid():
-                return dtg
-        # except Exception as ex:
-        except Exception:
-            pass
+        except (ValueError, TypeError, OverflowError):
+            return None
 
-        return None
+        if isinstance(dt, datetime):
+            dtg = QDateTime(dt)
+        elif isinstance(dt, date):
+            dtg = QDateTime(QDate(dt), QTime(0, 0))
+        else:
+            return None
+        return dtg if dtg.isValid() else None
 
     @classmethod
     def dateTimeFromGDALDataset(cls, ds: gdal.Dataset) -> Optional[QDateTime]:
@@ -479,7 +466,7 @@ class ImageDateUtils(object):
             tprop: QgsRasterLayerTemporalProperties = layer.temporalProperties()
 
             if tprop.mode() == Qgis.RasterTemporalMode.FixedTemporalRange and not (
-                    dateRange := tprop.fixedTemporalRange()).isInfinite():
+                dateRange := tprop.fixedTemporalRange()).isInfinite():
                 d = dateRange.begin()
                 if d.isValid():
                     dtg = d
