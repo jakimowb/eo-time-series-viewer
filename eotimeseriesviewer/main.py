@@ -77,8 +77,8 @@ from eotimeseriesviewer.timeseries.timeseries import TimeSeries, \
     TimeSeriesDate, TimeSeriesSource
 from eotimeseriesviewer.timeseries.widgets import TimeSeriesDock, TimeSeriesTreeView, TimeSeriesWidget
 from eotimeseriesviewer.utils import fixMenuButtons
-from eotimeseriesviewer.vectorlayertools import EOTSVVectorLayerTools
 from eotimeseriesviewer.validation import require, require_instance
+from eotimeseriesviewer.vectorlayertools import EOTSVVectorLayerTools
 
 logger = logging.getLogger(__name__)
 
@@ -429,11 +429,11 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         require_instance(mw, MapWidget, 'mw')
         require_instance(tswidget, TimeSeriesWidget, 'tswidget')
 
+        self._projectConnections = []
         self.ui.sigAboutToBeClosed.connect(self.beforeClose)
 
         import qgis.utils
         require_instance(qgis.utils.iface, QgisInterface, 'qgis.utils.iface')
-        QgsProject.instance().layersWillBeRemoved.connect(self.onLayersWillBeRemoved)
         QgsApplication.instance().messageLog().messageReceived.connect(self.logMessage)
 
         # self.mapLayerStore().addMapLayer(self.ui.dockSpectralLibrary.speclib())
@@ -635,8 +635,25 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         self.ui.dockTimeSeries.setFloating(True)
         self.ui.dockTimeSeries.setFloating(False)
 
-        QgsProject.instance().writeProject.connect(self.onWriteProject)
-        QgsProject.instance().readProject.connect(self.onReadProject)
+        self.connectProject()
+
+    def connectProject(self):
+        """Connect the viewer to the current QGIS project once."""
+        if self._projectConnections:
+            return
+
+        project = QgsProject.instance()
+        self._projectConnections = [
+            project.layersWillBeRemoved.connect(self.onLayersWillBeRemoved),
+            project.writeProject.connect(self.onWriteProject),
+            project.readProject.connect(self.onReadProject),
+        ]
+
+    def connectProject(self):
+        """Remove only the connections created by connectProject."""
+        for connection in self._projectConnections:
+            QObject.disconnect(connection)
+        self._projectConnections.clear()
 
     def mapCanvas(self) -> Optional[MapCanvas]:
         """
@@ -1075,12 +1092,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
     def beforeClose(self):
         self._stopTasks()
 
-        try:
-            p = QgsProject.instance()
-            p.writeProject.disconnect(self.onWriteProject)
-            p.readProject.disconnect(self.onReadProject)
-        except Exception:
-            pass
+        self.disconnectProject()
 
         self.mapWidget().close()
 
@@ -1302,7 +1314,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         # in any case, replace a mockup layer with a real layer instance
         # to let the properties dialog make image stats calculations on real images
         if isinstance(lyr, QgsRasterLayer) and lyr.isValid() and (
-                lyr.dataProvider().name() == SensorMockupDataProvider.__name__):
+            lyr.dataProvider().name() == SensorMockupDataProvider.__name__):
             sid = lyr.source()
 
             newLyr = None
@@ -1486,7 +1498,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
 
     @pyqtSlot(SpatialPoint, QgsMapCanvas)
     def loadCurrentSpectralProfile(
-            self, spatialPoint: SpatialPoint, mapCanvas: QgsMapCanvas) -> List[Tuple[Dict, QgsExpressionContext]]:
+        self, spatialPoint: SpatialPoint, mapCanvas: QgsMapCanvas) -> List[Tuple[Dict, QgsExpressionContext]]:
         """
         Loads SpectralProfiles from a location defined by `spatialPoint`
         :param spatialPoint: SpatialPoint
@@ -1894,7 +1906,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
                 if isinstance(lyr, QgsVectorLayer):
                     renderer = lyr.renderer()
                     if lyr.geometryType() == QgsWkbTypes.GeometryType.PolygonGeometry and isinstance(
-                            renderer, QgsSingleSymbolRenderer):
+                        renderer, QgsSingleSymbolRenderer):
                         renderer = renderer.clone()
                         symbol = renderer.symbol()
                         if isinstance(symbol, QgsFillSymbol):

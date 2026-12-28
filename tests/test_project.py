@@ -115,6 +115,26 @@ class TestProjectIO(EOTSVTestCase):
             self.assertEqual(a, b,
                              msg=f'{prefix}:\n\tUnequal elements: {a} vs. {b}'.strip())
 
+    def test_project_connections(self):
+        viewer = EOTimeSeriesViewer()
+        project = QgsProject.instance()
+        signals = (project.layersWillBeRemoved, project.writeProject, project.readProject)
+
+        def receiver_counts():
+            return [project.receivers(signal) for signal in signals]
+
+        try:
+            connected = receiver_counts()
+            viewer.disconnectProject()
+            viewer.disconnectProject()
+            self.assertEqual(receiver_counts(), [count - 1 for count in connected])
+
+            viewer.connectProject()
+            viewer.connectProject()
+            self.assertEqual(receiver_counts(), connected)
+        finally:
+            viewer.close()
+
     # @unittest.skipIf(True, 'TEST')
     def test_force(self):
 
