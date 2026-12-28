@@ -15,6 +15,7 @@ from qgis.core import QgsExpressionContext, QgsExpressionContextGenerator, QgsEx
     QgsPropertyDefinition, QgsVectorLayer
 from qgis.gui import QgsFieldExpressionWidget
 
+from eotimeseriesviewer import spectralindices
 from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import showLayerPropertiesDialog
 from eotimeseriesviewer.qgispluginsupport.qps.plotstyling.plotstyling import PlotStyle, PlotStyleButton, \
     PlotStyleDialog, PlotStyleWidget
@@ -22,7 +23,6 @@ from eotimeseriesviewer.qgispluginsupport.qps.speclib.gui.spectrallibraryplotmod
     PropertyItem, PropertyItemBase, PropertyItemGroup, PropertyLabel, QgsPropertyItem, QgsPropertyItemBool
 from eotimeseriesviewer.sensors import SensorInstrument
 from eotimeseriesviewer.settings.settings import EOTSVSettingsManager
-from eotimeseriesviewer.spectralindices import spectral_indices
 from eotimeseriesviewer.temporalprofile.datetimeplot import DateTimePlotWidget
 from eotimeseriesviewer.temporalprofile.pythoncodeeditor import FieldPythonExpressionWidget
 from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileLayerFieldComboBox, TemporalProfileUtils
@@ -1160,7 +1160,14 @@ class PlotSettingsTreeView(QTreeView):
                 yield batch
 
         m: QMenu = menu.addMenu('Spectral Index')
-        indices = spectral_indices()
+        if not spectralindices.has_spyndex:
+            message = m.addAction('Install spyndex to use spectral indices')
+            message.setEnabled(False)
+            m.setToolTipsVisible(True)
+            message.setToolTip(spectralindices.SPYNDEX_MESSAGE)
+            return m
+
+        indices = spectralindices.spectral_indices()
         DOMAINS = dict()
         for idx in indices.values():
             d = idx['application_domain']

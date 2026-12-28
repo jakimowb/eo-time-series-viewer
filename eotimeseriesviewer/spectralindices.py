@@ -1,16 +1,15 @@
-import json
 from typing import List, Set
 
 from qgis.PyQt.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
 
-from eotimeseriesviewer import DIR_REPO
+from eotimeseriesviewer.qgispluginsupport.qps.utils import (
+    SPYNDEX_BANDS, SPYNDEX_CONSTANTS, SPYNDEX_INDICES, has_spyndex,
+)
 
-INDICES = dict()
-CONSTANTS = dict()
-
-DIR_SPYNDEX = DIR_REPO / 'eotimeseriesviewer' / 'spyndex'
-if not DIR_SPYNDEX.is_dir():
-    raise NotADirectoryError(DIR_SPYNDEX)
+SPYNDEX_MESSAGE = (
+    'Band names and spectral indices require spyndex. Install it in the QGIS Python environment '
+    'with "pip install spyndex" or "conda install -c conda-forge spyndex", then restart QGIS.'
+)
 
 
 class BandIdentifier(object):
@@ -145,15 +144,8 @@ class SpectralIndexConstantModel(QAbstractTableModel):
             self.endRemoveRows()
 
     def loadFromSpyndex(self):
-        """
-        Loads the band definition for the given satellite sensor from the awesome-spectral-library model
-        :param plattform:
-        :return:
-        """
-        with open(DIR_SPYNDEX / 'data' / 'constants.json') as f:
-            constants = json.load(f)
-
-        self.addConstants(constants)
+        if has_spyndex:
+            self.addConstants({name: vars(constant) for name, constant in SPYNDEX_CONSTANTS.items()})
 
     def loadFromMap(self, data: dict):
 
@@ -342,37 +334,25 @@ class SpectralIndexBandIdentifierModel(QAbstractTableModel):
 
 
 def band_acronyms(plattform: str = None) -> List[BandIdentifier]:
-    path_bands = DIR_SPYNDEX / 'data' / 'bands.json'
+    if not has_spyndex:
+        return []
 
-    to_add: List[BandIdentifier] = []
-    with open(path_bands) as f:
-        dump = json.load(f)
-        for acronym, infos in dump.items():
-            if plattform and plattform not in infos['platforms']:
-                continue
-
-            a = BandIdentifier(infos['short_name'])
-            a.name = infos['long_name']
-            a.setWavelength(infos['min_wavelength'], infos['max_wavelength'])
-
-            to_add.append(a)
-    return to_add
+    # Spyndex exposes platform bands as attributes, including the expanded WorldView names.
+    platform = {'wv2': 'worldview2', 'wv3': 'worldview3'}.get(plattform, plattform)
+    acronyms = []
+    for band in SPYNDEX_BANDS.values():
+        if platform and not hasattr(band, platform):
+            continue
+        identifier = BandIdentifier(band.short_name, band.long_name)
+        identifier.setWavelength(band.min_wavelength, band.max_wavelength)
+        acronyms.append(identifier)
+    return acronyms
 
 
 def spectral_indices() -> dict:
-    global INDICES, CONSTANTS
-    if len(INDICES) == 0:
-        path_indices = DIR_SPYNDEX / 'data' / 'spectral-indices-dict.json'
-        path_constants = DIR_SPYNDEX / 'data' / 'constants.json'
-
-        with open(path_indices) as f:
-            dump = json.load(f)
-            INDICES = dump['SpectralIndices']
-
-        with open(path_constants) as f:
-            dump = json.load(f)
-            CONSTANTS = dump
-    return INDICES
+    if not has_spyndex:
+        return {}
+    return {name: vars(index).copy() for name, index in SPYNDEX_INDICES.items()}
 
 
 def spectral_index_acronyms(band_identifier_model: SpectralIndexBandIdentifierModel = None,

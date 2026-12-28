@@ -2,12 +2,13 @@ import gc
 import json
 import random
 import unittest
+from unittest.mock import patch
 from typing import List
 
 import numpy as np
 from pyqtgraph import PlotCurveItem
 
-from eotimeseriesviewer import initResources
+from eotimeseriesviewer import initResources, spectralindices
 from eotimeseriesviewer.dateparser import ImageDateUtils
 from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import AttributeTableWidget
 from eotimeseriesviewer.qgispluginsupport.qps.plotstyling.plotstyling import PlotStyle
@@ -79,6 +80,16 @@ class PlotSettingsTests(EOTSVTestCase):
         value2 = json.loads(text)
 
         self.assertEqual(value, value2)
+
+    @patch.object(spectralindices, 'has_spyndex', False)
+    def test_bandIndexMenu_without_spyndex(self):
+        parent = QMenu()
+        view = PlotSettingsTreeView()
+        menu = view.addSpectralIndexMenu(parent, [PythonCodeItem('Band')])
+        message, = menu.actions()
+        self.assertFalse(message.isEnabled())
+        self.assertIn('spyndex', message.text())
+        self.assertIn('pip install spyndex', message.toolTip())
 
     def test_bandIndexMenu(self):
 

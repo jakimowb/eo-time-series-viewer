@@ -17,7 +17,7 @@ from qgis.core import QgsApplication
 
 from eotimeseriesviewer.spectralindices import SpectralIndexBandIdentifierModel, SpectralIndexConstantModel, \
     SpectralIndexModel, SpectralIndexProxyModel
-from eotimeseriesviewer import __version__, HOMEPAGE, icon, ISSUE_TRACKER, TITLE
+from eotimeseriesviewer import __version__, HOMEPAGE, icon, ISSUE_TRACKER, TITLE, spectralindices
 from eotimeseriesviewer.dateparser import DateTimePrecision
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
 from eotimeseriesviewer.settings.settings import EOTSVSettings, EOTSVSettingsManager
@@ -84,6 +84,10 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
         self.mCanvasColorButton: QgsColorButton
         self.mCanvasColorButton.colorChanged.connect(
             lambda c: setFontButtonPreviewBackgroundColor(c, self.mMapTextFormatButton))
+
+        self.labelSpyndex.setText(spectralindices.SPYNDEX_MESSAGE)
+        self.labelSpyndex.setVisible(not spectralindices.has_spyndex)
+        self.tabWidget.setVisible(spectralindices.has_spyndex)
 
         self.bandIdentifierModel = SpectralIndexBandIdentifierModel.instance()
         self.tvBandIdentifiers.setModel(self.bandIdentifierModel)

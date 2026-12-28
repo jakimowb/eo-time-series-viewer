@@ -376,8 +376,12 @@ string inputs, like a band identifier or a spectral index acronym.
       - returns the NDVI values, requires that wavelength information is provided for the sensor
 
 
-The band identifiers and spectral index definitions are taken from the
-`Awesome Spectral Index project <https://awesome-ee-spectral-indices.readthedocs.io/en/latest/list.html>`_
+Band identifiers and spectral indices require the ``spyndex`` package. Install it in the QGIS Python
+environment with ``pip install spyndex`` or ``conda install -c conda-forge spyndex``, then restart QGIS.
+Numbered bands such as ``b(1)`` work without this package.
+
+Spyndex provides the band identifiers and spectral index definitions from the
+`Awesome Spectral Index project <https://awesome-ee-spectral-indices.readthedocs.io/en/latest/list.html>`_.
 You can inspect them in the EO Time Series Viewer settings (*Others > Settings*):
 For checked indices in the settings list, the profile view context menu will show a shortcut to set it in the
 python expression field.

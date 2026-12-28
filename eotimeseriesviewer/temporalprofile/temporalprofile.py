@@ -24,10 +24,10 @@ from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCo
 from qgis.gui import QgsEditorConfigWidget, QgsEditorWidgetFactory, QgsEditorWidgetRegistry, QgsEditorWidgetWrapper, \
     QgsGui
 
+from eotimeseriesviewer import spectralindices
 from eotimeseriesviewer.dateparser import ImageDateUtils
 from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import UnitLookup
 from eotimeseriesviewer.sensors import sensorIDFromLayer, create_sensor_id
-from eotimeseriesviewer.spectralindices import spectral_index_acronyms, spectral_indices
 from eotimeseriesviewer.tasks import EOTSVTask
 from eotimeseriesviewer.temporalprofile.profilecode import run_profile_code
 
@@ -251,6 +251,9 @@ class TemporalProfileEditorWidgetFactory(QgsEditorWidgetFactory):
         # print('Save config')
         # print(config)
 
+    def icon(self) -> QIcon:
+        return QIcon(':/eotimeseriesviewer/icons/mIconTemporalProfile.svg')
+
     def readConfig(self, key: tuple):
         """
         :param key: tuple (str, int), as created with .configKey(layer, fieldIdx)
@@ -374,7 +377,7 @@ class TemporalProfileUtils(object):
             'sid' = sensor id
             'band_lookup' = dict to map wavelenght to bands
         """
-        SI_ACRONYMS = spectral_index_acronyms()
+        SI_ACRONYMS = spectralindices.spectral_index_acronyms()
 
         band_lookup = dict()
         specs = json.loads(sid)
@@ -499,12 +502,6 @@ class TemporalProfileUtils(object):
         """
         n, nb = bandData.shape
         band_lookup: dict[str, int] = sensor_specs.get('band_lookup', {})
-        index_descriptions = spectral_indices()
-
-        acronyms = spectral_index_acronyms()
-        constants = acronyms['constants']
-        # band_identifier = acronyms['band_identifier']
-
         if isinstance(expr, str) and re.match(r'^\d+$', expr):
             expr = int(expr)
 
@@ -514,30 +511,26 @@ class TemporalProfileUtils(object):
             # return the n-th band
             return bandData[:, expr - 1]
         elif isinstance(expr, str):
-            if expr in band_lookup:
+            if band_lookup.get(expr) is not None:
                 return bandData[:, band_lookup[expr]]
-            elif expr in index_descriptions:
-                index_info: dict = index_descriptions[expr]
-                required_bands = index_info['bands']
-                formula = index_info['formula']
-                # get spectral index values
+            if not spectralindices.has_spyndex:
+                raise ModuleNotFoundError(spectralindices.SPYNDEX_MESSAGE)
 
-                params = {}
-                for b in required_bands:
-                    if b in constants:
-                        params[b] = constants[b]['value']
-                    elif b in band_lookup:
-                        params[b] = bandData[:, band_lookup[b]]
-                    else:
-                        return np.ones(n) * np.nan
+            index = spectralindices.SPYNDEX_INDICES.get(expr)
+            if index is None:
+                return np.full(n, np.nan)
 
-                return eval(formula, {}, params)  # nosec: B307
-            else:
-                return np.ones(n) * np.nan
-                # s = ""
-                # raise ValueError(f'Unknown band name / spectral index: {expr}')
+            constants = spectralindices.SpectralIndexConstantModel.instance().asMap()
+            params = {}
+            for name in index.bands:
+                if name in constants:
+                    params[name] = constants[name]['value']
+                elif band_lookup.get(name) is not None:
+                    params[name] = bandData[:, band_lookup[name]]
+                else:
+                    return np.full(n, np.nan)
 
-        # s = ""
+            return index.compute(params=params)
 
     @classmethod
     def isProfileField(cls, field: QgsField) -> bool:
