@@ -5,7 +5,7 @@ import multiprocessing
 import os
 import random
 import shutil
-import subprocess
+import subprocess  # nosec B404
 import sys
 import unittest
 import warnings
@@ -246,7 +246,7 @@ class TestGDALProfileLoading(TestCase):
         for a in args:
             cmd.extend(str(a).split())
 
-        result = subprocess.run(
+        result = subprocess.run(  # nosec B603 # input is trusted here
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
