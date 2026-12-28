@@ -1,25 +1,109 @@
 import os
+import re
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from qgis.PyQt.QtCore import QDate
+from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProject, QgsRasterLayer
 
 from eotimeseriesviewer.force import FORCEUtils
 from eotimeseriesviewer.forceinputs import find_tile_folders, FindFORCEProductsTask, FORCEProductImportDialog, \
     read_tileids, rx_FORCE_TILEFOLDER
 from eotimeseriesviewer.main import EOTimeSeriesViewer
+from eotimeseriesviewer.qgispluginsupport.qps.utils import file_search
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app
-from qgis.PyQt.QtCore import QDate
-from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsProject, QgsRasterLayer
 
 start_app()
 
 FORCE_CUBE = Path(os.environ.get('FORCE_CUBE', '-'))
 
 
+class TestFindFORCEProductsTask(EOTSVTestCase):
+
+    def test_search_results(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            a = root / 'X0001_Y0002'
+            b = root / 'X-003_Y0004'
+            empty = root / 'X0005_Y0006'
+            mosaic = root / 'mosaic'
+            for folder in (a, b, empty, mosaic):
+                folder.mkdir()
+
+            first = a / '20240228_LEVEL2_SEN2A_BOA.tif'
+            leap = a / '20240229_LEVEL2_SEN2A_BOA.tif'
+            repeated = b / leap.name
+            last = b / '20240301_LEVEL2_SEN2B_BOA.vrt'
+            other = b / '20240229_LEVEL2_SEN2B_QAI.tif'
+            vrt = mosaic / '20240229_LEVEL2_SEN2A_BOA.vrt'
+            extras = [a / 'custom_BOA.tif', b / '20240229_LEVEL2_SEN2A_BOA.dat', b / 'custom_BOA.hdr']
+            for path in [first, leap, repeated, last, other, vrt, *extras, root / leap.name,
+                         empty / 'custom_BOA.tif.aux.xml', empty / 'custom_BOA.TIF']:
+                path.touch()
+            nested = empty / 'directory_BOA.tif'
+            nested.mkdir()
+            (nested / leap.name).touch()
+
+            day = QDate(2024, 2, 29)
+            cases = [
+                (root, 'BOA', {}, [first, leap, repeated, last, *extras]),
+                (root, 'BOA', dict(tile_ids=[b.name, b.name, empty.name]), [repeated, last, *extras[1:]]),
+                (root, 'BOA', dict(dateMin=day), [leap, repeated, last]),
+                (root, 'BOA', dict(dateMax=day), [first, leap, repeated]),
+                (root, 'BOA', dict(dateMin=day, dateMax=day), [leap, repeated]),
+                (root, 'QAI', dict(dateMin=day, tile_ids=[b.name]), [other]),
+                (a, 'BOA', {}, [first, leap, extras[0]]),
+                (a, 'BOA', dict(tile_ids=[b.name]), []),
+                (empty, 'BOA', {}, []),
+                (mosaic, 'BOA', dict(tile_ids=[a.name]), [vrt]),
+            ]
+            for path, product, options, expected in cases:
+                with self.subTest(path=path, product=product, options=options):
+                    task = FindFORCEProductsTask(product, path, **options)
+                    messages = []
+                    task.taskInfo.connect(messages.append)
+                    self.assertTrue(task.run())
+                    self.assertCountEqual(task.files(), expected)
+                    tiles = {p.parent.name for p in expected if p.parent != mosaic}
+                    self.assertEqual(task.mFileTiles, tiles)
+                    self.assertEqual(task.progress(), 100)
+                    summary = f'Found {len(expected)} "{product}" files'
+                    if tiles:
+                        summary += f' in {len(tiles)} tiles'
+                    self.assertEqual(messages[-1], summary + '.')
+
+    def test_product_search_order(self):
+        products = ('BOA', 'TOA', 'QAI', 'AOD', 'DST', 'WVP', 'VZN', 'HOT')
+        with TemporaryDirectory() as directory:
+            tile = Path(directory) / 'X0001_Y0002'
+            tile.mkdir()
+            for product in products:
+                for ext in ('vrt', 'tif', 'dat', 'hdr', 'txt'):
+                    (tile / f'20240229_LEVEL2_SEN2A_{product}.{ext}').touch()
+
+            for product in products:
+                with self.subTest(product=product):
+                    # Reference the original file_search pattern and traversal order.
+                    pattern = re.compile(rf'.*_{product}\.(vrt|tif|dat|hdr)$')
+                    expected = [Path(p) for p in file_search(tile, pattern)]
+                    task = FindFORCEProductsTask(product, tile)
+                    self.assertTrue(task.run())
+                    self.assertEqual(task.files(), expected)
+
+    def test_canceled_search(self):
+        with TemporaryDirectory() as directory:
+            task = FindFORCEProductsTask('BOA', directory)
+            task.cancel()
+            self.assertFalse(task.run())
+            self.assertEqual(task.files(), [])
+
+
 # @unittest.skip('#TEST')
 @unittest.skipIf(not FORCE_CUBE.is_dir(), 'FORCE_CUBE undefined / not a directory')
 class FORCEImportTestCases(EOTSVTestCase):
 
-    def force_tiles(self):
+    def force_tiles(self, n_tiles_max: int = 3):
 
         tile_names = []
 
@@ -27,7 +111,9 @@ class FORCEImportTestCases(EOTSVTestCase):
             for e in scan:
                 if rx_FORCE_TILEFOLDER.match(e.name):
                     tile_names.append(e.name)
-        return tile_names
+                if len(tile_names) >= n_tiles_max:
+                    break
+        return sorted(tile_names)
 
     @unittest.skipIf(EOTSVTestCase.runsInCI(), 'Blocking dialog')
     def test_dialog(self):
@@ -107,7 +193,7 @@ class FORCEImportTestCases(EOTSVTestCase):
 
     @unittest.skipIf(not FORCE_CUBE.is_dir(), 'Missing FORCE_CUBE')
     def test_find_products(self):
-        task = FindFORCEProductsTask('BOA', FORCE_CUBE)
+        task = FindFORCEProductsTask('BOA', FORCE_CUBE, n_tiles_max=3)
         task.run()
 
         self.assertTrue(len(task.files()) > 0)

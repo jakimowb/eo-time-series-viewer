@@ -1,29 +1,32 @@
 import datetime
 import os.path
 import re
+import time
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Union
 
-from eotimeseriesviewer import DIR_UI
-from eotimeseriesviewer.dateparser import ImageDateUtils
-from eotimeseriesviewer.qgispluginsupport.qps.models import Option, OptionListModel
-from eotimeseriesviewer.qgispluginsupport.qps.utils import file_search, loadUi
-from eotimeseriesviewer.tasks import EOTSVTask
 from qgis.PyQt.QtCore import pyqtSignal, QDate, Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QLabel
 from qgis.core import QgsApplication, QgsTask
 from qgis.gui import QgsFileWidget
 
+from eotimeseriesviewer import DIR_UI
+from eotimeseriesviewer.dateparser import ImageDateUtils
+from eotimeseriesviewer.qgispluginsupport.qps.models import Option, OptionListModel
+from eotimeseriesviewer.qgispluginsupport.qps.utils import file_search, loadUi
+from eotimeseriesviewer.tasks import EOTSVTask
+
+# Match suffixes with re.search so unrelated files need no leading wildcard scan.
 FORCE_PRODUCTS = {
-    'BOA': (r'.*_BOA\.(vrt|tif|dat|hdr)$', 'Bottom of Atmosphere (BOA)'),
-    'TOA': (r'.*_TOA\.(vrt|tif|dat|hdr)$', 'Top-of-Atmosphere Reflectance (TOA)'),
-    'QAI': (r'.*_QAI\.(vrt|tif|dat|hdr)$', 'Quality Assurance Information (QAI)'),
-    'AOD': (r'.*_AOD\.(vrt|tif|dat|hdr)$', 'Aerosol Optical Depth (AOD)'),
-    'DST': (r'.*_DST\.(vrt|tif|dat|hdr)$', 'Cloud / Cloud shadow /Snow distance (DST)'),
-    'WVP': (r'.*_WVP\.(vrt|tif|dat|hdr)$', 'Water vapor (WVP)'),
-    'VZN': (r'.*_VZN\.(vrt|tif|dat|hdr)$', 'View zenith (VZN)'),
-    'HOT': (r'.*_HOT\.(vrt|tif|dat|hdr)$', 'Haze Optimized Transformation (HOT)'),
+    'BOA': (r'_BOA\.(vrt|tif|dat|hdr)$', 'Bottom of Atmosphere (BOA)'),
+    'TOA': (r'_TOA\.(vrt|tif|dat|hdr)$', 'Top-of-Atmosphere Reflectance (TOA)'),
+    'QAI': (r'_QAI\.(vrt|tif|dat|hdr)$', 'Quality Assurance Information (QAI)'),
+    'AOD': (r'_AOD\.(vrt|tif|dat|hdr)$', 'Aerosol Optical Depth (AOD)'),
+    'DST': (r'_DST\.(vrt|tif|dat|hdr)$', 'Cloud / Cloud shadow /Snow distance (DST)'),
+    'WVP': (r'_WVP\.(vrt|tif|dat|hdr)$', 'Water vapor (WVP)'),
+    'VZN': (r'_VZN\.(vrt|tif|dat|hdr)$', 'View zenith (VZN)'),
+    'HOT': (r'_HOT\.(vrt|tif|dat|hdr)$', 'Haze Optimized Transformation (HOT)'),
 }
 
 rx_FORCE_TILEID = re.compile(r'(X-?\d+)_(Y-?\d+)', re.MULTILINE)
@@ -66,9 +69,10 @@ class FindFORCEProductsTask(EOTSVTask):
                  product: str,
                  path: Union[str, Path],
                  *args,
-                 tile_ids: List[str] = None,
+                 tile_ids: List[str] | None = None,
                  dateMin: Union[None, QDate, str, datetime.datetime] = None,
                  dateMax: Union[None, QDate, str, datetime.datetime] = None,
+                 n_tiles_max: int | None = None,
                  **kwds):
         super().__init__(
             *args,
@@ -95,6 +99,7 @@ class FindFORCEProductsTask(EOTSVTask):
         self.setDescription(f'Search {self.mProduct} in "../{self.mPath.name}"')
         self.mFiles: List[Path] = []
         self.mFileTiles: Set[str] = set()
+        self._n_tiles_max: int | None = n_tiles_max
 
     def searchId(self) -> str:
         return f'{self.mProduct}:{self.mPath}:{self.mTileIDs}:{self.mDateMin}:{self.mDateMax}'
@@ -109,61 +114,61 @@ class FindFORCEProductsTask(EOTSVTask):
 
         self.taskInfo.emit(f'Search for {self.mProduct} files...')
 
-        tile_folders = []
-
-        filter_tiles = len(self.mTileIDs) > 0
-        if self.mPath.name == 'mosaic':
-            tile_folders.append(self.mPath)
-        else:
-            for folder in find_tile_folders(self.mPath):
-
-                if filter_tiles:
-                    if folder.name in self.mTileIDs:
-                        tile_folders.append(folder)
-                else:
-                    tile_folders.append(folder)
-
         if self.isCanceled():
             return False
 
-        t0 = datetime.datetime.now()
+        if self.mPath.name == 'mosaic':
+            tile_folders = [self.mPath]
+        else:
+            tile_ids = set(self.mTileIDs)
+            tile_folders = [folder for folder in find_tile_folders(self.mPath)
+                            if not tile_ids or folder.name in tile_ids]
 
-        def info_check(progress: float = None):
-            nonlocal t0
-            t1 = datetime.datetime.now()
-            dt = t1 - t0
-            if dt.seconds > 1:
-                t0 = t1
-                self.taskInfo.emit(self.infoMessage() + '...')
-                if progress:
-                    self.setProgress(progress)
-
-        n_folders = len(tile_folders) + 10
+        date_min, date_max = self.mDateMin, self.mDateMax
+        filter_dates = date_min is not None or date_max is not None
+        date_in_range: Dict[str, bool] = {}
+        product_matches = self.mRxProduct.search
+        next_update = time.monotonic() + 2
         for i_folder, folder in enumerate(tile_folders):
+            tile = folder.name if rx_FORCE_TILEFOLDER.match(folder.name) else None
+            with os.scandir(folder) as entries:
+                if self._n_tiles_max is not None and len(self.mFileTiles) >= self._n_tiles_max:
+                    break
 
-            for i, file in enumerate(file_search(folder, self.mRxProduct, recursive=False)):
-                file = Path(file)
+                for i, entry in enumerate(entries):
+                    # Check even when no files pass the product or date filters.
+                    if i % 100 == 0:
+                        if self.isCanceled():
+                            return False
+                        now = time.monotonic()
+                        if now >= next_update:
+                            next_update = now + 2
+                            self.taskInfo.emit(self.infoMessage() + '...')
+                            self.setProgress(100 * i_folder / len(tile_folders))
 
-                if isinstance(self.mDateMin, QDate) or isinstance(self.mDateMax, QDate):
-                    match = rx_FORCE_L2_Product.match(file.name)
-                    if not match:
+                    if not product_matches(entry.name) or not entry.is_file():
                         continue
 
-                    image_date = QDate.fromString(match.group('date'), 'yyyyMMdd')
-                    if self.mDateMin and image_date < self.mDateMin:
-                        continue
-                    if self.mDateMax and image_date > self.mDateMax:
-                        continue
+                    if filter_dates:
+                        match = rx_FORCE_L2_Product.match(entry.name)
+                        if not match:
+                            continue
+                        date = match.group('date')
+                        if date not in date_in_range:
+                            image_date = QDate.fromString(date, 'yyyyMMdd')
+                            after_min = not date_min or image_date >= date_min
+                            before_max = not date_max or image_date <= date_max
+                            date_in_range[date] = after_min and before_max
+                        if not date_in_range[date]:
+                            continue
 
-                if rx_FORCE_TILEFOLDER.match(file.parent.name) and file.parent.name not in self.mFileTiles:
-                    self.mFileTiles.add(file.parent.name)
+                    self.mFiles.append(folder / entry.name)
+                    if tile is not None:
+                        self.mFileTiles.add(tile)
+                        tile = None
 
-                self.mFiles.append(file)
-                if i % 100:
-                    if self.isCanceled():
-                        return False
-                    info_check(progress=100 * i_folder / n_folders)
-
+        if self.isCanceled():
+            return False
         self.setProgress(100.0)
         self.taskInfo.emit(self.infoMessage() + '.')
         return True
