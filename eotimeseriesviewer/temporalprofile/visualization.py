@@ -969,11 +969,11 @@ class TemporalProfileVisualization(QObject):
             self.mModel.addVisualizations(vis)
 
         if len(self.mModel.visualizations()) > 0:
-            try:
-                project.layersAdded.disconnect(self.initPlot)
-            # except Exception as ex:
-            except Exception:
-                pass
+            # try:
+            #     project.layersAdded.disconnect(self.initPlot)
+            # # except Exception as ex:
+            # except Exception:
+            #     pass
 
             self.updatePlot()
 
