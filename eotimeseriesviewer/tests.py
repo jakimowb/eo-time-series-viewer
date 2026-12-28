@@ -447,7 +447,7 @@ class TestObjects(TObj):
             if i >= n:
                 break
 
-            date = d1 + i
+            date = d1 + np.timedelta64(i, 'D')
             path = os.path.join(vsiDir, 'file.{}.{}.tif'.format(i, date))
             dsDst = drv.CreateCopy(path, gdal.Open(file))
             _fixture_checks.assertIsInstance(dsDst, gdal.Dataset)
