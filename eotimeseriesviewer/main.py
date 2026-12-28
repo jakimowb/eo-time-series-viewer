@@ -1334,7 +1334,8 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         # in any case, replace a mockup layer with a real layer instance
         # to let the properties dialog make image stats calculations on real images
         if isinstance(lyr, QgsRasterLayer) and lyr.isValid() and (
-            lyr.dataProvider().name() == SensorMockupDataProvider.__name__):
+            lyr.dataProvider().name() == SensorMockupDataProvider.__name__
+        ):
             sid = lyr.source()
 
             newLyr = None
@@ -1521,7 +1522,8 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
 
     @pyqtSlot(SpatialPoint, QgsMapCanvas)
     def loadCurrentSpectralProfile(
-        self, spatialPoint: SpatialPoint, mapCanvas: QgsMapCanvas) -> List[Tuple[Dict, QgsExpressionContext]]:
+        self, spatialPoint: SpatialPoint, mapCanvas: QgsMapCanvas
+    ) -> List[Tuple[Dict, QgsExpressionContext]]:
         """
         Loads SpectralProfiles from a location defined by `spatialPoint`
         :param spatialPoint: SpatialPoint
@@ -1933,7 +1935,8 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
                 if isinstance(lyr, QgsVectorLayer):
                     renderer = lyr.renderer()
                     if lyr.geometryType() == QgsWkbTypes.GeometryType.PolygonGeometry and isinstance(
-                        renderer, QgsSingleSymbolRenderer):
+                        renderer, QgsSingleSymbolRenderer
+                    ):
                         renderer = renderer.clone()
                         symbol = renderer.symbol()
                         if isinstance(symbol, QgsFillSymbol):

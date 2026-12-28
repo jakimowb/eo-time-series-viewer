@@ -539,7 +539,8 @@ class TemporalProfileVisualization(QObject):
             field = v.field()
 
             if TemporalProfileUtils.isProfileLayer(lyr) and field in lyr.fields().names() and (
-                TemporalProfileUtils.isProfileField(lyr.fields()[field])):
+                TemporalProfileUtils.isProfileField(lyr.fields()[field])
+            ):
                 vis.setLayer(lyr)
                 vis.setField(field)
                 # other settings to copy?

@@ -468,7 +468,8 @@ class ImageDateUtils(object):
             tprop: QgsRasterLayerTemporalProperties = layer.temporalProperties()
 
             if tprop.mode() == Qgis.RasterTemporalMode.FixedTemporalRange and not (
-                dateRange := tprop.fixedTemporalRange()).isInfinite():
+                dateRange := tprop.fixedTemporalRange()
+            ).isInfinite():
                 d = dateRange.begin()
                 if d.isValid():
                     dtg = d
