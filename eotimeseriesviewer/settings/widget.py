@@ -23,7 +23,6 @@ from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
 from eotimeseriesviewer.settings.settings import EOTSVSettings, EOTSVSettingsManager
 from eotimeseriesviewer.sensors import SensorInstrument, SensorMatching
 from eotimeseriesviewer.utils import setFontButtonPreviewBackgroundColor
-from eotimeseriesviewer.validation import require, require_instance
 
 # standard
 
@@ -70,7 +69,8 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
 
         self.tableViewSensorSettings.setModel(self.mSensorSpecsProxyModel)
         sm = self.tableViewSensorSettings.selectionModel()
-        require_instance(sm, QItemSelectionModel, 'sm')
+        if not isinstance(sm, QItemSelectionModel):
+            raise TypeError(f'Expected sm to be QItemSelectionModel, got {type(sm).__name__}')
         sm.selectionChanged.connect(self.onSensorSettingsSelectionChanged)
 
         self.btnDeleteSelectedSensors.setDefaultAction(self.actionDeleteSelectedSensors)
@@ -130,7 +130,8 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
     def onRemoveSelectedSensors(self):
 
         sm = self.tableViewSensorSettings.selectionModel()
-        require_instance(sm, QItemSelectionModel, 'sm')
+        if not isinstance(sm, QItemSelectionModel):
+            raise TypeError(f'Expected sm to be QItemSelectionModel, got {type(sm).__name__}')
 
         toRemove = []
         for r in sm.selectedRows():
@@ -203,7 +204,8 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
         self.mFileWidgetVectorSources.setFilePath(str(settings.dirVectorSources))
 
         for e in DateTimePrecision:
-            require_instance(e, enum.Enum, 'e')
+            if not isinstance(e, enum.Enum):
+                raise TypeError(f'Expected e to be enum.Enum, got {type(e).__name__}')
             self.cbDateTimePrecission.addItem(e.name, e)
 
         i = self.cbDateTimePrecission.findData(settings.dateTimePrecision)
@@ -323,7 +325,8 @@ class SensorSettingsTableModel(QAbstractTableModel):
     def clear(self):
         """Removes all entries"""
         self.removeRows(0, self.rowCount())
-        require(lambda: len(self.mSensors) == 0, 'Expected an empty sensor list')
+        if self.mSensors:
+            raise RuntimeError('Expected an empty sensor list')
 
     def reload(self):
         """
@@ -354,10 +357,12 @@ class SensorSettingsTableModel(QAbstractTableModel):
         self.addSensors(sensors)
 
     def removeSensors(self, sensors: List[SensorInstrument]):
-        require_instance(sensors, list, 'sensors')
+        if not isinstance(sensors, list):
+            raise TypeError(f'Expected sensors to be list, got {type(sensors).__name__}')
 
         for sensor in sensors:
-            require_instance(sensor, SensorInstrument, 'sensor')
+            if not isinstance(sensor, SensorInstrument):
+                raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
             idx = self.sensor2idx(sensor)
             self.beginRemoveRows(QModelIndex(), idx.row(), idx.row())
             self.mSensors.remove(sensor)
@@ -371,7 +376,8 @@ class SensorSettingsTableModel(QAbstractTableModel):
         return self.createIndex(row, 0, sensor)
 
     def addSensors(self, sensors: List[SensorInstrument]):
-        require_instance(sensors, list, 'sensors')
+        if not isinstance(sensors, list):
+            raise TypeError(f'Expected sensors to be list, got {type(sensors).__name__}')
         n = len(sensors)
 
         if n > 0:
@@ -382,8 +388,10 @@ class SensorSettingsTableModel(QAbstractTableModel):
     def setSpecs(self, specs: dict):
         sensors = []
         for sid, sensorSpecs in specs.items():
-            require_instance(sid, str, 'sid')
-            require_instance(sensorSpecs, dict, 'sensorSpecs')
+            if not isinstance(sid, str):
+                raise TypeError(f'Expected sid to be str, got {type(sid).__name__}')
+            if not isinstance(sensorSpecs, dict):
+                raise TypeError(f'Expected sensorSpecs to be dict, got {type(sensorSpecs).__name__}')
             sensor = SensorInstrument(sid)
             # apply specs to sensor instance
             sensor.setName(sensorSpecs.get('name', sensor.name()))
@@ -399,7 +407,8 @@ class SensorSettingsTableModel(QAbstractTableModel):
         """
         specs = dict()
         for sensor in self.mSensors:
-            require_instance(sensor, SensorInstrument, 'sensor')
+            if not isinstance(sensor, SensorInstrument):
+                raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
             s = {'name': sensor.name()}
             specs[sensor.id()] = s
         return specs
@@ -422,7 +431,8 @@ class SensorSettingsTableModel(QAbstractTableModel):
         return flags
 
     def headerData(self, section, orientation, role):
-        require_instance(section, int, 'section')
+        if not isinstance(section, int):
+            raise TypeError(f'Expected section to be int, got {type(section).__name__}')
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.columnNames()[section]
         elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
@@ -444,7 +454,8 @@ class SensorSettingsTableModel(QAbstractTableModel):
         :return:
         :rtype:
         """
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
 
         s = '{}band({})@{}m'.format(sensor.nb, gdal.GetDataTypeName(sensor.dataType), sensor.px_size_x)
         if sensor.wl is not None and sensor.wlu is not None:

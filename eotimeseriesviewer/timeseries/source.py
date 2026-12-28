@@ -13,7 +13,6 @@ from qgis.core import QgsFeature, QgsFields, QgsField, QgsCoordinateTransform, Q
 from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialExtent, px2geo
 from eotimeseriesviewer.sensors import create_sensor_id, SensorInstrument
-from eotimeseriesviewer.validation import require, require_instance
 
 if TYPE_CHECKING:
     from eotimeseriesviewer.timeseries.timeseries import TimeSeries
@@ -29,7 +28,8 @@ def datasetExtent(ds: gdal.Dataset) -> Tuple[QgsCoordinateReferenceSystem, QgsGe
     :param ds:
     :return:
     """
-    require_instance(ds, gdal.Dataset, 'ds')
+    if not isinstance(ds, gdal.Dataset):
+        raise TypeError(f'Expected ds to be gdal.Dataset, got {type(ds).__name__}')
 
     gt = ds.GetGeoTransform()
     ul = px2geo(QPoint(0, 0), gt, pxCenter=False)
@@ -91,7 +91,8 @@ class TimeSeriesSource(object):
         if sid is None:
             sid = d.get(TimeSeriesSource.MKeySensor)
 
-        require_instance(sid, (str, dict), 'sid')
+        if not isinstance(sid, (str, dict)):
+            raise TypeError(f'Expected sid to be str or dict, got {type(sid).__name__}')
         if isinstance(sid, dict):
             sid = json.dumps(sid, ensure_ascii=False, sort_keys=True)
 
@@ -128,11 +129,15 @@ class TimeSeriesSource(object):
             raise AssertionError(f'Unable to open {ds} as gdal.Dataset')
 
         crs, extent = datasetExtent(ds)
-        require(crs.isValid, 'Invalid coordinate reference system')
+        if not crs.isValid():
+            raise ValueError('Invalid coordinate reference system')
 
         if dtg is None:
             dtg = ImageDateUtils.dateTimeFromGDALDataset(ds)
-        require(lambda: isinstance(dtg, QDateTime) and dtg.isValid(), 'Expected a valid observation date')
+        if not isinstance(dtg, QDateTime):
+            raise TypeError(f'Expected dtg to be QDateTime, got {type(dtg).__name__}')
+        if not dtg.isValid():
+            raise ValueError('Expected a valid observation date')
 
         if not isinstance(name, str):
             name = Path(ds.GetDescription()).name
@@ -157,15 +162,24 @@ class TimeSeriesSource(object):
                            dtg: Optional[QDateTime] = None,
                            name: Optional[str] = None):
 
-        require(lambda: isinstance(layer, QgsRasterLayer) and layer.isValid(), 'Expected a valid raster layer')
+        if not isinstance(layer, QgsRasterLayer):
+            raise TypeError(f'Expected layer to be QgsRasterLayer, got {type(layer).__name__}')
+        if not layer.isValid():
+            raise ValueError('Expected a valid raster layer')
         if dtg is None:
             dtg = ImageDateUtils.dateTimeFromLayer(layer)
-        require(lambda: isinstance(dtg, QDateTime) and dtg.isValid(), 'Expected a valid observation date')
+        if not isinstance(dtg, QDateTime):
+            raise TypeError(f'Expected dtg to be QDateTime, got {type(dtg).__name__}')
+        if not dtg.isValid():
+            raise ValueError('Expected a valid observation date')
         if name is None:
             name = layer.name()
             if name == '':
                 name = Path(layer.source()).name
-        require(lambda: isinstance(name, str) and len(name) > 0, 'Name must be a nonempty string')
+        if not isinstance(name, str):
+            raise TypeError(f'Expected name to be str, got {type(name).__name__}')
+        if not name:
+            raise ValueError('Name must be a nonempty string')
 
         sid = create_sensor_id(layer)
         dims = [layer.bandCount(), layer.height(), layer.width()]
@@ -226,23 +240,38 @@ class TimeSeriesSource(object):
         if isinstance(extent, str):
             extent = QgsGeometry.fromWkt(extent)
 
-        require_instance(sid, str, 'sid')
-        require(lambda: isinstance(source, str) and len(source) > 0, 'Source must be a nonempty string')
-        require(lambda: isinstance(dtg, QDateTime) and dtg.isValid(), 'Expected a valid observation date')
-        require(
-            lambda: isinstance(crs, QgsCoordinateReferenceSystem) and crs.isValid(),
-            'Expected a valid coordinate reference system'
-        )
-        require_instance(extent, QgsGeometry, 'extent')
+        if not isinstance(sid, str):
+            raise TypeError(f'Expected sid to be str, got {type(sid).__name__}')
+        if not isinstance(source, str):
+            raise TypeError(f'Expected source to be str, got {type(source).__name__}')
+        if not source:
+            raise ValueError('Source must be a nonempty string')
+        if not isinstance(dtg, QDateTime):
+            raise TypeError(f'Expected dtg to be QDateTime, got {type(dtg).__name__}')
+        if not dtg.isValid():
+            raise ValueError('Expected a valid observation date')
+        if not isinstance(crs, QgsCoordinateReferenceSystem):
+            raise TypeError(f'Expected crs to be QgsCoordinateReferenceSystem, got {type(crs).__name__}')
+        if not crs.isValid():
+            raise ValueError('Expected a valid coordinate reference system')
+        if not isinstance(extent, QgsGeometry):
+            raise TypeError(f'Expected extent to be QgsGeometry, got {type(extent).__name__}')
 
-        require(lambda: isinstance(dims, (list, tuple)) and len(dims) == 3, 'Expected three raster dimensions')
+        if not isinstance(dims, (list, tuple)):
+            raise TypeError(f'Expected dims to be list or tuple, got {type(dims).__name__}')
+        if len(dims) != 3:
+            raise ValueError('Expected three raster dimensions')
         for d in dims:
-            require(lambda: isinstance(d, int) and d > 0, 'Raster dimensions must be positive integers')
+            if not isinstance(d, int):
+                raise TypeError(f'Expected d to be int, got {type(d).__name__}')
+            if d <= 0:
+                raise ValueError('Raster dimensions must be positive integers')
 
         if isinstance(extent, QgsRectangle):
             extent = QgsGeometry.fromRect(extent)
 
-        require(lambda: isinstance(extent, QgsGeometry) and extent.isSimple(), 'Expected a simple extent geometry')
+        if not extent.isSimple():
+            raise ValueError('Expected a simple extent geometry')
         fields = QgsFields()
         # super().__init__(fields, hash(source))
         self.mFeature = QgsFeature(fields, hash(source))
@@ -250,10 +279,8 @@ class TimeSeriesSource(object):
         transform = QgsCoordinateTransform(crs, QgsCoordinateReferenceSystem('EPSG:4326'),
                                            QgsProject.instance().transformContext())
         g = QgsGeometry(extent)
-        require(
-            lambda: g.transform(transform) == Qgis.GeometryOperationResult.Success,
-            'Failed to transform the extent to EPSG:4326'
-        )
+        if g.transform(transform) != Qgis.GeometryOperationResult.Success:
+            raise RuntimeError('Failed to transform the extent to EPSG:4326')
         self.mFeature.setGeometry(g)
         self.mFeature.setAttributes([source, name, provider, sid, dtg])
 
@@ -367,7 +394,8 @@ class TimeSeriesSource(object):
         Sets the parent TimeSeriesDate
         :param tsd: TimeSeriesDate
         """
-        require_instance(tsd, TimeSeriesDate, 'tsd')
+        if not isinstance(tsd, TimeSeriesDate):
+            raise TypeError(f'Expected tsd to be TimeSeriesDate, got {type(tsd).__name__}')
         self.mTimeSeriesDate = tsd
 
     def timeSeriesDate(self) -> 'TimeSeriesDate':
@@ -416,7 +444,8 @@ class TimeSeriesSource(object):
         return self.mIsVisible
 
     def setIsVisible(self, b: bool):
-        require_instance(b, bool, 'b')
+        if not isinstance(b, bool):
+            raise TypeError(f'Expected b to be bool, got {type(b).__name__}')
         self.mIsVisible = b
 
     def __eq__(self, other):
@@ -425,7 +454,8 @@ class TimeSeriesSource(object):
         return self.mSource == other.mSource
 
     def __lt__(self, other):
-        require_instance(other, TimeSeriesSource, 'other')
+        if not isinstance(other, TimeSeriesSource):
+            raise TypeError(f'Expected other to be TimeSeriesSource, got {type(other).__name__}')
         return self.dtg() < other.dtg()
 
     def __hash__(self):
@@ -456,8 +486,10 @@ class TimeSeriesDate(QObject):
         """
         super(TimeSeriesDate, self).__init__()
 
-        require_instance(dtr, QgsDateTimeRange, 'dtr')
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(dtr, QgsDateTimeRange):
+            raise TypeError(f'Expected dtr to be QgsDateTimeRange, got {type(dtr).__name__}')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
 
         self.mSensor: SensorInstrument = sensor
         self.mDTR: QgsDateTimeRange = dtr
@@ -500,7 +532,8 @@ class TimeSeriesDate(QObject):
 
         added = []
         for s in sources:
-            require_instance(s, TimeSeriesSource, 's')
+            if not isinstance(s, TimeSeriesSource):
+                raise TypeError(f'Expected s to be TimeSeriesSource, got {type(s).__name__}')
             if s in self.mSources:
                 continue
 
@@ -588,7 +621,8 @@ class TimeSeriesDate(QObject):
 
     def hasIntersectingSource(self, spatialExtent: SpatialExtent):
         for source in self:
-            require_instance(source, TimeSeriesSource, 'source')
+            if not isinstance(source, TimeSeriesSource):
+                raise TypeError(f'Expected source to be TimeSeriesSource, got {type(source).__name__}')
             ext = source.spatialExtent()
             if isinstance(ext, SpatialExtent):
                 ext = ext.toCrs(spatialExtent.crs())
@@ -603,7 +637,8 @@ class TimeSeriesDate(QObject):
         """
         ext = None
         for i, tss in enumerate(self.sources()):
-            require_instance(tss, TimeSeriesSource, 'tss')
+            if not isinstance(tss, TimeSeriesSource):
+                raise TypeError(f'Expected tss to be TimeSeriesSource, got {type(tss).__name__}')
             if i == 0:
                 ext = tss.spatialExtent()
                 if crs is None:
@@ -663,7 +698,8 @@ class TimeSeriesDate(QObject):
         :param other: TimeSeriesDate
         :return: bool
         """
-        require_instance(other, TimeSeriesDate, 'other')
+        if not isinstance(other, TimeSeriesDate):
+            raise TypeError(f'Expected other to be TimeSeriesDate, got {type(other).__name__}')
         if self.dtg() < other.dtg():
             return True
         elif self.dtg() > other.dtg():

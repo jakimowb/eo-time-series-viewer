@@ -4,8 +4,6 @@ from typing import Optional, Union
 
 from qgis.core import QgsProcessingAlgorithm, QgsProcessingParameterDefinition
 
-from eotimeseriesviewer.validation import require_instance
-
 path_json = Path(__file__)
 path_json = path_json.parent / (path_json.stem + '.json')
 
@@ -22,7 +20,8 @@ class AlgorithmHelp(object):
         if alg not in cls.JSON:
             alg = alg.lower()
 
-        require_instance(alg, str, 'alg')
+        if not isinstance(alg, str):
+            raise TypeError(f'Expected alg to be str, got {type(alg).__name__}')
         return alg
 
     @classmethod

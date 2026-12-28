@@ -23,7 +23,6 @@ from qgis.core import (edit, Qgis, QgsApplication, QgsFeature, QgsFeatureSink, Q
                        QgsProcessingProvider, QgsProcessingRegistry, QgsProcessingUtils, QgsVectorFileWriter,
                        QgsVectorLayer,
                        QgsProcessingOutputLayerDefinition, NULL)
-from eotimeseriesviewer.validation import require, require_instance
 
 
 class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
@@ -175,11 +174,14 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
         result = {}
         if self._dest_id:
             lyr = QgsProcessingUtils.mapLayerFromString(self._dest_id, context)
-            require_instance(lyr, QgsVectorLayer, 'lyr')
-            require(lyr.isValid, 'Invalid layer')
+            if not isinstance(lyr, QgsVectorLayer):
+                raise TypeError(f'Expected lyr to be QgsVectorLayer, got {type(lyr).__name__}')
+            if not lyr.isValid():
+                raise ValueError('Invalid layer')
             # lyr.setEditorWidgetSetup(self._field_id, TemporalProfileUtils.widgetSetup())
             lyr.saveDefaultStyle(QgsMapLayer.StyleCategory.Forms)
-            require(lambda: TemporalProfileUtils.isProfileLayer(lyr), 'Expected a temporal profile layer')
+            if not TemporalProfileUtils.isProfileLayer(lyr):
+                raise ValueError('Expected a temporal profile layer')
             # context.project().addMapLayer(lyr)
             result[self.OUTPUT] = self._dest_id
 
@@ -538,7 +540,6 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
         # lyr = QgsProcessingUtils.mapLayerFromString(dest_id, context)
         # lyr.setEditorWidgetSetup(self._field_id, TemporalProfileUtils.widgetSetup())
         # lyr.saveDefaultStyle(QgsMapLayer.StyleCategory.Forms)
-        # assert TemporalProfileUtils.isProfileLayer(lyr)
         context.feedback().setProgress(100)
         self._dest_id = dest_id
         return {self.OUTPUT: dest_id}
@@ -546,14 +547,18 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
     def postProcessAlgorithm(self, context: QgsProcessingContext, feedback: QgsProcessingFeedback):
         # s = ""
         result = dict()
-        require(lambda: self._dest_id, 'Missing output layer ID')
+        if not self._dest_id:
+            raise RuntimeError('Missing output layer ID')
         if self._dest_id:
             lyr = QgsProcessingUtils.mapLayerFromString(self._dest_id, context)
-            require_instance(lyr, QgsVectorLayer, 'lyr')
-            require(lyr.isValid, 'Invalid layer')
+            if not isinstance(lyr, QgsVectorLayer):
+                raise TypeError(f'Expected lyr to be QgsVectorLayer, got {type(lyr).__name__}')
+            if not lyr.isValid():
+                raise ValueError('Invalid layer')
             lyr.setEditorWidgetSetup(self._field_id, TemporalProfileUtils.widgetSetup())
             lyr.saveDefaultStyle(QgsMapLayer.StyleCategory.Forms)
-            require(lambda: TemporalProfileUtils.isProfileLayer(lyr), 'Expected a temporal profile layer')
+            if not TemporalProfileUtils.isProfileLayer(lyr):
+                raise ValueError('Expected a temporal profile layer')
             result[self.OUTPUT] = self._dest_id
             self._layer = lyr
 

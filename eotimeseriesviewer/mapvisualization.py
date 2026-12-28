@@ -57,7 +57,6 @@ from .qgispluginsupport.qps.maptools import MapTools
 from .qgispluginsupport.qps.utils import loadUi, SignalBlocker, SpatialExtent, SpatialPoint
 from .sensors import has_sensor_id, sensorIDFromLayer, SensorInstrument, SensorMockupDataProvider
 from .settings.settings import EOTSVSettingsManager
-from eotimeseriesviewer.validation import require, require_instance
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +133,8 @@ class MapViewLayerTreeModel(QgsLayerTreeModel):
                                                                                    defaultValue=False):
             return False
 
-        require_instance(mimeData, QMimeData, 'mimeData')
+        if not isinstance(mimeData, QMimeData):
+            raise TypeError(f'Expected mimeData to be QMimeData, got {type(mimeData).__name__}')
 
         if not parentIndex.isValid():
             return False
@@ -221,7 +221,8 @@ class MapView(QFrame):
         self.btnHighlightMapView.setDefaultAction(self.actionHighlightMapView)
         self.actionHighlightMapView.triggered.connect(lambda: self.setHighlighted(True, timeout=500))
 
-        require_instance(self.mLayerTreeView, QgsLayerTreeView, 'self.mLayerTreeView')
+        if not isinstance(self.mLayerTreeView, QgsLayerTreeView):
+            raise TypeError('Expected self.mLayerTreeView to be QgsLayerTreeView')
 
         self.mDummyCanvas = QgsMapCanvas()  # dummy map canvas for dummy layers
         self.mDummyCanvas.setVisible(False)
@@ -509,7 +510,8 @@ class MapView(QFrame):
         self.mLayerTree.addChildNode(self.mLayerTreeSensorNode)
 
     def _containsSensorNode(self, root: QgsLayerTreeGroup) -> bool:
-        require_instance(root, QgsLayerTreeGroup, 'root')
+        if not isinstance(root, QgsLayerTreeGroup):
+            raise TypeError(f'Expected root to be QgsLayerTreeGroup, got {type(root).__name__}')
         if root.customProperty(KEY_SENSOR_GROUP) in [True, 'true']:
             return True
         for grp in root.findGroups():
@@ -538,7 +540,8 @@ class MapView(QFrame):
         Sets the map view visibility
         :param b: bool
         """
-        require_instance(b, bool, 'b')
+        if not isinstance(b, bool):
+            raise TypeError(f'Expected b to be bool, got {type(b).__name__}')
 
         changed = False
 
@@ -586,7 +589,8 @@ class MapView(QFrame):
         Conntects the MapView with a TimeSeries.
         :param timeSeries: TimeSeries
         """
-        require_instance(timeSeries, TimeSeries, 'timeSeries')
+        if not isinstance(timeSeries, TimeSeries):
+            raise TypeError(f'Expected timeSeries to be TimeSeries, got {type(timeSeries).__name__}')
         if self.mTimeSeries == timeSeries:
             return
 
@@ -734,7 +738,8 @@ class MapView(QFrame):
         layers = [lyr for lyr in layers if
                   isinstance(lyr, QgsRasterLayer) and isinstance(lyr.dataProvider(), SensorMockupDataProvider)]
         for lyr in layers:
-            require(lambda: lyr.customProperty(SensorInstrument.PROPERTY_KEY), 'Layer has no sensor property')
+            if not lyr.customProperty(SensorInstrument.PROPERTY_KEY):
+                raise ValueError('Layer has no sensor property')
         return layers
 
     def sensorProxyLayer(self, sensor: Union[SensorInstrument, str]) -> Optional[QgsRasterLayer]:
@@ -775,18 +780,20 @@ class MapView(QFrame):
         Layer Tree Model.
         :param sensor: SensorInstrument
         """
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         if sensor not in self.sensors():
             sensor.sigNameChanged.connect(self.sigCanvasAppearanceChanged)
 
             masterLayer: QgsRasterLayer = sensor.proxyRasterLayer()
             # if not (isinstance(masterLayer, QgsRasterLayer) and masterLayer.isValid()):
             #     s = ""
-            require(
-                lambda: isinstance(masterLayer, QgsRasterLayer) and masterLayer.isValid(),
-                'Expected a valid master raster layer'
-            )
-            require_instance(masterLayer.renderer(), QgsRasterRenderer, 'masterLayer.renderer()')
+            if not isinstance(masterLayer, QgsRasterLayer):
+                raise TypeError(f'Expected masterLayer to be QgsRasterLayer, got {type(masterLayer).__name__}')
+            if not masterLayer.isValid():
+                raise ValueError('Expected a valid master raster layer')
+            if not isinstance(masterLayer.renderer(), QgsRasterRenderer):
+                raise TypeError('Expected masterLayer.renderer() to be QgsRasterRenderer')
 
             self.mSensorLayerList.append((sensor, masterLayer))
             masterLayer.styleChanged.connect(lambda *args, v=self, layer=masterLayer: self.onMasterStyleChanged(layer))
@@ -809,7 +816,8 @@ class MapView(QFrame):
 
     def onMasterStyleChanged(self, masterLayer: QgsRasterLayer):
 
-        require(lambda: has_sensor_id(masterLayer), 'Master layer has no sensor ID')
+        if not has_sensor_id(masterLayer):
+            raise ValueError('Master layer has no sensor ID')
         sid = sensorIDFromLayer(masterLayer)
 
         if isinstance(sid, str):
@@ -820,7 +828,6 @@ class MapView(QFrame):
                 copyMapLayerStyle(styleXml, lyr)
 
             # for c in self.sensorCanvases(sid):
-            #    assert isinstance(c, MapCanvas)
             #    c.addToRefreshPipeLine(MapCanvas.Command.RefreshRenderer)
 
             # self.mLayerStyleInitialized[sid] = True
@@ -842,11 +849,14 @@ class MapView(QFrame):
         :param sensor: SensorInstrument
         :return: QgsRasterLayer
         """
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         for t in self.mSensorLayerList:
             s, layer = t
-            require_instance(s, SensorInstrument, 's')
-            require_instance(layer, QgsRasterLayer, 'layer')
+            if not isinstance(s, SensorInstrument):
+                raise TypeError(f'Expected s to be SensorInstrument, got {type(s).__name__}')
+            if not isinstance(layer, QgsRasterLayer):
+                raise TypeError(f'Expected layer to be QgsRasterLayer, got {type(layer).__name__}')
             if s == sensor:
                 return layer
         raise Exception('Sensor "{}" not registered to MapView "{}"'.format(sensor.name(), self.title()))
@@ -878,7 +888,8 @@ class MapView(QFrame):
         :param sensor:
         :return:
         """
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         return sensor in self.sensors()
 
 
@@ -886,8 +897,10 @@ class MapViewLayerTreeViewMenuProvider(QgsLayerTreeViewMenuProvider):
 
     def __init__(self, mapView, view: QgsLayerTreeView, canvas: QgsMapCanvas):
         super(MapViewLayerTreeViewMenuProvider, self).__init__()
-        require_instance(view, QgsLayerTreeView, 'view')
-        require_instance(canvas, QgsMapCanvas, 'canvas')
+        if not isinstance(view, QgsLayerTreeView):
+            raise TypeError(f'Expected view to be QgsLayerTreeView, got {type(view).__name__}')
+        if not isinstance(canvas, QgsMapCanvas):
+            raise TypeError(f'Expected canvas to be QgsMapCanvas, got {type(canvas).__name__}')
         self.mLayerTreeView: QgsLayerTreeView = view
         self.mDummyCanvas: QgsMapCanvas = canvas
         # self.mDefActions = QgsLayerTreeViewDefaultActions(self.mLayerTreeView)
@@ -986,7 +999,8 @@ class MapViewLayerTreeViewMenuProvider(QgsLayerTreeViewMenuProvider):
         if not isinstance(eotsv, EOTimeSeriesViewer):
             return
         menu = QMenu(view)
-        require_instance(mw, MapWidget, 'mw')
+        if not isinstance(mw, MapWidget):
+            raise TypeError(f'Expected mw to be MapWidget, got {type(mw).__name__}')
         if isinstance(currentLayer, QgsMapLayer):
             a = menu.addAction('Rename')
             a.triggered.connect(lambda *args, cidx=currentIndex: view.edit(cidx))
@@ -1091,14 +1105,17 @@ class MapViewListModel(QAbstractListModel):
         self.insertMapViews(i, [mapView])
 
     def insertMapViews(self, i, mapViews):
-        require_instance(mapViews, list, 'mapViews')
-        require(lambda: i >= 0 and i <= len(self.mMapViewList), 'Map view insertion index out of range')
+        if not isinstance(mapViews, list):
+            raise TypeError(f'Expected mapViews to be list, got {type(mapViews).__name__}')
+        if not 0 <= i <= len(self.mMapViewList):
+            raise IndexError('Map view insertion index out of range')
 
         self.beginInsertRows(QModelIndex(), i, i + len(mapViews) - 1)
 
         for j in range(len(mapViews)):
             mapView = mapViews[j]
-            require_instance(mapView, MapView, 'mapView')
+            if not isinstance(mapView, MapView):
+                raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
             mapView.sigTitleChanged.connect(
                 lambda: self.doRefresh([mapView])
             )
@@ -1115,9 +1132,11 @@ class MapViewListModel(QAbstractListModel):
         self.removeMapViews([mapView])
 
     def removeMapViews(self, mapViews: List[MapView]):
-        require_instance(mapViews, list, 'mapViews')
+        if not isinstance(mapViews, list):
+            raise TypeError(f'Expected mapViews to be list, got {type(mapViews).__name__}')
         for mv in mapViews:
-            require(lambda: mv in self.mMapViewList, 'Unknown map view')
+            if mv not in self.mMapViewList:
+                raise ValueError('Unknown map view')
             idx = self.mapView2idx(mv)
             self.beginRemoveRows(idx.parent(), idx.row(), idx.row())
             self.mMapViewList.remove(mv)
@@ -1136,11 +1155,13 @@ class MapViewListModel(QAbstractListModel):
                 index = index.row()
             else:
                 return None
-        require(lambda: index >= 0 and index < len(self.mMapViewList), 'Map view index out of range')
+        if not 0 <= index < len(self.mMapViewList):
+            raise IndexError('Map view index out of range')
         return self.mMapViewList[index]
 
     def mapView2idx(self, mapView):
-        require_instance(mapView, MapView, 'mapView')
+        if not isinstance(mapView, MapView):
+            raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
         row = self.mMapViewList.index(mapView)
         return self.createIndex(row, 0, mapView)
 
@@ -1161,7 +1182,8 @@ class MapViewListModel(QAbstractListModel):
             return None
 
         mapView = self.idx2MapView(index)
-        require_instance(mapView, MapView, 'mapView')
+        if not isinstance(mapView, MapView):
+            raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
 
         value = None
 
@@ -1238,7 +1260,8 @@ class MapWidget(QFrame):
         self.setContentsMargins(1, 1, 1, 1)
         self.mGridFrame: QFrame
         self.mGrid: QGridLayout
-        require_instance(self.mGrid, QGridLayout, 'self.mGrid')
+        if not isinstance(self.mGrid, QGridLayout):
+            raise TypeError('Expected self.mGrid to be QGridLayout')
 
         # Enable drag and drop
         self.setAcceptDrops(True)
@@ -1388,7 +1411,8 @@ class MapWidget(QFrame):
         :return:
         :rtype:
         """
-        require_instance(self.mGrid, QGridLayout, 'self.mGrid')
+        if not isinstance(self.mGrid, QGridLayout):
+            raise TypeError('Expected self.mGrid to be QGridLayout')
         while self.mGrid.count() > 0:
             item = self.mGrid.takeAt(0)
             widget = item.widget()
@@ -1414,7 +1438,8 @@ class MapWidget(QFrame):
         if not equalTextFormats(textFormat, self.mMapTextFormat):
             self.mMapTextFormat = textFormat
             for mapView in self.mapViews():
-                require_instance(mapView, MapView, 'mapView')
+                if not isinstance(mapView, MapView):
+                    raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
                 mapView.setMapTextFormat(textFormat)
             self.sigMapTextFormatChanged.emit(self.mapTextFormat())
         return self.mapTextFormat()
@@ -1428,7 +1453,8 @@ class MapWidget(QFrame):
             self.mMapToolKey = mapToolKey
 
             for c in self.mapCanvases():
-                require_instance(c, MapCanvas, 'c')
+                if not isinstance(c, MapCanvas):
+                    raise TypeError(f'Expected c to be MapCanvas, got {type(c).__name__}')
                 mts = c.mapTools()
                 mts.activate(self.mMapToolKey)
 
@@ -1496,7 +1522,8 @@ class MapWidget(QFrame):
                 self.mSpatialExtent = ext
                 logger.debug(f'new extent: {self.mSpatialExtent}')
                 for c in self.mapCanvases():
-                    require_instance(c, MapCanvas, 'c')
+                    if not isinstance(c, MapCanvas):
+                        raise TypeError(f'Expected c to be MapCanvas, got {type(c).__name__}')
                     c.setSpatialExtent(ext)
                     c.refresh()
                     # c.addToRefreshPipeLine(self.mSpatialExtent)
@@ -1510,7 +1537,8 @@ class MapWidget(QFrame):
         :param centerNew: SpatialPoint
         """
         centerNew = SpatialPoint(*args)
-        require_instance(centerNew, SpatialPoint, 'centerNew')
+        if not isinstance(centerNew, SpatialPoint):
+            raise TypeError(f'Expected centerNew to be SpatialPoint, got {type(centerNew).__name__}')
         extent = self.spatialExtent()
 
         if isinstance(extent, SpatialExtent):
@@ -1629,9 +1657,11 @@ class MapWidget(QFrame):
             return None
 
     def setCurrentMapCanvas(self, mapCanvas: MapCanvas):
-        require_instance(mapCanvas, MapCanvas, 'mapCanvas')
+        if not isinstance(mapCanvas, MapCanvas):
+            raise TypeError(f'Expected mapCanvas to be MapCanvas, got {type(mapCanvas).__name__}')
         canvases = self.mapCanvases()
-        require(lambda: mapCanvas in canvases, 'Unknown map canvas')
+        if mapCanvas not in canvases:
+            raise ValueError('Unknown map canvas')
         mapCanvas.setProperty(KEY_LAST_CLICKED, time.time())
 
     def currentMapView(self) -> MapView:
@@ -1642,14 +1672,16 @@ class MapWidget(QFrame):
         return self.currentMapCanvas().mapView()
 
     def setCurrentMapView(self, mapView: MapView):
-        require_instance(mapView, MapView, 'mapView')
+        if not isinstance(mapView, MapView):
+            raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
         lastCurrentMapCanvas = self.currentMapCanvas()
         if not isinstance(lastCurrentMapCanvas, MapCanvas):
             return
         lastCurrentMapView = lastCurrentMapCanvas.mapView()
 
         if mapView != lastCurrentMapView:
-            require(lambda: mapView in self.mapViews(), 'Unknown map view')
+            if mapView not in self.mapViews():
+                raise ValueError('Unknown map view')
 
             position = 0
             for i, c in enumerate(lastCurrentMapView):
@@ -1839,7 +1871,8 @@ class MapWidget(QFrame):
         return self.spatialExtent().crs()
 
     def setTimeSeries(self, ts: TimeSeries) -> TimeSeries:
-        require(lambda: ts is None or isinstance(ts, TimeSeries), 'Expected a TimeSeries or None')
+        if ts is not None and not isinstance(ts, TimeSeries):
+            raise TypeError('Expected a TimeSeries or None')
 
         if isinstance(self.mTimeSeries, TimeSeries):
             self.mTimeSeries.sigVisibilityChanged.disconnect(self._updateCanvasDates)
@@ -1884,7 +1917,8 @@ class MapWidget(QFrame):
         :param sensor: SensorInstrument
         """
         for mapView in self.mapViews():
-            require_instance(mapView, MapView, 'mapView')
+            if not isinstance(mapView, MapView):
+                raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
             mapView.removeSensor(sensor)
 
     def onSetInitialCurrentDate(self):
@@ -1895,7 +1929,8 @@ class MapWidget(QFrame):
     def _updateSliderRange(self):
 
         slider = self.timeSlider()
-        require_instance(slider, QSlider, 'slider')
+        if not isinstance(slider, QSlider):
+            raise TypeError(f'Expected slider to be QSlider, got {type(slider).__name__}')
         n = len(self.timeSeries())
         slider.setRange(0, n - 1)
         slider.setEnabled(n > 0)
@@ -2028,7 +2063,8 @@ QSlider::add-page {{
             self.sigViewModeChanged.emit(self.mViewMode)
 
     def setRowsPerMapView(self, n: int):
-        require(lambda: n >= 1, 'Expected at least one item')
+        if n < 1:
+            raise ValueError('Expected at least one item')
         self.mMapViewRows = n
 
     def rowsPerMapView(self) -> int:
@@ -2040,8 +2076,10 @@ QSlider::add-page {{
         :param n: int
         :return: int, number of maps per map view
         """
-        require(lambda: cols > 0, 'Column count must be positive')
-        require(lambda: rows > 0, 'Row count must be positive')
+        if cols <= 0:
+            raise ValueError('Column count must be positive')
+        if rows <= 0:
+            raise ValueError('Row count must be positive')
 
         if self.mapsPerMapView() != (cols, rows):
             self.mMapViewColumns = cols
@@ -2114,7 +2152,8 @@ QSlider::add-page {{
             return
         if cd:
             for tsd in tsds:
-                require_instance(tsd, TimeSeriesDate, 'tsd')
+                if not isinstance(tsd, TimeSeriesDate):
+                    raise TypeError(f'Expected tsd to be TimeSeriesDate, got {type(tsd).__name__}')
                 if tsd > cd:
                     self.setCurrentDate(tsd)
                     break
@@ -2171,11 +2210,13 @@ QSlider::add-page {{
                      map canvases.
         :return: TimeSeriesDate
         """
-        require(lambda: mode in ['center', 'start', 'end'], 'Unknown date positioning mode')
+        if mode not in ['center', 'start', 'end']:
+            raise ValueError('Unknown date positioning mode')
         if not isinstance(tsd, TimeSeriesDate):
             tsd = self.timeSeries().findDate(tsd)
 
-        require_instance(tsd, TimeSeriesDate, 'tsd')
+        if not isinstance(tsd, TimeSeriesDate):
+            raise TypeError(f'Expected tsd to be TimeSeriesDate, got {type(tsd).__name__}')
         b = tsd != self.mCurrentDate or mode != self.mCurrentDateMode \
             or (len(self.mapCanvases()) > 0 and self.mapCanvases()[0].tsd() is None)
 
@@ -2264,7 +2305,8 @@ QSlider::add-page {{
         :param mapView: MapView
         :return: MapView
         """
-        require_instance(mapView, MapView, 'mapView')
+        if not isinstance(mapView, MapView):
+            raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
         if mapView in self.mMapViews:
             return None
         mapView.setTimeSeries(self.timeSeries())
@@ -2328,7 +2370,8 @@ QSlider::add-page {{
         return self.mMapViews[:]
 
     def setSyncWithQGISMapCanvas(self, b: bool):
-        require_instance(b, bool, 'b')
+        if not isinstance(b, bool):
+            raise TypeError(f'Expected b to be bool, got {type(b).__name__}')
         self.mSyncQGISMapCanvasCenter = b
 
     def syncQGISCanvasCenter(self):
@@ -2461,7 +2504,8 @@ QSlider::add-page {{
             self.mCrosshairPosition = spatialPoint
 
             for canvas in self.mapCanvases():
-                require_instance(canvas, MapCanvas, 'canvas')
+                if not isinstance(canvas, MapCanvas):
+                    raise TypeError(f'Expected canvas to be MapCanvas, got {type(canvas).__name__}')
                 canvas.setCrosshairPosition(spatialPoint)
 
             self.sigCrosshairPositionChanged[QgsCoordinateReferenceSystem, QgsPointXY].emit(
@@ -2482,7 +2526,8 @@ QSlider::add-page {{
         # nr = len(self.mapViews()) * self.mMapViewRows
 
         for iMV, mv in enumerate(self.mMapViews):
-            require_instance(mv, MapView, 'mv')
+            if not isinstance(mv, MapView):
+                raise TypeError(f'Expected mv to be MapView, got {type(mv).__name__}')
             self.mCanvases[mv] = []
             visible = mv.isVisible()
             for row in range(self.mMapViewRows):
@@ -2490,7 +2535,8 @@ QSlider::add-page {{
                     gridrow = (iMV * self.mMapViewRows) + row
                     gridcol = col
                     c: MapCanvas = self._createMapCanvas()
-                    require_instance(c, MapCanvas, 'c')
+                    if not isinstance(c, MapCanvas):
+                        raise TypeError(f'Expected c to be MapCanvas, got {type(c).__name__}')
                     c.setTSD(None)
                     c.setMapView(mv)
                     self.mGrid.addWidget(c, gridrow, gridcol)
@@ -2504,7 +2550,8 @@ QSlider::add-page {{
     def _updateLayerCache(self) -> List[MapCanvas]:
         canvases = self.findChildren(MapCanvas)
         for c in canvases:
-            require_instance(c, MapCanvas, 'c')
+            if not isinstance(c, MapCanvas):
+                raise TypeError(f'Expected c to be MapCanvas, got {type(c).__name__}')
             self.mMapLayerCache[self._layerListKey(c)] = c.layers()
         return canvases
 
@@ -2513,7 +2560,8 @@ QSlider::add-page {{
 
     def _updateCanvasDates(self, updateLayerCache: bool = True):
 
-        require(lambda: self.mCurrentDateMode in ['center', 'start', 'end'], 'Unknown date positioning mode')
+        if self.mCurrentDateMode not in ['center', 'start', 'end']:
+            raise ValueError('Unknown date positioning mode')
 
         visibleBefore = self.visibleTSDs()
         dateRangeBefore = self.currentDateRange()
@@ -2523,7 +2571,8 @@ QSlider::add-page {{
             self._updateLayerCache()
         if not (isinstance(self.mCurrentDate, TimeSeriesDate) and isinstance(self.timeSeries(), TimeSeries)):
             for c in self.findChildren(MapCanvas):
-                require_instance(c, MapCanvas, 'c')
+                if not isinstance(c, MapCanvas):
+                    raise TypeError(f'Expected c to be MapCanvas, got {type(c).__name__}')
                 c.setTSD(None)
             bTSDChanged = True
         else:
@@ -2542,8 +2591,10 @@ QSlider::add-page {{
             for mapView in self.mapViews():
 
                 for tsd, canvas in zip(visible, self.mCanvases[mapView]):
-                    require(lambda: isinstance(tsd, TimeSeriesDate) or tsd is None, 'Expected a TimeSeriesDate or None')
-                    require_instance(canvas, MapCanvas, 'canvas')
+                    if tsd is not None and not isinstance(tsd, TimeSeriesDate):
+                        raise TypeError('Expected a TimeSeriesDate or None')
+                    if not isinstance(canvas, MapCanvas):
+                        raise TypeError(f'Expected canvas to be MapCanvas, got {type(canvas).__name__}')
                     if canvas.tsd() != tsd:
                         canvas.setTSD(tsd)
                         key = self._layerListKey(canvas)
@@ -2583,16 +2634,20 @@ QSlider::add-page {{
             mapViews = self.mapViews()
 
         for mapView in mapViews:
-            require_instance(mapView, MapView, 'mapView')
+            if not isinstance(mapView, MapView):
+                raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
             style = mapView.crosshairStyle()
-            require_instance(style, CrosshairStyle, 'style')
+            if not isinstance(style, CrosshairStyle):
+                raise TypeError(f'Expected style to be CrosshairStyle, got {type(style).__name__}')
 
             for canvas in self.mCanvases[mapView]:
-                require_instance(canvas, MapCanvas, 'canvas')
+                if not isinstance(canvas, MapCanvas):
+                    raise TypeError(f'Expected canvas to be MapCanvas, got {type(canvas).__name__}')
 
                 item = canvas.mCrosshairItem
                 item.setVisibility(style.mShow)
-                require_instance(item, CrosshairMapCanvasItem, 'item')
+                if not isinstance(item, CrosshairMapCanvasItem):
+                    raise TypeError(f'Expected item to be CrosshairMapCanvasItem, got {type(item).__name__}')
                 item.setCrosshairStyle(style)
                 # canvas.addToRefreshPipeLine(MapCanvas.Command.UpdateMapItems)
 
@@ -2604,7 +2659,8 @@ QSlider::add-page {{
             mapViews = self.mapViews()
 
         for mapView in mapViews:
-            require_instance(mapView, MapView, 'mapView')
+            if not isinstance(mapView, MapView):
+                raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
             v = mapView.isVisible()
             bg = mapView.mapBackgroundColor()
             tf = mapView.mapTextFormat()
@@ -2612,7 +2668,8 @@ QSlider::add-page {{
             infoItemVisible: bool = mapView.optionShowInfoExpression.isChecked()
 
             for canvas in self.mCanvases[mapView]:
-                require_instance(canvas, MapCanvas, 'canvas')
+                if not isinstance(canvas, MapCanvas):
+                    raise TypeError(f'Expected canvas to be MapCanvas, got {type(canvas).__name__}')
                 canvas.updateScope()
                 # set overall visibility
                 if canvas.isVisible() != v:
@@ -2705,7 +2762,8 @@ class BlockExtentChange(object):
     """
 
     def __init__(self, mapWidget: MapWidget):
-        require_instance(mapWidget, MapWidget, 'mapWidget')
+        if not isinstance(mapWidget, MapWidget):
+            raise TypeError(f'Expected mapWidget to be MapWidget, got {type(mapWidget).__name__}')
         self.mMapWidget = mapWidget
 
     def __enter__(self):
@@ -2810,7 +2868,8 @@ class MapViewDock(QgsDockWidget):
         :param mw: MapWidget
         :return:
         """
-        require_instance(mw, MapWidget, 'mw')
+        if not isinstance(mw, MapWidget):
+            raise TypeError(f'Expected mw to be MapWidget, got {type(mw).__name__}')
 
         self.mMapWidget = mw
 
@@ -2850,7 +2909,8 @@ class MapViewDock(QgsDockWidget):
         Returns the defined MapViews that have been added to the toolBox
         :return: [list-of-MapViews]
         """
-        require_instance(self.toolBox, QToolBox, 'self.toolBox')
+        if not isinstance(self.toolBox, QToolBox):
+            raise TypeError('Expected self.toolBox to be QToolBox')
         mapViews = []
         for i in range(self.toolBox.count()):
             item = self.toolBox.widget(i)
@@ -2866,7 +2926,6 @@ class MapViewDock(QgsDockWidget):
     #
     #    maps = []
     #    for mapView in self.mapViews():
-    #        assert isinstance(mapView, MapView)
     #        maps.extend(mapView.mapCanvases())
     #    return maps
 
@@ -2878,8 +2937,10 @@ class MapViewDock(QgsDockWidget):
                 self.btnCrs.setLayerCrs(crs)
 
     def setMapsPerMapView(self, cols: int, rows: int):
-        require(lambda: cols > 0, 'Column count must be positive')
-        require(lambda: rows > 0, 'Row count must be positive')
+        if cols <= 0:
+            raise ValueError('Column count must be positive')
+        if rows <= 0:
+            raise ValueError('Row count must be positive')
 
         if self.sbMapViewColumns.value() != cols:
             self.sbMapViewColumns.setValue(cols)
@@ -2897,7 +2958,8 @@ class MapViewDock(QgsDockWidget):
         return self.btnTextFormat.textFormat()
 
     def setMapSize(self, size):
-        require_instance(size, QSize, 'size')
+        if not isinstance(size, QSize):
+            raise TypeError(f'Expected size to be QSize, got {type(size).__name__}')
         ws = [self.spinBoxMapSizeX, self.spinBoxMapSizeY]
         oldSize = self.mapSize()
         b = oldSize != size
@@ -3028,7 +3090,8 @@ class MapViewDock(QgsDockWidget):
         Adds a MapView
         :param mapView: MapView
         """
-        require_instance(mapView, MapView, 'mapView')
+        if not isinstance(mapView, MapView):
+            raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
         if mapView not in self.toolBoxMapViews():
             mapView.sigTitleChanged.connect(lambda *args, mv=mapView: self.onMapViewUpdated(mv))
             # mapView.sigVisibilityChanged.connect(lambda *args, mv=mapView: self.onMapViewUpdated(mv))
@@ -3109,7 +3172,8 @@ class MapViewDock(QgsDockWidget):
         return mapView in self.toolBoxMapViews()
 
     def index(self, mapView):
-        require_instance(mapView, MapView, 'mapView')
+        if not isinstance(mapView, MapView):
+            raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
         return self.toolBoxMapViews().index(mapView)
 
     def applyStyles(self):
@@ -3125,10 +3189,10 @@ class MapViewDock(QgsDockWidget):
             mapView.setCrosshairVisibility(b)
 
     def setCurrentMapView(self, mapView):
-        require(
-            lambda: isinstance(mapView, MapView) and mapView in self.toolBoxMapViews(),
-            'Map view is missing from the toolbox'
-        )
+        if not isinstance(mapView, MapView):
+            raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
+        if mapView not in self.toolBoxMapViews():
+            raise ValueError('Map view is missing from the toolbox')
 
         if self.exclusiveMapViewVisibility():
             for mv in self.toolBoxMapViews():

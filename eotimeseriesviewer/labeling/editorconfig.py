@@ -17,7 +17,6 @@ from eotimeseriesviewer.qgispluginsupport.qps.classification.classificationschem
     ClassificationSchemeComboBoxModel, ClassificationSchemeWidget, ClassInfo
 from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import datetime64
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
-from eotimeseriesviewer.validation import require_instance
 
 labelEditorWidgetFactory = None
 EDITOR_WIDGET_REGISTRY_KEY = 'EOTSV Quick Label'
@@ -112,9 +111,11 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
 
         self.cbLabelType: QComboBox
         self.cbLabelGroup: QComboBox
-        require_instance(vl, QgsVectorLayer, 'vl')
+        if not isinstance(vl, QgsVectorLayer):
+            raise TypeError(f'Expected vl to be QgsVectorLayer, got {type(vl).__name__}')
         field = vl.fields().at(fieldIdx)
-        require_instance(field, QgsField, 'field')
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
 
         self.labelFieldInfo.setText(f'{field.name()} ({field.typeName()})')
 
@@ -169,7 +170,8 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
         self.changed.emit()
 
     def setShortcutType(self, labelType: LabelShortcutType):
-        require_instance(labelType, LabelShortcutType, 'labelType')
+        if not isinstance(labelType, LabelShortcutType):
+            raise TypeError(f'Expected labelType to be LabelShortcutType, got {type(labelType).__name__}')
         currentType = self.shortcutType()
         cb: QComboBox = self.cbLabelType
         if currentType != labelType and self.shortcutModel.isEnabled(labelType):
@@ -260,13 +262,15 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
         return context
 
     def setConfig(self, config: dict):
-        require_instance(config, dict, 'config')
+        if not isinstance(config, dict):
+            raise TypeError(f'Expected config to be dict, got {type(config).__name__}')
 
         labelType: LabelShortcutType = LabelShortcutType.fromValue(
             config.get(LabelConfigurationKey.LabelType, LabelShortcutType.Off)
         )
 
-        require_instance(labelType, LabelShortcutType, 'labelType')
+        if not isinstance(labelType, LabelShortcutType):
+            raise TypeError(f'Expected labelType to be LabelShortcutType, got {type(labelType).__name__}')
         labelGroup: str = config.get(LabelConfigurationKey.LabelGroup, '')
         self.setLabelGroup(labelGroup)
 
@@ -543,7 +547,8 @@ class LabelShortcutWidgetFactory(QgsEditorWidgetFactory):
         if fieldIdx < 0:
             return 0
         field = vl.fields().at(fieldIdx)
-        require_instance(field, QgsField, 'field')
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
         if field.type() in QUICK_LABEL_SHORTCUT_TYPES:
             return 5
         else:
@@ -631,7 +636,8 @@ class LabelShortcutTypeModel(QAbstractListModel):
     def __init__(self, field: QgsField, **kwds):
 
         super().__init__(**kwds)
-        require_instance(field, QgsField, 'field')
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
         self.mField = field
 
         self.mShortcutTypes = []
@@ -703,17 +709,16 @@ def createWidgetSetup(labelType: LabelShortcutType,
     :param expression: customized expression, optional
     :return:
     """
-    require_instance(labelType, LabelShortcutType, 'labelType')
+    if not isinstance(labelType, LabelShortcutType):
+        raise TypeError(f'Expected labelType to be LabelShortcutType, got {type(labelType).__name__}')
 
     conf = {LabelConfigurationKey.LabelType: labelType.value,
             LabelConfigurationKey.LabelGroup: group}
 
     if isinstance(classification, ClassificationScheme):
-        # assert labelType == LabelShortcutType.Classification
         conf[LabelConfigurationKey.LabelClassification] = classification.asMap()
 
     if isinstance(expression, str):
-        # assert labelType == LabelShortcutType.Customized
         conf[LabelConfigurationKey.LabelExpression] = expression
 
     return QgsEditorWidgetSetup(EDITOR_WIDGET_REGISTRY_KEY, conf)
@@ -733,5 +738,6 @@ def shortcuts(field: QgsField) -> LabelShortcutType:
     :type field:
     :return: [list]
     """
-    require_instance(field, QgsField, 'field')
+    if not isinstance(field, QgsField):
+        raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
     return QUICK_LABEL_SHORTCUT_TYPES.get(field.type(), LabelShortcutType.Off)

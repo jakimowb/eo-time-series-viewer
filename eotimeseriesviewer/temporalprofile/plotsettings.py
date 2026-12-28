@@ -27,7 +27,6 @@ from eotimeseriesviewer.temporalprofile.datetimeplot import DateTimePlotWidget
 from eotimeseriesviewer.temporalprofile.pythoncodeeditor import FieldPythonExpressionWidget
 from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileLayerFieldComboBox, TemporalProfileUtils
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
-from eotimeseriesviewer.validation import require_instance
 
 logger = logging.getLogger(__name__)
 
@@ -114,7 +113,8 @@ class ProfileFieldItem(PropertyItem):
 class ActionItem(QStandardItem):
 
     def __init__(self, action: QAction, *args, **kwds):
-        require_instance(action, QAction, 'action')
+        if not isinstance(action, QAction):
+            raise TypeError(f'Expected action to be QAction, got {type(action).__name__}')
         super().__init__(action.text())
 
         self.mAction = action
@@ -198,7 +198,8 @@ class PythonCodeItem(PropertyItem):
             self.setExpression(expr_new)
 
     def setExpression(self, code: str):
-        require_instance(code, str, 'code')
+        if not isinstance(code, str):
+            raise TypeError(f'Expected code to be str, got {type(code).__name__}')
         expr_old = self.mPythonExpression
         if code != expr_old:
             self.mPythonExpression = code
@@ -366,7 +367,8 @@ class TPVisGroup(PropertyItemGroup):
 
         def __init__(self, vis_group):
             super().__init__()
-            require_instance(vis_group, TPVisGroup, 'vis_group')
+            if not isinstance(vis_group, TPVisGroup):
+                raise TypeError(f'Expected vis_group to be TPVisGroup, got {type(vis_group).__name__}')
             self.mVisGroup: TPVisGroup = vis_group
 
         def createExpressionContext(self) -> QgsExpressionContext:
@@ -481,7 +483,8 @@ class TPVisGroup(PropertyItemGroup):
             p.drawPath(path)
             p.end()
             for i, sensorItem in enumerate(sensorItems):
-                require_instance(sensorItem, TPVisSensor, 'sensorItem')
+                if not isinstance(sensorItem, TPVisSensor):
+                    raise TypeError(f'Expected sensorItem to be TPVisSensor, got {type(sensorItem).__name__}')
                 if not sensorItem.checkState() == Qt.CheckState.Checked:
                     continue
 
@@ -519,7 +522,8 @@ class TPVisGroup(PropertyItemGroup):
         self.mPField.setField(field)
 
     def setLayer(self, layer: QgsVectorLayer):
-        require_instance(layer, QgsVectorLayer, 'layer')
+        if not isinstance(layer, QgsVectorLayer):
+            raise TypeError(f'Expected layer to be QgsVectorLayer, got {type(layer).__name__}')
 
         old_layer = self.layer()
         # self.mLayer.featuresDeleted.disconnect(self.update)
@@ -713,7 +717,8 @@ class TPVisSensor(PropertyItemGroup):
             self.appendRow(item.propertyRow())
 
     def setTimeSeries(self, timeseries: TimeSeries):
-        require_instance(timeseries, TimeSeries, 'timeseries')
+        if not isinstance(timeseries, TimeSeries):
+            raise TypeError(f'Expected timeseries to be TimeSeries, got {type(timeseries).__name__}')
         self.mTimeSeries = timeseries
 
     def validate_sensor_band(self, d: dict):
@@ -860,7 +865,8 @@ class PlotSettingsTreeModel(QStandardItemModel):
         self.insertRow(0, self.mSettingsNode)
 
     def setProject(self, project: QgsProject):
-        require_instance(project, QgsProject, 'project')
+        if not isinstance(project, QgsProject):
+            raise TypeError(f'Expected project to be QgsProject, got {type(project).__name__}')
         self.mProject = project
 
     def project(self) -> QgsProject:
@@ -899,7 +905,8 @@ class PlotSettingsTreeModel(QStandardItemModel):
         if isinstance(vis, TPVisGroup):
             vis = [vis]
         for v in vis:
-            require_instance(v, TPVisGroup, 'v')
+            if not isinstance(v, TPVisGroup):
+                raise TypeError(f'Expected v to be TPVisGroup, got {type(v).__name__}')
             self.mVisualizations.append(v)
             n = self.rowCount()
             self.insertRow(n, v)
@@ -965,7 +972,8 @@ class PlotSettingsTreeModel(QStandardItemModel):
             sensors = [sensors]
 
         for s in sensors:
-            require_instance(s, SensorInstrument, 's')
+            if not isinstance(s, SensorInstrument):
+                raise TypeError(f'Expected s to be SensorInstrument, got {type(s).__name__}')
             s: SensorInstrument
             if s.id() not in self.mSensors:
                 self.mSensors[s.id()] = s
@@ -1018,7 +1026,8 @@ class PlotSettingsTreeView(QTreeView):
         self.mProject: QgsProject = QgsProject.instance()
 
     def setProject(self, project: QgsProject):
-        require_instance(project, QgsProject, 'project')
+        if not isinstance(project, QgsProject):
+            raise TypeError(f'Expected project to be QgsProject, got {type(project).__name__}')
         self.mProject = project
 
     def project(self) -> QgsProject:
@@ -1135,9 +1144,11 @@ class PlotSettingsTreeView(QTreeView):
             menu.exec(self.viewport().mapToGlobal(event.pos()))
 
     def addSpectralIndexMenu(self, menu: QMenu, code_items: List[PythonCodeItem]) -> QMenu:
-        require_instance(menu, QMenu, 'menu')
+        if not isinstance(menu, QMenu):
+            raise TypeError(f'Expected menu to be QMenu, got {type(menu).__name__}')
         for i in code_items:
-            require_instance(i, PythonCodeItem, 'i')
+            if not isinstance(i, PythonCodeItem):
+                raise TypeError(f'Expected i to be PythonCodeItem, got {type(i).__name__}')
 
         def batched(iterable, n: int):
             """Batch data into tuples of length n. The last batch may be shorter."""
@@ -1202,7 +1213,8 @@ class PlotSettingsTreeViewDelegate(QStyledItemDelegate):
     """
 
     def __init__(self, treeView: PlotSettingsTreeView, parent=None):
-        require_instance(treeView, PlotSettingsTreeView, 'treeView')
+        if not isinstance(treeView, PlotSettingsTreeView):
+            raise TypeError(f'Expected treeView to be PlotSettingsTreeView, got {type(treeView).__name__}')
         super().__init__(parent=parent)
         self.mTreeView = treeView
 

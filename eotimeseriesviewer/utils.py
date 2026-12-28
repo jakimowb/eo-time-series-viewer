@@ -36,7 +36,6 @@ from eotimeseriesviewer.dateparser import ImageDateUtils
 from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import AttributeTableWidget
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSource
 from eotimeseriesviewer.vectorlayertools import EOTSVVectorLayerTools
-from eotimeseriesviewer.validation import require, require_instance
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +60,8 @@ def settings():
 
 def fixMenuButtons(w: QWidget):
     for toolButton in w.findChildren(QToolButton):
-        require_instance(toolButton, QToolButton, 'toolButton')
+        if not isinstance(toolButton, QToolButton):
+            raise TypeError(f'Expected toolButton to be QToolButton, got {type(toolButton).__name__}')
         if isinstance(toolButton.defaultAction(), QAction) and isinstance(toolButton.defaultAction().menu(), QMenu) \
                 or isinstance(toolButton.menu(), QMenu):
             toolButton.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
@@ -98,7 +98,8 @@ def copyMapLayerStyle(styleXml: Union[QgsMapLayer, str],
                       ):
     if isinstance(styleXml, QgsMapLayer):
         styleXml = layerStyleString(styleXml, categories=categories)
-    require_instance(styleXml, str, 'styleXml')
+    if not isinstance(styleXml, str):
+        raise TypeError(f'Expected styleXml to be str, got {type(styleXml).__name__}')
 
     oldStyle = layerStyleString(layer, categories=categories)
     if oldStyle != styleXml:
@@ -115,7 +116,8 @@ def setLayerStyleString(layer: QgsMapLayer,
     :param styleXml:
     :return:
     """
-    require_instance(layer, QgsMapLayer, 'layer')
+    if not isinstance(layer, QgsMapLayer):
+        raise TypeError(f'Expected layer to be QgsMapLayer, got {type(layer).__name__}')
     if isinstance(styleXml, str):
         doc = QDomDocument()
         doc.setContent(styleXml)
@@ -124,7 +126,8 @@ def setLayerStyleString(layer: QgsMapLayer,
     else:
         raise Exception()
 
-    require_instance(doc, QDomDocument, 'doc')
+    if not isinstance(doc, QDomDocument):
+        raise TypeError(f'Expected doc to be QDomDocument, got {type(doc).__name__}')
     success, err = layer.importNamedStyle(doc, categories)
     layer.triggerRepaint()
     if not success:
@@ -213,8 +216,8 @@ def index_window(target_index: int, n_indices: int, window_size: int, mode: str 
     if n_indices == 0 or window_size == 0:
         return []
 
-    require(lambda: 0 <= target_index < n_indices, 'Target index out of range')
-    require(lambda: mode in ['center', 'first', 'last', 'start', 'end'], 'Unknown window positioning mode')
+    if not 0 <= target_index < n_indices:
+        raise IndexError('Target index out of range')
 
     if mode == 'center':
         i0 = target_index - int(0.5 * window_size)
@@ -230,7 +233,7 @@ def index_window(target_index: int, n_indices: int, window_size: int, mode: str 
         i1 = target_index
         i0 = target_index - window_size + 1
     else:
-        raise NotImplementedError(f'Unknown mode: {mode}')
+        raise ValueError(f'Unknown window positioning mode: {mode}')
 
     if i0 < 0:
         i0 = 0
@@ -255,8 +258,8 @@ def findNearestDateIndex(target_date, date_items: List, exact_match: bool = Fals
     abs_diff = [abs(target_date.secsTo(toDateTime(item))) for item in date_items]
 
     closest = min(abs_diff)
-    if exact_match:
-        require(lambda: closest == 0, 'No exact date match')
+    if exact_match and closest != 0:
+        raise ValueError('No exact date match')
     return abs_diff.index(closest)
 
 
@@ -265,7 +268,8 @@ def gotoFeature(attributeTable: AttributeTableWidget,
                 options: GotoFeatureOptions = GotoFeatureOptions.SelectFeature
 
                 ) -> int:
-    require_instance(attributeTable, AttributeTableWidget, 'attributeTable')
+    if not isinstance(attributeTable, AttributeTableWidget):
+        raise TypeError(f'Expected attributeTable to be AttributeTableWidget, got {type(attributeTable).__name__}')
 
     tv: QgsAttributeTableView = attributeTable.mMainView.tableView()
     model: QSortFilterProxyModel = tv.model()

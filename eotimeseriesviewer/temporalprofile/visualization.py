@@ -40,7 +40,6 @@ from qgis.gui import QgsDockWidget, QgsFilterLineEdit
 
 from eotimeseriesviewer import DIR_UI
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
-from eotimeseriesviewer.validation import require, require_instance
 from .datetimeplot import DateTimePlotDataItem, DateTimePlotWidget
 from .plotsettings import PlotSettingsProxyModel, PlotSettingsTreeModel, PlotSettingsTreeView, \
     PlotSettingsTreeViewDelegate, TPVisGroup
@@ -67,7 +66,8 @@ except ModuleNotFoundError as ex:
 
 
 def getTextColorWithContrast(c):
-    require_instance(c, QColor, 'c')
+    if not isinstance(c, QColor):
+        raise TypeError(f'Expected c to be QColor, got {type(c).__name__}')
     if c.lightness() < 0.5:
         return QColor('white')
     else:
@@ -75,14 +75,16 @@ def getTextColorWithContrast(c):
 
 
 def selectedModelIndices(tableView):
-    require_instance(tableView, QTableView, 'tableView')
+    if not isinstance(tableView, QTableView):
+        raise TypeError(f'Expected tableView to be QTableView, got {type(tableView).__name__}')
     result = {}
 
     sm = tableView.selectionModel()
     m = tableView.model()
     if isinstance(sm, QItemSelectionModel) and isinstance(m, QAbstractItemModel):
         for idx in sm.selectedIndexes():
-            require_instance(idx, QModelIndex, 'idx')
+            if not isinstance(idx, QModelIndex):
+                raise TypeError(f'Expected idx to be QModelIndex, got {type(idx).__name__}')
             if idx.row() not in result.keys():
                 result[idx.row()] = idx
     return result.values()
@@ -346,7 +348,8 @@ class TemporalProfileVisualization(QObject):
         :param run_async: bool, set True (default) to load the temporal profile using the QgsTaskManager
         :return: bool, True, if loading was started.
         """
-        require_instance(point, SpatialPoint, 'point')
+        if not isinstance(point, SpatialPoint):
+            raise TypeError(f'Expected point to be SpatialPoint, got {type(point).__name__}')
 
         ts: TimeSeries = self.timeSeries()
         if not isinstance(ts, TimeSeries):
@@ -546,8 +549,8 @@ class TemporalProfileVisualization(QObject):
         for lyr in self.mModel.project().mapLayers().values():
             if TemporalProfileUtils.isProfileLayer(lyr):
                 field = TemporalProfileUtils.profileFields(lyr).field(0)
-                # assert lyr.project() == self.project()
-                require(lambda: lyr.id() in self.project().mapLayers(), 'Layer is missing from the project')
+                if lyr.id() not in self.project().mapLayers():
+                    raise ValueError('Layer is missing from the project')
                 # vis.setProject(lyr.project())
                 vis.setLayer(lyr)
                 vis.setField(field)
@@ -656,7 +659,8 @@ class TemporalProfileVisualization(QObject):
         def settingsValue(key: Union[str, List[str]], default=None):
             if isinstance(key, str):
                 key = key.split('/')
-            require_instance(key, list, 'key')
+            if not isinstance(key, list):
+                raise TypeError(f'Expected key to be list, got {type(key).__name__}')
             item = settings
             for k in key:
                 if isinstance(item, dict) and k in item:
@@ -676,7 +680,8 @@ class TemporalProfileVisualization(QObject):
         elif isinstance(cand_linestyle, dict):
             cand_linestyle = PlotStyle.fromMap(cand_linestyle)
 
-        require_instance(cand_linestyle, PlotStyle, 'cand_linestyle')
+        if not isinstance(cand_linestyle, PlotStyle):
+            raise TypeError(f'Expected cand_linestyle to be PlotStyle, got {type(cand_linestyle).__name__}')
 
         antialias = settingsValue('general/antialias', False)
 
@@ -950,7 +955,8 @@ class TemporalProfileVisualization(QObject):
 
         # create a visualization for each known temporal profile layer
         project = self.project()
-        require_instance(project, QgsProject, 'project')
+        if not isinstance(project, QgsProject):
+            raise TypeError(f'Expected project to be QgsProject, got {type(project).__name__}')
 
         for lyr in TemporalProfileUtils.profileLayers(project):
             fields: QgsFields = TemporalProfileUtils.profileFields(lyr)

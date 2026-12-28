@@ -1,15 +1,16 @@
 import json
 from typing import List, Set
 
-from eotimeseriesviewer import DIR_REPO
 from qgis.PyQt.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
-from eotimeseriesviewer.validation import require
+
+from eotimeseriesviewer import DIR_REPO
 
 INDICES = dict()
 CONSTANTS = dict()
 
 DIR_SPYNDEX = DIR_REPO / 'eotimeseriesviewer' / 'spyndex'
-require(DIR_SPYNDEX.is_dir, 'Missing Spyndex directory')
+if not DIR_SPYNDEX.is_dir():
+    raise NotADirectoryError(DIR_SPYNDEX)
 
 
 class BandIdentifier(object):
@@ -54,8 +55,10 @@ class BandIdentifier(object):
         return a
 
     def setWavelength(self, wl1, wl2):
-        require(lambda: wl1 < wl2, 'Lower wavelength must be below upper wavelength')
-        require(lambda: wl1 > 0, 'Wavelength must be positive')
+        if not wl1 < wl2:
+            raise ValueError('Lower wavelength must be below upper wavelength')
+        if not wl1 > 0:
+            raise ValueError('Wavelength must be positive')
         self.wl_min = wl1
         self.wl_max = wl2
 
@@ -102,7 +105,8 @@ class SpectralIndexConstantModel(QAbstractTableModel):
 
         new_data = dict()
         for short_name, data in constantDefinitions.items():
-            require(lambda: short_name == data['short_name'], 'Spectral index names do not match')
+            if short_name != data['short_name']:
+                raise ValueError('Spectral index names do not match')
             keys = ['short_name', 'description', 'default']
             new_item = {k: data[k] for k in keys}
             new_item['value'] = new_item.get('value', new_item['default'])

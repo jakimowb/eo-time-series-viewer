@@ -3,8 +3,6 @@ import re
 from typing import Iterator, List, Union
 from pathlib import Path
 
-from eotimeseriesviewer.validation import require
-
 rxFORCE_TILE = re.compile(r'^X\d+_Y\d+$')
 
 
@@ -26,7 +24,10 @@ class FORCEUtils(object):
 
     @staticmethod
     def productFiles(tileDir: Union[str, Path], product: str) -> List[Path]:
-        require(lambda: isinstance(product, str) and len(product) > 0, 'Product must be a nonempty string')
+        if not isinstance(product, str):
+            raise TypeError(f'Expected product to be str, got {type(product).__name__}')
+        if not product:
+            raise ValueError('Product must be a nonempty string')
 
         productFiles = []
         for f in os.scandir(tileDir):

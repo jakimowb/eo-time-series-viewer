@@ -12,7 +12,6 @@ from qgis.PyQt.QtCore import pyqtSignal, QDateTime
 from qgis.core import Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCoordinateTransformContext, \
     QgsProject, QgsRasterBandStats, QgsRasterLayer, QgsRectangle, QgsTask
 from qgis.core import QgsRasterDataProvider, QgsPointXY
-from eotimeseriesviewer.validation import require, require_instance
 
 EMPTY_STATS: QgsRasterBandStats = QgsRasterBandStats()
 
@@ -137,10 +136,16 @@ class TimeSeriesFindOverlapSubTask(QgsTask):
                  progress_interval: int = 5,
                  sample_size: int = 16):
         super().__init__(flags=QgsTask.Flag.CancelWithoutPrompt)
-        require_instance(extent, QgsRectangle, 'extent')
-        require_instance(crs, QgsCoordinateReferenceSystem, 'crs')
-        require_instance(sources, list, 'sources')
-        require(lambda: isinstance(sample_size, int) and sample_size > 0, 'Sample size must be a positive integer')
+        if not isinstance(extent, QgsRectangle):
+            raise TypeError(f'Expected extent to be QgsRectangle, got {type(extent).__name__}')
+        if not isinstance(crs, QgsCoordinateReferenceSystem):
+            raise TypeError(f'Expected crs to be QgsCoordinateReferenceSystem, got {type(crs).__name__}')
+        if not isinstance(sources, list):
+            raise TypeError(f'Expected sources to be list, got {type(sources).__name__}')
+        if not isinstance(sample_size, int):
+            raise TypeError(f'Expected sample_size to be int, got {type(sample_size).__name__}')
+        if sample_size <= 0:
+            raise ValueError('Sample size must be a positive integer')
 
         self.progress_interval = progress_interval
         self.extent = extent
@@ -181,8 +186,10 @@ class TimeSeriesFindOverlapSubTask(QgsTask):
                 intersections.clear()
                 t0 = datetime.datetime.now()
 
-        require(lambda: len(intersections) == 0, 'Unprocessed intersections remain')
-        require(lambda: len(self.intersections) == len(self.sources), 'Expected one intersection per source')
+        if intersections:
+            raise RuntimeError('Unprocessed intersections remain')
+        if len(self.intersections) != len(self.sources):
+            raise RuntimeError('Expected one intersection per source')
         self.executed.emit(True, self.intersections)
         return True
 
@@ -215,8 +222,10 @@ class TimeSeriesFindOverlapTask(EOTSVTask):
 
         super().__init__(description=description,
                          flags=QgsTask.Flag.CancelWithoutPrompt | QgsTask.Flag.Silent)
-        require(lambda: sample_size >= 1, 'Sample size must be positive')
-        require_instance(extent, SpatialExtent, 'extent')
+        if sample_size < 1:
+            raise ValueError('Sample size must be positive')
+        if not isinstance(extent, SpatialExtent):
+            raise TypeError(f'Expected extent to be SpatialExtent, got {type(extent).__name__}')
 
         sources = list(time_series_sources)
 
@@ -300,7 +309,8 @@ class TimeSeriesLoadingSubTask(QgsTask):
                  progress_interval: int = 5,
                  report_block_size: int = 25, **kwds):
         super().__init__(*args, **kwds)
-        require(lambda: 0 < report_block_size, 'Report block size must be positive')
+        if report_block_size <= 0:
+            raise ValueError('Report block size must be positive')
         self.report_block_size = report_block_size
         self.sources = [str(s) for s in sources]
         self.progress_interval = progress_interval
@@ -368,7 +378,8 @@ class TimeSeriesLoadingTask(EOTSVTask):
         super().__init__(description=description,
                          flags=QgsTask.Flag.Silent | QgsTask.Flag.CanCancel | QgsTask.Flag.CancelWithoutPrompt)
 
-        require(lambda: progress_interval >= 1, 'Progress interval must be positive')
+        if progress_interval < 1:
+            raise ValueError('Progress interval must be positive')
 
         n_badge = math.ceil(len(files) / n_threads)
 
@@ -398,7 +409,8 @@ class TimeSeriesLoadingTask(EOTSVTask):
 
     def run(self) -> bool:
         for subTask in self._sub_tasks:
-            require_instance(subTask, TimeSeriesLoadingSubTask, 'subTask')
+            if not isinstance(subTask, TimeSeriesLoadingSubTask):
+                raise TypeError(f'Expected subTask to be TimeSeriesLoadingSubTask, got {type(subTask).__name__}')
             self.mInvalidSources.extend(subTask.invalid_sources)
             self.mValidSources.extend(subTask.valid_sources)
         self.executed.emit(True, self)

@@ -25,7 +25,6 @@ from eotimeseriesviewer.qgispluginsupport.qps.plotstyling.plotstyling import Plo
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialPoint
 from eotimeseriesviewer.temporalprofile.plotitems import MapDateRangeItem
 from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileUtils
-from eotimeseriesviewer.validation import require, require_instance
 
 
 class DateTimePlotDataItem(pg.PlotDataItem):
@@ -50,14 +49,16 @@ class DateTimePlotDataItem(pg.PlotDataItem):
         self.mSelectedStyle: Union[None, PlotStyle, Callable] = self.default_selection_style_function
 
     def setSelectedStyle(self, style: Union[None, PlotStyle, Callable]):
-        require(lambda: isinstance(style, PlotStyle) or callable(style), 'Expected a plot style or callable')
+        if not isinstance(style, PlotStyle) and not callable(style):
+            raise TypeError('Expected a plot style or callable')
         self.mSelectedStyle = style
 
     def isSelected(self) -> bool:
         return self.mIsSelected
 
     def setSelected(self, selected: bool):
-        require_instance(selected, bool, 'selected')
+        if not isinstance(selected, bool):
+            raise TypeError(f'Expected selected to be bool, got {type(selected).__name__}')
         was_selected = self.isSelected()
         self.mIsSelected = selected
 
@@ -160,8 +161,10 @@ class DateTimePlotItem(pg.PlotItem):
                 self.removeItem(d)
 
     def setSelectionTolerance(self, margin: int):
-        require_instance(margin, int, 'margin')
-        require(lambda: margin >= 0, 'Margin cannot be negative')
+        if not isinstance(margin, int):
+            raise TypeError(f'Expected margin to be int, got {type(margin).__name__}')
+        if not margin >= 0:
+            raise ValueError('Margin cannot be negative')
         self.mSelectionTolerance = margin
         for item in self.items:
             if item.curveClickable():
@@ -264,7 +267,8 @@ class DateTimeViewBox(pg.ViewBox):
     sigXAxisUnitChanged = pyqtSignal(str)
 
     def setXAxisUnit(self, unit):
-        require(lambda: unit in ['date', 'doy'], 'Unknown date unit')
+        if unit not in ['date', 'doy']:
+            raise ValueError('Unknown date unit')
         old = self.mXAxisUnit
         self.mXAxisUnit = unit
         if old != self.mXAxisUnit:
@@ -290,7 +294,8 @@ class DateTimeViewBox(pg.ViewBox):
             self.setXRange(t0, t1)
 
     def updateCurrentDate(self, dtg: QDateTime):
-        require_instance(dtg, QDateTime, 'dtg')
+        if not isinstance(dtg, QDateTime):
+            raise TypeError(f'Expected dtg to be QDateTime, got {type(dtg).__name__}')
         self.mCurrentDate = dtg
         # print(f'# Update actionMovetoDate: {dtg.toString(Qt.ISODate)}')
         self.mActionMoveToDate.setData(dtg)
@@ -318,7 +323,8 @@ def copyProfiles(pdis: List[DateTimePlotDataItem], mode: str):
     :param mode:
     :return:
     """
-    require(lambda: mode in ['csv', 'json', 'tp_json'], 'Unknown profile export format')
+    if mode not in ['csv', 'json', 'tp_json']:
+        raise ValueError('Unknown profile export format')
 
     text = None
     if mode == 'tp_json':
@@ -458,7 +464,8 @@ class DateTimePlotWidget(pg.PlotWidget):
         pi.addItem(self.mCrosshairLineH, ignoreBounds=True)
         pi.addItem(self.mMapDateRangeItem, ignoreBounds=True)
 
-        require_instance(self.scene(), pg.GraphicsScene, 'self.scene()')
+        if not isinstance(self.scene(), pg.GraphicsScene):
+            raise TypeError('Expected self.scene() to be pg.GraphicsScene')
         self.mSignalProxyMouseMoved = pg.SignalProxy(self.scene().sigMouseMoved, rateLimit=60, slot=self.onMouseMoved2D)
         self.mHoveredPositions: Dict[str, List[Tuple[DateTimePlotDataItem, SpotItem]]] = dict()
         self.mClickedPositions: Dict[Tuple, Tuple[DateTimePlotDataItem, int]] = dict()
@@ -648,7 +655,8 @@ class DateTimePlotWidget(pg.PlotWidget):
         plotItem = self.getPlotItem()
 
         vb = plotItem.vb
-        require_instance(vb, DateTimeViewBox, 'vb')
+        if not isinstance(vb, DateTimeViewBox):
+            raise TypeError(f'Expected vb to be DateTimeViewBox, got {type(vb).__name__}')
         if plotItem.sceneBoundingRect().contains(pos) and self.underMouse():
             mousePoint = vb.mapSceneToView(pos)
             x = mousePoint.x()

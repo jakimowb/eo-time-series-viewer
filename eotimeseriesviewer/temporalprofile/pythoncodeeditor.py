@@ -8,7 +8,6 @@ from qgis.gui import QgsCodeEditorPython, QgsFeaturePickerWidget
 
 from eotimeseriesviewer import DIR_UI
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
-from eotimeseriesviewer.validation import require
 
 path_ui = DIR_UI / 'pythoncodeeditordialog.ui'
 
@@ -160,7 +159,10 @@ class FieldPythonExpressionWidget(QWidget):
         self.doValidationRequest()
 
     def setLayer(self, layer: QgsVectorLayer):
-        require(lambda: isinstance(layer, QgsVectorLayer) and layer.isValid(), 'Expected a valid vector layer')
+        if not isinstance(layer, QgsVectorLayer):
+            raise TypeError(f'Expected layer to be QgsVectorLayer, got {type(layer).__name__}')
+        if not layer.isValid():
+            raise ValueError('Expected a valid vector layer')
         self.mLayer = layer
 
     def layer(self) -> Optional[QgsVectorLayer]:

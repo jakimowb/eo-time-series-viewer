@@ -14,7 +14,6 @@ from qgis.PyQt.QtWidgets import QAbstractItemView, QAction, QMainWindow, QMenu, 
 from qgis.PyQt.QtWidgets import QHeaderView
 from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsProject
 from qgis.gui import QgisInterface, QgsDockWidget
-from eotimeseriesviewer.validation import require_instance
 
 
 class TimeSeriesTreeView(QTreeView):
@@ -217,7 +216,8 @@ class TimeSeriesWidget(QMainWindow):
         loadUi(DIR_UI / 'timeserieswidget.ui', self)
 
         self.mTimeSeriesTreeView: TimeSeriesTreeView
-        require_instance(self.mTimeSeriesTreeView, TimeSeriesTreeView, 'self.mTimeSeriesTreeView')
+        if not isinstance(self.mTimeSeriesTreeView, TimeSeriesTreeView):
+            raise TypeError('Expected self.mTimeSeriesTreeView to be TimeSeriesTreeView')
         self.mTimeSeries: TimeSeries = None
         self.mTSProxyModel: TimeSeriesFilterModel = TimeSeriesFilterModel()
         self.mSelectionModel = None
@@ -266,10 +266,13 @@ class TimeSeriesWidget(QMainWindow):
 
     def moveToDate(self, tsd: TimeSeriesDate):
         tstv = self.timeSeriesTreeView()
-        require_instance(tstv, TimeSeriesTreeView, 'tstv')
-        require_instance(self.mTSProxyModel, QSortFilterProxyModel, 'self.mTSProxyModel')
+        if not isinstance(tstv, TimeSeriesTreeView):
+            raise TypeError(f'Expected tstv to be TimeSeriesTreeView, got {type(tstv).__name__}')
+        if not isinstance(self.mTSProxyModel, QSortFilterProxyModel):
+            raise TypeError('Expected self.mTSProxyModel to be QSortFilterProxyModel')
 
-        require_instance(self.mTimeSeries, TimeSeries, 'self.mTimeSeries')
+        if not isinstance(self.mTimeSeries, TimeSeries):
+            raise TypeError('Expected self.mTimeSeries to be TimeSeries')
         idxSrc = self.mTimeSeries.tsdToIdx(tsd)
 
         if isinstance(idxSrc, QModelIndex):

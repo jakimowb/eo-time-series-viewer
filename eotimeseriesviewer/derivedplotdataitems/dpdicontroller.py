@@ -16,7 +16,6 @@ from qgis.gui import QgsCodeEditorPython, QgsMessageBar
 from eotimeseriesviewer.dateparser import ImageDateUtils
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
 from eotimeseriesviewer.temporalprofile.profilecode import run_profile_code
-from eotimeseriesviewer.validation import require_instance
 
 
 def dpdiInputData(pdi: PlotDataItem) -> dict[str, Any]:
@@ -73,7 +72,8 @@ class DPDIController(QObject):
             self.visibilityChanged.emit(self.mShow)
 
     def createDerivedPlotDataItems(self, pdi: PlotDataItem) -> List[PlotDataItem]:
-        require_instance(pdi, PlotDataItem, 'pdi')
+        if not isinstance(pdi, PlotDataItem):
+            raise TypeError(f'Expected pdi to be PlotDataItem, got {type(pdi).__name__}')
         """
         Creates one (or more) PlotDataItems relating to the input PlotDataItem ``pdi``,
         using the function set by `setFunction(func)`
@@ -371,8 +371,10 @@ DEFAULT_CODE = \
 import numpy as np
 
 global x, y
-assert isinstance(x, np.ndarray)
-assert isinstance(y, np.ndarray)
+if not isinstance(x, np.ndarray):
+    raise TypeError('Expected x to be np.ndarray')
+if not isinstance(y, np.ndarray):
+    raise TypeError('Expected y to be np.ndarray')
 # x = time stamps (float) used for plotting
 # y = profile values, e.g., calculated NDVI values
 # dates = the time as numpy np.ndarray
@@ -495,7 +497,8 @@ class DPDIControllerSettingsDialog(QDialog):
     def __init__(self, model: DPDIControllerModel, udf_folder: Union[str, Path, None] = None, parent=None):
         super().__init__(parent)
 
-        require_instance(model, DPDIControllerModel, 'model')
+        if not isinstance(model, DPDIControllerModel):
+            raise TypeError(f'Expected model to be DPDIControllerModel, got {type(model).__name__}')
 
         UI_DIR = Path(__file__).parent
 
@@ -521,7 +524,8 @@ class DPDIControllerSettingsDialog(QDialog):
         self.actionSaveUDF.triggered.connect(self.saveUDF)
 
         self.mTabWidget: QTabWidget
-        require_instance(self.mTabWidget, QTabWidget, 'self.mTabWidget')
+        if not isinstance(self.mTabWidget, QTabWidget):
+            raise TypeError('Expected self.mTabWidget to be QTabWidget')
         self.mUDFFolder: Optional[Path] = None
         self.mCodeWidgets: List[DPDIControllerSettingsWidget] = []
 
@@ -641,7 +645,8 @@ class DPDIControllerSettingsDialog(QDialog):
     def updateModel(self, model: Optional[DPDIControllerModel] = None):
         if model is None:
             model = self.mModel
-        require_instance(model, DPDIControllerModel, 'model')
+        if not isinstance(model, DPDIControllerModel):
+            raise TypeError(f'Expected model to be DPDIControllerModel, got {type(model).__name__}')
         model.clearController()
         model.setShowSelectedOnly(self.showSelectedOnly())
 
@@ -687,7 +692,8 @@ class DPDIControllerSettingsDialog(QDialog):
             self.addControllerSettingsWidget(w)
 
     def addControllerSettingsWidget(self, w: DPDIControllerSettingsWidget):
-        require_instance(w, DPDIControllerSettingsWidget, 'w')
+        if not isinstance(w, DPDIControllerSettingsWidget):
+            raise TypeError(f'Expected w to be DPDIControllerSettingsWidget, got {type(w).__name__}')
         w.nameChanged.connect(self.onNameChanged)
         idx = self.mTabWidget.addTab(w, w.name())
         self.mCodeWidgets.append(w)
@@ -747,7 +753,8 @@ class DPDIControllerSettingsDialog(QDialog):
         :param w:
         :return:
         """
-        require_instance(w, DPDIControllerSettingsWidget, 'w')
+        if not isinstance(w, DPDIControllerSettingsWidget):
+            raise TypeError(f'Expected w to be DPDIControllerSettingsWidget, got {type(w).__name__}')
         if w in self.mCodeWidgets:
             self.mTabWidget.removeTab(self.mTabWidget.indexOf(w))
             self.mCodeWidgets.remove(w)

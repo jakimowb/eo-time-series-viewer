@@ -11,7 +11,6 @@ from eotimeseriesviewer.sensors import SensorInstrument, SensorMatching
 from qgis.PyQt.QtCore import QMimeData, QSize
 from qgis.PyQt.QtGui import QColor, QFont, QPen
 from qgis.core import QgsSettings, QgsTextBufferSettings, QgsTextFormat, QgsUnitTypes
-from eotimeseriesviewer.validation import require_instance
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +112,8 @@ class EOTSVSettings(object):
         Takes value form a dictionary to update the settings variables.
         Types are mapped automatically (if not, we cannot store the value).
         """
-        require_instance(d, dict, 'd')
+        if not isinstance(d, dict):
+            raise TypeError(f'Expected d to be dict, got {type(d).__name__}')
 
         for k in self.keys():
             if k not in d:
@@ -217,7 +217,8 @@ class EOTSVSettingsManager(object):
         :param sensor: SensorInstrument
         :return:
         """
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
 
         settings = cls.settings()
         sensorSpecs = settings.sensorSpecifications

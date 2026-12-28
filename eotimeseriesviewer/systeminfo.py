@@ -31,7 +31,6 @@ from qgis.gui import QgsDockWidget
 
 from eotimeseriesviewer import DIR_UI
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
-from eotimeseriesviewer.validation import require, require_instance
 
 PSUTIL_AVAILABLE = False
 try:
@@ -48,7 +47,8 @@ def value2str(args, separator=''):
 class MapLayerRegistryModel(QAbstractTableModel):
     class LayerWrapper(object):
         def __init__(self, lyr):
-            require_instance(lyr, QgsMapLayer, 'lyr')
+            if not isinstance(lyr, QgsMapLayer):
+                raise TypeError(f'Expected lyr to be QgsMapLayer, got {type(lyr).__name__}')
             self.lyr = lyr
 
     def __init__(self, parent=None):
@@ -135,7 +135,8 @@ class MapLayerRegistryModel(QAbstractTableModel):
         return len(self.columnNames())
 
     def lyr2idx(self, lyr):
-        require_instance(lyr, QgsMapLayer, 'lyr')
+        if not isinstance(lyr, QgsMapLayer):
+            raise TypeError(f'Expected lyr to be QgsMapLayer, got {type(lyr).__name__}')
         # return self.createIndex(self.mSpecLib.index(profile), 0)
         # pw = self.mProfileWrappers[profile]
         if lyr not in self.mLayers:
@@ -143,7 +144,8 @@ class MapLayerRegistryModel(QAbstractTableModel):
         return self.createIndex(self.mLayers.index(lyr), 0)
 
     def idx2lyr(self, index):
-        require_instance(index, QModelIndex, 'index')
+        if not isinstance(index, QModelIndex):
+            raise TypeError(f'Expected index to be QModelIndex, got {type(index).__name__}')
         if not index.isValid():
             return None
         return self.mLayers[index.row()]
@@ -159,7 +161,8 @@ class MapLayerRegistryModel(QAbstractTableModel):
         columnName = self.columnNames()[index.column()]
         lyr = self.idx2lyr(index)
         value = None
-        require_instance(lyr, QgsMapLayer, 'lyr')
+        if not isinstance(lyr, QgsMapLayer):
+            raise TypeError(f'Expected lyr to be QgsMapLayer, got {type(lyr).__name__}')
         if role == Qt.ItemDataRole.DisplayRole:
             if columnName == self.cPID:
                 value = id(lyr)
@@ -202,7 +205,8 @@ class DataLoadingModel(QAbstractTableModel):
         self.mLoadingTimes = OrderedDict()
 
     def addTimeDelta(self, name, timedelta):
-        require_instance(timedelta, np.timedelta64, 'timedelta')
+        if not isinstance(timedelta, np.timedelta64):
+            raise TypeError(f'Expected timedelta to be np.timedelta64, got {type(timedelta).__name__}')
         # if timedelta.astype(float) > 0:
         # print(timedelta)
         if name not in self.mLoadingTimes.keys():
@@ -255,13 +259,15 @@ class DataLoadingModel(QAbstractTableModel):
         return len(self.variableNames())
 
     def type2idx(self, type):
-        require_instance(type, str, 'type')
+        if not isinstance(type, str):
+            raise TypeError('Expected type to be str')
         if type not in self.mLoadingTimes.keys():
             return None
         return self.createIndex(self.mLoadingTimes.keys().index(type), 0)
 
     def idx2type(self, index):
-        require_instance(index, QModelIndex, 'index')
+        if not isinstance(index, QModelIndex):
+            raise TypeError(f'Expected index to be QModelIndex, got {type(index).__name__}')
         if not index.isValid():
             return None
         return list(self.mLoadingTimes.keys())[index.row()]
@@ -340,7 +346,8 @@ class SystemInfoDock(QgsDockWidget):
         self.dataLoadingModel.addTimeDelta(type, timedelta)
 
     def contextMenuEvent(self, tableView, event):
-        require_instance(tableView, QTableView, 'tableView')
+        if not isinstance(tableView, QTableView):
+            raise TypeError(f'Expected tableView to be QTableView, got {type(tableView).__name__}')
         menu = QMenu(self)
         a = menu.addAction("Copy selected")
         a.triggered.connect(lambda: self.onCopy2Clipboard(tableView, 'SELECTED', separator=';'))
@@ -360,10 +367,12 @@ class SystemInfoDock(QgsDockWidget):
             QApplication.clipboard().setText('\n'.join(lines))
 
     def readTableValues(self, key, tableView):
-        require(lambda: key in ['SELECTED', 'TABLE'], 'Unknown table selection mode')
+        if key not in ['SELECTED', 'TABLE']:
+            raise ValueError('Unknown table selection mode')
         # txt = None
         model = tableView.model()
-        require_instance(model, QAbstractTableModel, 'model')
+        if not isinstance(model, QAbstractTableModel):
+            raise TypeError(f'Expected model to be QAbstractTableModel, got {type(model).__name__}')
         lines = []
         if key == 'SELECTED':
             line = []

@@ -28,7 +28,6 @@ from eotimeseriesviewer.timeseries.timeseries import TimeSeries
 from qgis.PyQt.QtCore import QAbstractListModel, QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
 from qgis.PyQt.QtWidgets import QHeaderView
 from qgis.gui import QgsDockWidget
-from eotimeseriesviewer.validation import require_instance
 
 
 class SensorDockUI(QgsDockWidget):
@@ -41,7 +40,8 @@ class SensorDockUI(QgsDockWidget):
         self.mSortedModel: QSortFilterProxyModel = QSortFilterProxyModel()
 
     def setTimeSeries(self, timeSeries):
-        require_instance(timeSeries, TimeSeries, 'timeSeries')
+        if not isinstance(timeSeries, TimeSeries):
+            raise TypeError(f'Expected timeSeries to be TimeSeries, got {type(timeSeries).__name__}')
         self.TS = timeSeries
         self.mSensorModel = SensorTableModel(self.TS)
         self.mSortedModel.setSourceModel(self.mSensorModel)
@@ -60,7 +60,8 @@ class SensorTableModel(QAbstractTableModel):
     def __init__(self, timeSeries: TimeSeries, parent=None, *args):
 
         super(SensorTableModel, self).__init__()
-        require_instance(timeSeries, TimeSeries, 'timeSeries')
+        if not isinstance(timeSeries, TimeSeries):
+            raise TypeError(f'Expected timeSeries to be TimeSeries, got {type(timeSeries).__name__}')
 
         # define column names
         self.mColumNames = {
@@ -89,7 +90,8 @@ class SensorTableModel(QAbstractTableModel):
         """
         sensors = set()
         for tsd in timeSeriesDates:
-            require_instance(tsd, TimeSeriesDate, 'tsd')
+            if not isinstance(tsd, TimeSeriesDate):
+                raise TypeError(f'Expected tsd to be TimeSeriesDate, got {type(tsd).__name__}')
             sensors.add(tsd.sensor())
 
         for sensor in sensors:
@@ -100,7 +102,8 @@ class SensorTableModel(QAbstractTableModel):
         Adds a sensor
         :param sensor: SensorInstrument
         """
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         i = self.rowCount()
         self.beginInsertRows(QModelIndex(), i, i)
         self.mSensors.append(sensor)
@@ -108,7 +111,8 @@ class SensorTableModel(QAbstractTableModel):
         self.endInsertRows()
 
     def updateSensor(self, sensor: SensorInstrument):
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         if sensor in self.mSensors:
             tl = self.getIndexFromSensor(sensor)
             br = self.createIndex(tl.row(), self.columnCount() - 1)
@@ -119,7 +123,8 @@ class SensorTableModel(QAbstractTableModel):
         Removes a SensorInstrument
         :param sensor: SensorInstrument
         """
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         if sensor in self.mSensors:
             i = self.mSensors.index(sensor)
             self.beginRemoveRows(QModelIndex(), i, i)
@@ -155,7 +160,8 @@ class SensorTableModel(QAbstractTableModel):
         c = index.column()
 
         sensor = self.getSensorFromIndex(index)
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
 
         if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole]:
 
@@ -168,7 +174,8 @@ class SensorTableModel(QAbstractTableModel):
             elif c == self.cImages:
                 n = 0
                 for tsd in self.TS.tsds(sensor=sensor):
-                    require_instance(tsd, TimeSeriesDate, 'tsd')
+                    if not isinstance(tsd, TimeSeriesDate):
+                        raise TypeError(f'Expected tsd to be TimeSeriesDate, got {type(tsd).__name__}')
                     n += len(tsd.sources())
                 value = n
 
@@ -202,7 +209,8 @@ class SensorTableModel(QAbstractTableModel):
         c = index.column()
 
         sensor = self.getSensorFromIndex(index)
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         b = False
         if role == Qt.ItemDataRole.EditRole and c == self.cName:
             if len(value) == 0:  # do not accept empty strings
@@ -242,7 +250,8 @@ class SensorListModel(QAbstractListModel):
     def __init__(self, timeSeries: TimeSeries, parent=None, *args):
 
         super(SensorListModel, self).__init__()
-        require_instance(timeSeries, TimeSeries, 'timeSeries')
+        if not isinstance(timeSeries, TimeSeries):
+            raise TypeError(f'Expected timeSeries to be TimeSeries, got {type(timeSeries).__name__}')
         self.TS = timeSeries
         self.TS.sigSensorAdded.connect(self.insertSensor)
         self.TS.sigSensorRemoved.connect(self.removeSensor)
@@ -254,7 +263,8 @@ class SensorListModel(QAbstractListModel):
             self.insertSensor(s)
 
     def insertSensor(self, sensor, i=None):
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         if i is None:
             i = len(self.mSensors)
             self.beginInsertRows(QModelIndex(), i, i)
@@ -262,7 +272,8 @@ class SensorListModel(QAbstractListModel):
             self.endInsertRows()
 
     def removeSensor(self, sensor):
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         if sensor in self.mSensors:
             i = self.mSensors.index(sensor)
             self.beginRemoveRows(QModelIndex(), i, i)
@@ -289,11 +300,13 @@ class SensorListModel(QAbstractListModel):
         self.endRemoveRows()
 
     def sensor2idx(self, sensor):
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         return self.createIndex(self.mSensors.index(sensor), 0)
 
     def idx2sensor(self, index):
-        require_instance(index, QModelIndex, 'index')
+        if not isinstance(index, QModelIndex):
+            raise TypeError(f'Expected index to be QModelIndex, got {type(index).__name__}')
         if index.isValid():
             return self.mSensors[index.row()]
         return None
@@ -304,7 +317,8 @@ class SensorListModel(QAbstractListModel):
 
         value = None
         sensor = self.idx2sensor(index)
-        require_instance(sensor, SensorInstrument, 'sensor')
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
 
         if role == Qt.ItemDataRole.DisplayRole:
             value = sensor.name()

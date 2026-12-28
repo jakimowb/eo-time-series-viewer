@@ -9,7 +9,6 @@ from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import AttributeTa
 from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import datetime64
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialExtent, SpatialPoint
 from eotimeseriesviewer.utils import gotoFeature, GotoFeatureOptions
-from eotimeseriesviewer.validation import require, require_instance
 
 
 class QuickLabelAttributeTableWidget(AttributeTableWidget):
@@ -211,7 +210,8 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
 
         if isinstance(a, QAction) and isinstance(m, QMenu) and a in m.actions():
             for ca in m.actions():
-                require_instance(ca, QAction, 'ca')
+                if not isinstance(ca, QAction):
+                    raise TypeError(f'Expected ca to be QAction, got {type(ca).__name__}')
                 if ca == a:
                     self.mOptionSelectBehaviour.setIcon(a.icon())
                     self.mOptionSelectBehaviour.setText(a.text())
@@ -265,10 +265,12 @@ class LabelAttributeTableModel(QAbstractTableModel):
 
         if isinstance(self.mVectorLayer, QgsVectorLayer):
             fields = self.mVectorLayer.fields()
-            require_instance(fields, QgsFields, 'fields')
+            if not isinstance(fields, QgsFields):
+                raise TypeError(f'Expected fields to be QgsFields, got {type(fields).__name__}')
             for i in range(fields.count()):
                 field = fields.at(i)
-                require_instance(field, QgsField, 'field')
+                if not isinstance(field, QgsField):
+                    raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
                 # self.mLabelTypes[field.name()] = LabelShortcutType.Off
 
         self.endResetModel()
@@ -280,18 +282,21 @@ class LabelAttributeTableModel(QAbstractTableModel):
             return 0
 
     def fieldName2Index(self, fieldName: str) -> str:
-        require_instance(fieldName, str, 'fieldName')
+        if not isinstance(fieldName, str):
+            raise TypeError(f'Expected fieldName to be str, got {type(fieldName).__name__}')
 
         if isinstance(self.mVectorLayer, QgsVectorLayer):
             fields = self.mVectorLayer.fields()
-            require_instance(fields, QgsFields, 'fields')
+            if not isinstance(fields, QgsFields):
+                raise TypeError(f'Expected fields to be QgsFields, got {type(fields).__name__}')
             i = fields.indexOf(fieldName)
             return self.createIndex(i, 0)
         else:
             return QModelIndex()
 
     def field2index(self, field: QgsField) -> QModelIndex:
-        require_instance(field, QgsField, 'field')
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
         return self.fieldName2Index(field.name())
 
     def index2editorSetup(self, index: QModelIndex):
@@ -303,7 +308,8 @@ class LabelAttributeTableModel(QAbstractTableModel):
     def index2field(self, index: QModelIndex) -> QgsField:
         if index.isValid() and isinstance(self.mVectorLayer, QgsVectorLayer):
             fields = self.mVectorLayer.fields()
-            require_instance(fields, QgsFields, 'fields')
+            if not isinstance(fields, QgsFields):
+                raise TypeError(f'Expected fields to be QgsFields, got {type(fields).__name__}')
             return fields.at(index.row())
         else:
             return None
@@ -314,14 +320,18 @@ class LabelAttributeTableModel(QAbstractTableModel):
     def setFieldShortCut(self, fieldName: str, attributeType: LabelShortcutType):
         if isinstance(fieldName, QgsField):
             fieldName = fieldName.name()
-        require_instance(fieldName, str, 'fieldName')
-        require_instance(attributeType, LabelShortcutType, 'attributeType')
+        if not isinstance(fieldName, str):
+            raise TypeError(f'Expected fieldName to be str, got {type(fieldName).__name__}')
+        if not isinstance(attributeType, LabelShortcutType):
+            raise TypeError(f'Expected attributeType to be LabelShortcutType, got {type(attributeType).__name__}')
 
         if self.hasVectorLayer():
             fields = self.mVectorLayer.fields()
-            require_instance(fields, QgsFields, 'fields')
+            if not isinstance(fields, QgsFields):
+                raise TypeError(f'Expected fields to be QgsFields, got {type(fields).__name__}')
             i = self.mVectorLayer.fields().indexFromName(fieldName)
-            require(lambda: i >= 0, 'Field not found')
+            if i < 0:
+                raise KeyError(fieldName)
             field = self.mVectorLayer.fields().at(i)
             idx = self.field2index(field)
 
@@ -334,11 +344,14 @@ class LabelAttributeTableModel(QAbstractTableModel):
         value = None
         columnName = self.mColumnNames[index.column()]
         fields = self.mVectorLayer.fields()
-        require_instance(fields, QgsFields, 'fields')
+        if not isinstance(fields, QgsFields):
+            raise TypeError(f'Expected fields to be QgsFields, got {type(fields).__name__}')
         field = fields.at(index.row())
-        require_instance(field, QgsField, 'field')
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
         setup = self.mVectorLayer.editorWidgetSetup(index.row())
-        require_instance(setup, QgsEditorWidgetSetup, 'setup')
+        if not isinstance(setup, QgsEditorWidgetSetup):
+            raise TypeError(f'Expected setup to be QgsEditorWidgetSetup, got {type(setup).__name__}')
 
         if role == Qt.ItemDataRole.DisplayRole or role == Qt.ItemDataRole.ToolTipRole:
             if columnName == self.cnField:
@@ -360,11 +373,14 @@ class LabelAttributeTableModel(QAbstractTableModel):
 
         columnName = self.mColumnNames[index.column()]
         fields = self.mVectorLayer.fields()
-        require_instance(fields, QgsFields, 'fields')
+        if not isinstance(fields, QgsFields):
+            raise TypeError(f'Expected fields to be QgsFields, got {type(fields).__name__}')
         field = fields.at(index.row())
-        require_instance(field, QgsField, 'field')
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
         setup = self.mVectorLayer.editorWidgetSetup(index.row())
-        require_instance(setup, QgsEditorWidgetSetup, 'setup')
+        if not isinstance(setup, QgsEditorWidgetSetup):
+            raise TypeError(f'Expected setup to be QgsEditorWidgetSetup, got {type(setup).__name__}')
 
         changed = False
         if columnName == self.cnLabel and role == Qt.ItemDataRole.EditRole:
@@ -409,8 +425,10 @@ class LabelAttributeTypeWidgetDelegate(QStyledItemDelegate):
 
     def __init__(self, tableView: QTableView, labelAttributeTableModel: LabelAttributeTableModel, parent=None):
         super(LabelAttributeTypeWidgetDelegate, self).__init__(parent=parent)
-        require_instance(tableView, QTableView, 'tableView')
-        require_instance(labelAttributeTableModel, LabelAttributeTableModel, 'labelAttributeTableModel')
+        if not isinstance(tableView, QTableView):
+            raise TypeError(f'Expected tableView to be QTableView, got {type(tableView).__name__}')
+        if not isinstance(labelAttributeTableModel, LabelAttributeTableModel):
+            raise TypeError('Expected labelAttributeTableModel to be LabelAttributeTableModel')
 
         self.mTableView = tableView
         self.mLabelAttributeTableModel = labelAttributeTableModel
@@ -420,7 +438,8 @@ class LabelAttributeTypeWidgetDelegate(QStyledItemDelegate):
         return self.mTableView.model()
 
     def setItemDelegates(self, tableView):
-        require_instance(tableView, QTableView, 'tableView')
+        if not isinstance(tableView, QTableView):
+            raise TypeError(f'Expected tableView to be QTableView, got {type(tableView).__name__}')
         model = self.model()
         for c in [model.cnLabel]:
             i = model.mColumnNames.index(c)
@@ -441,7 +460,8 @@ class LabelAttributeTypeWidgetDelegate(QStyledItemDelegate):
             if cname == model.cnLabel:
                 w = QComboBox(parent=parent)
                 reg = QgsGui.editorWidgetRegistry()
-                require_instance(reg, QgsEditorWidgetRegistry, 'reg')
+                if not isinstance(reg, QgsEditorWidgetRegistry):
+                    raise TypeError(f'Expected reg to be QgsEditorWidgetRegistry, got {type(reg).__name__}')
                 # factories = reg.factories()
                 # i = 0
                 for key, fac in reg.factories().items():
@@ -466,8 +486,10 @@ class LabelAttributeTypeWidgetDelegate(QStyledItemDelegate):
                         break
 
     def setModelData(self, w, model, index):
-        require_instance(model, LabelAttributeTableModel, 'model')
-        require_instance(index, QModelIndex, 'index')
+        if not isinstance(model, LabelAttributeTableModel):
+            raise TypeError(f'Expected model to be LabelAttributeTableModel, got {type(model).__name__}')
+        if not isinstance(index, QModelIndex):
+            raise TypeError(f'Expected index to be QModelIndex, got {type(index).__name__}')
 
         cname = model.columnName(index)
         if index.isValid() and isinstance(model, LabelAttributeTableModel):

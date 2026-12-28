@@ -11,8 +11,6 @@ from osgeo import gdal
 from qgis.PyQt.QtCore import QDate, QDateTime, Qt, QTime
 from qgis.core import Qgis, QgsDateTimeRange, QgsRasterDataProvider, QgsRasterLayer, QgsRasterLayerTemporalProperties
 
-from eotimeseriesviewer.validation import require_instance
-
 # regular expression. compile them only once
 
 # thanks to user "funkwurm" in
@@ -187,7 +185,8 @@ class ImageDateReader(object):
     """
 
     def __init__(self, dataSet):
-        require_instance(dataSet, gdal.Dataset, 'dataSet')
+        if not isinstance(dataSet, gdal.Dataset):
+            raise TypeError(f'Expected dataSet to be gdal.Dataset, got {type(dataSet).__name__}')
         self.dataSet = dataSet
         self.filePath = dataSet.GetDescription()
         self.dirName = os.path.dirname(self.filePath)
@@ -208,7 +207,8 @@ class ImageReaderOWS(ImageDateReader):
 
     def readDTG(self):
         drv = self.dataSet.GetDriver()
-        require_instance(drv, gdal.Driver, 'drv')
+        if not isinstance(drv, gdal.Driver):
+            raise TypeError(f'Expected drv to be gdal.Driver, got {type(drv).__name__}')
         if drv.ShortName == 'WCS':
             text = self.dataSet.GetMetadataItem('WCS_GLOBAL#updateSequence', '')
             if isinstance(text, str):
@@ -329,7 +329,8 @@ dateParserList = [
 
 
 def depr_parseDateFromDataSet(dataSet: gdal.Dataset) -> Optional[datetime64]:
-    require_instance(dataSet, gdal.Dataset, 'dataSet')
+    if not isinstance(dataSet, gdal.Dataset):
+        raise TypeError(f'Expected dataSet to be gdal.Dataset, got {type(dataSet).__name__}')
     for parser in dateParserList:
         dtg = parser(dataSet).readDTG()
         if dtg:
@@ -411,7 +412,8 @@ class ImageDateUtils(object):
 
     @classmethod
     def dateTimeFromGDALDataset(cls, ds: gdal.Dataset) -> Optional[QDateTime]:
-        require_instance(ds, gdal.Dataset, 'ds')
+        if not isinstance(ds, gdal.Dataset):
+            raise TypeError(f'Expected ds to be gdal.Dataset, got {type(ds).__name__}')
 
         dtg = None
 
@@ -595,8 +597,10 @@ class ImageDateUtils(object):
         :param precision:
         :return:
         """
-        require_instance(dtg, QDateTime, 'dtg')
-        require_instance(precision, DateTimePrecision, 'precision')
+        if not isinstance(dtg, QDateTime):
+            raise TypeError(f'Expected dtg to be QDateTime, got {type(dtg).__name__}')
+        if not isinstance(precision, DateTimePrecision):
+            raise TypeError(f'Expected precision to be DateTimePrecision, got {type(precision).__name__}')
         d: QDate = dtg.date()
         t: QTime = dtg.time()
         if precision == DateTimePrecision.Millisecond:

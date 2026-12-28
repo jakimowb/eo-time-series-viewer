@@ -3,8 +3,6 @@ from qgis.PyQt.QtXml import QDomNamedNodeMap, QDomDocument
 from qgis.core import QgsLayerTree, QgsLayerTreeLayer
 from qgis.core import QgsReadWriteContext, QgsProject, QgsMapLayer, QgsRasterLayer, QgsVectorLayer
 
-from eotimeseriesviewer.validation import require_instance
-
 MDF_DOCKTREEMODELDATA = 'application/enmapbox.docktreemodeldata'
 MDF_DOCKTREEMODELDATA_XML = 'dock_tree_model_data'
 
@@ -24,7 +22,8 @@ MDF_TEXT_PLAIN = 'text/plain'
 
 def attributes2dict(attributes):
     d = {}
-    require_instance(attributes, QDomNamedNodeMap, 'attributes')
+    if not isinstance(attributes, QDomNamedNodeMap):
+        raise TypeError(f'Expected attributes to be QDomNamedNodeMap, got {type(attributes).__name__}')
     for i in range(attributes.count()):
         attribute = attributes.item(i)
         d[attribute.nodeName()] = attribute.nodeValue()
@@ -38,7 +37,8 @@ def fromLayerList(mapLayers):
     :return: QMimeData
     """
     for lyr in mapLayers:
-        require_instance(lyr, QgsMapLayer, 'lyr')
+        if not isinstance(lyr, QgsMapLayer):
+            raise TypeError(f'Expected lyr to be QgsMapLayer, got {type(lyr).__name__}')
 
     tree = QgsLayerTree()
     mimeData = QMimeData()
@@ -66,7 +66,8 @@ def toLayerList(mimeData):
     :return: QgsLayerTree
     """
     # supported = [MDF_LAYERTREEMODELDATA, MDF_DATASOURCETREEMODELDATA]
-    require_instance(mimeData, QMimeData, 'mimeData')
+    if not isinstance(mimeData, QMimeData):
+        raise TypeError(f'Expected mimeData to be QMimeData, got {type(mimeData).__name__}')
     newMapLayers = []
     if MDF_LAYERTREEMODELDATA in mimeData.formats():
         doc = QDomDocument()
@@ -89,7 +90,8 @@ def toLayerList(mimeData):
                 attributesLUT[child.attribute('id')] = attributes2dict(child.attributes())
 
         for treeLayer in layerTree.findLayers():
-            require_instance(treeLayer, QgsLayerTreeLayer, 'treeLayer')
+            if not isinstance(treeLayer, QgsLayerTreeLayer):
+                raise TypeError(f'Expected treeLayer to be QgsLayerTreeLayer, got {type(treeLayer).__name__}')
 
             mapLayer = treeLayer.layer()
             # if isinstance(mapLayer, QgsMapLayer):
@@ -142,6 +144,7 @@ def textFromByteArray(data):
     :param data: QByteArray
     :return: str
     """
-    require_instance(data, QByteArray, 'data')
+    if not isinstance(data, QByteArray):
+        raise TypeError(f'Expected data to be QByteArray, got {type(data).__name__}')
     s = data.data().decode()
     return s
