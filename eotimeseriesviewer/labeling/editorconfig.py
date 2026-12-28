@@ -396,19 +396,20 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
         editor = self.widget()
         if isinstance(editor, QLineEdit):
             value = editor.text()
-            dt64 = None
-            try:
-                dt64 = datetime64(value)
-            except NotImplementedError:
-                pass
-
-            if isinstance(dt64, np.datetime64) and np.isfinite(dt64):
-                if typeCode == QMetaType.Type.QDateTime:
-                    return QDateTime(dt64.astype(object))
-                elif typeCode == QMetaType.Type.QDate:
-                    return QDate(dt64.astype(object))
             if typeCode == QMetaType.Type.QString:
                 return value
+            if typeCode in (QMetaType.Type.QDate, QMetaType.Type.QDateTime):
+                value = value.strip()
+                if not value or value.lower() == 'nat':
+                    return self.defaultValue()
+                try:
+                    dt64 = datetime64(value)
+                    if np.isfinite(dt64):
+                        if typeCode == QMetaType.Type.QDateTime:
+                            return QDateTime(dt64.astype(object))
+                        return QDate(dt64.astype(object))
+                except (NotImplementedError, TypeError, ValueError, OverflowError):
+                    return self.defaultValue()
 
         elif isinstance(editor, QgsDateTimeEdit):
             if typeCode == QMetaType.Type.QDateTime:

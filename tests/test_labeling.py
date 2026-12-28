@@ -23,7 +23,7 @@ import unittest
 from qgis.PyQt.QtCore import NULL, QEvent, QMetaType, QPoint, QPointF, Qt
 from qgis.PyQt.QtGui import QMouseEvent, QStandardItem, QStandardItemModel
 from qgis.PyQt.QtTest import QAbstractItemModelTester
-from qgis.PyQt.QtWidgets import QAction, QComboBox, QLabel, QListView, QMenu, QVBoxLayout, QWidget
+from qgis.PyQt.QtWidgets import QAction, QComboBox, QLabel, QLineEdit, QListView, QMenu, QVBoxLayout, QWidget
 from qgis.core import (edit, QgsEditorWidgetSetup, QgsExpression, QgsExpressionContext, QgsExpressionContextScope,
                        QgsFeature, QgsField, QgsFields, QgsGeometry, QgsMapLayer, QgsMarkerSymbol, QgsPointXY,
                        QgsProject, QgsVectorLayer, QgsWkbTypes)
@@ -33,7 +33,7 @@ from eotimeseriesviewer import initAll
 from eotimeseriesviewer.docks import LabelDockWidget
 from eotimeseriesviewer.labeling.attributetable import QuickLabelAttributeTableWidget
 from eotimeseriesviewer.labeling.editorconfig import createWidgetSetup, LabelConfigurationKey, \
-    LabelShortcutEditorConfigWidget, LabelShortcutType, LabelShortcutTypeModel, \
+    LabelShortcutEditorConfigWidget, LabelShortcutEditorWidgetWrapper, LabelShortcutType, LabelShortcutTypeModel, \
     LabelShortcutWidgetFactory, shortcuts
 from eotimeseriesviewer.labeling.quicklabeling import (addQuickLabelMenu, createQuickLabelField, isQuickLabelField,
                                                        isQuickLabelLayer, quickLabelClassSchemes,
@@ -76,6 +76,20 @@ class TestLabeling(EOTSVTestCase):
         # names = lyr.fields().names()
 
         return lyr
+
+    def test_date_text(self):
+        layer = self.createVectorLayer()
+        parent = QWidget()
+        for field in ('date', 'datetime'):
+            editor = QLineEdit(parent)
+            wrapper = LabelShortcutEditorWidgetWrapper(layer, layer.fields().lookupField(field), editor, parent)
+            for text in ('', 'NaT', 'not a date', '2024-02-31'):
+                with self.subTest(field=field, text=text):
+                    editor.setText(text)
+                    self.assertEqual(wrapper.value(), wrapper.defaultValue())
+            valid = '2024-02-29' if field == 'date' else '2024-02-29T12:34:56'
+            editor.setText(valid)
+            self.assertEqual(wrapper.value().toString(Qt.DateFormat.ISODate), valid)
 
     def test_optionModelCBox(self):
         m = QStandardItemModel()
