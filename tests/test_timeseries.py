@@ -7,9 +7,18 @@ import re
 import unittest
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 
 from osgeo import gdal
+from qgis.PyQt.QtCore import QAbstractItemModel, QDateTime, QMimeData, QPointF, \
+    QSortFilterProxyModel, Qt, QUrl
+from qgis.PyQt.QtGui import QDropEvent
+from qgis.PyQt.QtTest import QSignalSpy
+from qgis.PyQt.QtWidgets import QTreeView
+from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsDateTimeRange, QgsMimeDataUtils, \
+    QgsProject, QgsRasterLayer, QgsVector
+from qgis.core import QgsGeometry, QgsFeature
+from qgis.gui import QgsTaskManagerWidget
 
 import example
 import example.Images
@@ -24,15 +33,6 @@ from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSourc
 from eotimeseriesviewer.timeseries.tasks import TimeSeriesFindOverlapSubTask, TimeSeriesFindOverlapTask
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
 from eotimeseriesviewer.timeseries.widgets import TimeSeriesDock
-from qgis.PyQt.QtCore import QAbstractItemModel, QDateTime, QMimeData, QPointF, \
-    QSortFilterProxyModel, Qt, QUrl
-from qgis.PyQt.QtGui import QDropEvent
-from qgis.PyQt.QtTest import QSignalSpy
-from qgis.PyQt.QtWidgets import QTreeView
-from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsDateTimeRange, QgsMimeDataUtils, \
-    QgsProject, QgsRasterLayer, QgsVector
-from qgis.core import QgsGeometry, QgsFeature
-from qgis.gui import QgsTaskManagerWidget
 
 start_app()
 
@@ -557,9 +557,14 @@ class TestTimeSeries(EOTSVTestCase):
 
         TS.clear()
 
+    @classmethod
+    def exampleRasterFiles(cls) -> List[str]:
+        """Returns a list of example raster files."""
+        return list(file_search(os.path.dirname(example.Images.__file__), '*.tif', recursive=True))
+
     def test_timeseries(self):
 
-        files = list(file_search(os.path.dirname(example.Images.__file__), '*.tif', recursive=True))
+        files = self.exampleRasterFiles()
 
         addedDates = []
         removedDates = []
@@ -607,6 +612,16 @@ class TestTimeSeries(EOTSVTestCase):
 
         extent = TS.maxSpatialExtent()
         self.assertIsInstance(extent, SpatialExtent)
+
+    def test_load_and_reload(self):
+
+        TS = TimeSeries()
+        self.assertIsInstance(TS, TimeSeries)
+
+        TS.addSourceInputs(self.exampleRasterFiles(), runAsync=False)
+        self.assertEqual(len(TS.sensors()), 2)
+        TS.clear()
+        self.assertEqual(len(TS.sensors()), 0)
 
     def test_get_tss_from_source(self):
 

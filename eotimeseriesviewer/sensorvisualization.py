@@ -20,14 +20,15 @@
 """
 from typing import Optional
 
+from qgis.PyQt.QtCore import QAbstractListModel, QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
+from qgis.PyQt.QtWidgets import QHeaderView
+from qgis.gui import QgsDockWidget
+
 from eotimeseriesviewer import DIR_UI
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
 from eotimeseriesviewer.sensors import SensorInstrument
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
-from qgis.PyQt.QtCore import QAbstractListModel, QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
-from qgis.PyQt.QtWidgets import QHeaderView
-from qgis.gui import QgsDockWidget
 
 
 class SensorDockUI(QgsDockWidget):
@@ -104,6 +105,8 @@ class SensorTableModel(QAbstractTableModel):
         """
         if not isinstance(sensor, SensorInstrument):
             raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
+        if sensor in self.mSensors:
+            return
         i = self.rowCount()
         self.beginInsertRows(QModelIndex(), i, i)
         self.mSensors.append(sensor)
