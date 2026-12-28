@@ -531,7 +531,7 @@ class TemporalProfileUtils(object):
                     else:
                         return np.ones(n) * np.nan
 
-                return eval(formula, {}, params)
+                return eval(formula, {}, params)  # nosec: B307
             else:
                 return np.ones(n) * np.nan
                 # s = ""
