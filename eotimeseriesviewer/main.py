@@ -2291,9 +2291,9 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
 
     def clearTimeSeries(self):
 
-        self.mTimeSeries.beginResetModel()
+        # self.mTimeSeries.beginResetModel()
         self.mTimeSeries.clear()
-        self.mTimeSeries.endResetModel()
+        # self.mTimeSeries.endResetModel()
 
 
 class SaveAllMapsDialog(QDialog):
