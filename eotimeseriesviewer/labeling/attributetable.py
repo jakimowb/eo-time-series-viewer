@@ -3,7 +3,7 @@ from qgis.core import QgsEditorWidgetSetup, QgsFeature, QgsField, QgsFields, Qgs
 from qgis.PyQt.QtGui import QIcon, QKeySequence
 from qgis.PyQt.QtWidgets import QAction, QComboBox, QMenu, QStyledItemDelegate, QTableView, QToolBar, QToolButton
 from qgis.gui import QgsAttributeTableModel, QgsEditorWidgetRegistry, QgsGui
-
+from contextlib import suppress
 from eotimeseriesviewer.labeling.editorconfig import LabelShortcutType
 from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import AttributeTableWidget, showLayerPropertiesDialog
 from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import datetime64
@@ -168,10 +168,8 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
 
             if isinstance(feature, QgsFeature):
                 datetime = feature.attribute(fieldIdx)
-                try:
+                with suppress(TypeError, ValueError, OverflowError):
                     datetime = QDateTime(datetime64(datetime).astype(object))
-                except Exception:
-                    pass
 
                 # add temporal options
                 if isinstance(datetime, QDateTime):
