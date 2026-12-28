@@ -3,16 +3,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Iterator, List, Optional, Tuple, Union
 
 from osgeo import gdal
-
-from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
-from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialExtent, px2geo
-from eotimeseriesviewer.sensors import create_sensor_id, SensorInstrument
 from qgis.PyQt.QtCore import QMetaType, QPoint
 from qgis.PyQt.QtCore import QObject
 from qgis.PyQt.QtCore import pyqtSignal, QDateTime, QMimeData, Qt
 from qgis.core import QgsCoordinateReferenceSystem, QgsDateTimeRange, QgsExpressionContextScope, QgsGeometry, \
     QgsMimeDataUtils, QgsRasterLayer, QgsRasterLayerTemporalProperties, QgsRectangle
 from qgis.core import QgsFeature, QgsFields, QgsField, QgsCoordinateTransform, QgsProject, Qgis
+
+from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
+from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialExtent, px2geo
+from eotimeseriesviewer.sensors import create_sensor_id, SensorInstrument
 from eotimeseriesviewer.validation import require, require_instance
 
 if TYPE_CHECKING:
@@ -62,12 +62,12 @@ class TimeSeriesSource(object):
         if mimeData.hasUrls():
             for url in mimeData.urls():
                 try:
-                    print(url)
+                    # print(url)
                     tss = TimeSeriesSource.create(url)
                     if isinstance(tss, TimeSeriesSource):
                         sources.append(tss)
                 except Exception:
-                    pass
+                    print(f"Unable to extract time series source from URL {url}")
         return sources
 
     @classmethod

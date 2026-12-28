@@ -5,12 +5,12 @@ from typing import List, Optional, Union
 
 import numpy as np
 from qgis.PyQt.QtCore import QAbstractListModel, QDate, QDateTime, QMetaType, QModelIndex, Qt, QTime
+from qgis.PyQt.QtGui import QStandardItem, QStandardItemModel
+from qgis.PyQt.QtWidgets import QComboBox, QLineEdit, QWidget
 from qgis.core import (QgsEditorWidgetSetup, QgsExpressionContext, QgsExpressionContextUtils, QgsField,
                        QgsVectorLayer, NULL)
 from qgis.gui import QgsDateEdit, QgsDateTimeEdit, QgsDoubleSpinBox, QgsEditorConfigWidget, QgsEditorWidgetFactory, \
     QgsEditorWidgetWrapper, QgsFieldExpressionWidget, QgsGui, QgsSpinBox, QgsTimeEdit
-from qgis.PyQt.QtGui import QStandardItem, QStandardItemModel
-from qgis.PyQt.QtWidgets import QComboBox, QLineEdit, QWidget
 
 from eotimeseriesviewer import DIR_UI
 from eotimeseriesviewer.qgispluginsupport.qps.classification.classificationscheme import ClassificationScheme, \
@@ -395,7 +395,7 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
             dt64 = None
             try:
                 dt64 = datetime64(value)
-            except Exception:
+            except NotImplementedError:
                 pass
 
             if isinstance(dt64, np.datetime64) and np.isfinite(dt64):
