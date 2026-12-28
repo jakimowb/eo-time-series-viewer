@@ -40,6 +40,7 @@ from qgis.gui import QgsDockWidget, QgsFilterLineEdit
 
 from eotimeseriesviewer import DIR_UI
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
+from eotimeseriesviewer.validation import require, require_instance
 from .datetimeplot import DateTimePlotDataItem, DateTimePlotWidget
 from .plotsettings import PlotSettingsProxyModel, PlotSettingsTreeModel, PlotSettingsTreeView, \
     PlotSettingsTreeViewDelegate, TPVisGroup
@@ -50,7 +51,6 @@ from ..qgispluginsupport.qps.utils import loadUi, SpatialPoint
 from ..qgispluginsupport.qps.vectorlayertools import VectorLayerTools
 from ..sensors import SensorInstrument
 from ..utils import addFeatures, doEdit
-from eotimeseriesviewer.validation import require, require_instance
 
 logger = logging.getLogger(__name__)
 DEBUG = False
@@ -536,7 +536,7 @@ class TemporalProfileVisualization(QObject):
             field = v.field()
 
             if TemporalProfileUtils.isProfileLayer(lyr) and field in lyr.fields().names() and (
-                    TemporalProfileUtils.isProfileField(lyr.fields()[field])):
+                TemporalProfileUtils.isProfileField(lyr.fields()[field])):
                 vis.setLayer(lyr)
                 vis.setField(field)
                 # other settings to copy?
@@ -944,7 +944,7 @@ class TemporalProfileVisualization(QObject):
             print('\n'.join(info), file=sys.stderr)
 
     def onTip(self, *args, **kwds) -> str:
-        return None
+        return ''
 
     def initPlot(self):
 
