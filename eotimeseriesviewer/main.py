@@ -649,7 +649,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
             project.readProject.connect(self.onReadProject),
         ]
 
-    def connectProject(self):
+    def disconnectProject(self):
         """Remove only the connections created by connectProject."""
         for connection in self._projectConnections:
             QObject.disconnect(connection)
