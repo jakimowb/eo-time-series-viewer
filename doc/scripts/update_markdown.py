@@ -11,8 +11,10 @@ def update_md(source: Path, target: Path):
     source = Path(source)
     target = Path(target)
     print(f'Update {target}')
-    assert source.is_file()
-    assert source.name.endswith('.md')
+    if not source.is_file():
+        raise FileNotFoundError(f'Could not find markdown file: {source}')
+    if not source.name.endswith('.md'):
+        raise ValueError(f'Not a markdown file: {source}')
     if target.is_dir():
         target = target / source.name
 

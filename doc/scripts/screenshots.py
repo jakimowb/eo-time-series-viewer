@@ -6,10 +6,10 @@ from pathlib import Path
 
 import numpy as np
 from qgis.PyQt.QtCore import QDateTime, QMetaType, Qt
-from qgis.PyQt.QtWidgets import QDockWidget, QListWidget
 from qgis.PyQt.QtCore import QSize
 from qgis.PyQt.QtWidgets import QApplication, QWidget
-from qgis._core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsField, QgsFields, \
+from qgis.PyQt.QtWidgets import QDockWidget, QListWidget
+from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsField, QgsFields, \
     QgsMultiBandColorRenderer, QgsRasterLayer, QgsRectangle, QgsVectorLayer
 from qgis.core import edit
 
@@ -38,7 +38,8 @@ class CreateScreenshots(EOTSVTestCase):
 
         s = ""
         for sensor in eotsv.sensors():
-            assert isinstance(sensor, SensorInstrument)
+            if not isinstance(sensor, SensorInstrument):
+                raise TypeError(f'Expected SensorInstrument, got {type(sensor).__name__}')
             sid = json.loads(sensor.id())
             if sid['nb'] == 6:
                 sensor.setName('Landsat')
@@ -102,7 +103,8 @@ class CreateScreenshots(EOTSVTestCase):
         sidLS = sidRE = None
         self.taskManagerProcessEvents()
         for sensor in TSV.sensors():
-            assert isinstance(sensor, SensorInstrument)
+            if not isinstance(sensor, SensorInstrument):
+                raise TypeError(f'Expected SensorInstrument, got {type(sensor).__name__}')
             sid = json.loads(sensor.id())
             if sid['nb'] == 6:
                 sidLS = sensor.id()
@@ -248,7 +250,8 @@ class CreateScreenshots(EOTSVTestCase):
 
         sidLS = None
         for sensor in TSV.sensors():
-            assert isinstance(sensor, SensorInstrument)
+            if not isinstance(sensor, SensorInstrument):
+                raise TypeError(f'Expected SensorInstrument, got {type(sensor).__name__}')
             sid = json.loads(sensor.id())
             # '6bands@30.0m'
             if sid['nb'] == 6:
@@ -288,7 +291,8 @@ class CreateScreenshots(EOTSVTestCase):
         makePNG(widget, 'mapViews')
 
         for dockWidget in TSV.ui.findChildren(QDockWidget):
-            assert isinstance(dockWidget, QDockWidget)
+            if not isinstance(dockWidget, QDockWidget):
+                raise TypeError(f'Expected QDockWidget, got {type(dockWidget).__name__}')
             # dockWidget.setFloating(True)
             name = dockWidget.objectName()
             dSize = dockWidget.size()
@@ -321,8 +325,9 @@ class CreateScreenshots(EOTSVTestCase):
 
             if name == 'temporalProfilePanel':
                 dockWidget.resize(QSize(800, 250))
+                if not isinstance(dockWidget.listWidget, QListWidget):
+                    raise TypeError(f'Expected QListWidget, got {type(dockWidget.listWidget).__name__}')
                 for i in range(dockWidget.listWidget.count()):
-                    assert isinstance(dockWidget.listWidget, QListWidget)
                     dockWidget.listWidget.setCurrentRow(i)
                     page = dockWidget.stackedWidget.currentWidget()
                     pageName = page.objectName()
@@ -345,10 +350,8 @@ class CreateScreenshots(EOTSVTestCase):
             # dockWidget.setFloating(False)
 
 
-def widgetScreenshot(widget, path):
-    assert isinstance(widget, QWidget)
-
-    rect = widget.rect()
+def widgetScreenshot(widget: QWidget, path):
+    # rect = widget.rect()
     pixmap = widget.grab()
     # pixmap = QPixmap(rect.size())
     # widget.render(pixmap, QPoint(), QRegion(rect))
@@ -356,9 +359,8 @@ def widgetScreenshot(widget, path):
 
     def widgetScreenshot(widget, path):
         path = Path(path)
-        assert isinstance(widget, QWidget)
         QgsApplication.processEvents()
-        rect = widget.rect()
+        # rect = widget.rect()
         pixmap = widget.grab()
 
         # pixmap = QPixmap(rect.size())
@@ -380,11 +382,11 @@ def stretchToExtent(mv: MapView):
 
 
 def setBandCombination(mv: MapView, sid, r, g, b):
-    assert isinstance(mv, MapView)
     for lyr in mv.layers():
         if isinstance(lyr, QgsRasterLayer) and sid == lyr.customProperty('eotsv/sensor'):
             renderer = lyr.renderer()
-            assert isinstance(renderer, QgsMultiBandColorRenderer)
+            if not isinstance(renderer, QgsMultiBandColorRenderer):
+                raise TypeError(f'Not a QgsMultiBandColorRenderer: {renderer}')
             renderer.setRedBand(r)
             renderer.setGreenBand(g)
             renderer.setBlueBand(b)
