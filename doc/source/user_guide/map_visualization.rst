@@ -25,6 +25,9 @@ For a fixed size, clear :guilabel:`Fit maps to available space` and enter the
 width in pixels. Clear :guilabel:`Keep aspect ratio` to enter the height
 independently. Click :guilabel:`Apply` to use these dimensions for each map.
 
+Clear :guilabel:`Show map view titles` to hide the vertical titles to the left
+of all map views. The change takes effect immediately and is saved with the project.
+
 You can also set the coordinate reference system (CRS), map background color
 and text style here.
 

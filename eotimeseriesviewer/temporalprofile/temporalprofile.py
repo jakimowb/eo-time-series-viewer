@@ -195,9 +195,8 @@ class TemporalProfileEditorWidgetFactory(QgsEditorWidgetFactory):
             ewReg.registerWidget(TPF_EDITOR_WIDGET_KEY, cls._INSTANCE_WF)
 
     def __init__(self, name: str):
-
-        super(TemporalProfileEditorWidgetFactory, self).__init__(name)
-
+        icon = QIcon(':/eotimeseriesviewer/icons/mIconTemporalProfile.svg')
+        super(TemporalProfileEditorWidgetFactory, self).__init__(name, icon=icon)
         self.mConfigurations = {}
 
     def configWidget(self, layer: QgsVectorLayer, fieldIdx: int, parent=QWidget) -> TemporalProfileEditorConfigWidget:

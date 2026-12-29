@@ -29,7 +29,7 @@ from eotimeseriesviewer.force import FORCEUtils
 from eotimeseriesviewer.forceinputs import FindFORCEProductsTask
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.mapcanvas import MapCanvas
-from eotimeseriesviewer.mapvisualization import MapView, MapViewDock, MapWidget
+from eotimeseriesviewer.mapvisualization import MapView, MapViewDock, MapViewTitleLabel, MapWidget
 from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import rendererFromXml, rendererToXml
 from eotimeseriesviewer.qgispluginsupport.qps.maptools import MapTools
 from eotimeseriesviewer.qgispluginsupport.qps.utils import bandClosestToWavelength, file_search, parseWavelength, \
@@ -339,6 +339,73 @@ class TestMapVisualization(EOTSVTestCase):
 
         ts.clear()
 
+    def test_map_view_titles(self):
+        widget = MapWidget()
+        self.addCleanup(widget.close)
+        widget.setTimeSeries(TimeSeries())
+        widget.setMapsPerMapView(2, 2)
+        first = widget.createMapView('True color')
+        second = widget.createMapView('Infrared')
+        widget.resize(900, 600)
+        widget.show()
+        QApplication.processEvents()
+
+        labels = []
+        for view in (first, second):
+            canvas = view.mapCanvases()[0]
+            label = canvas.parentWidget().findChild(MapViewTitleLabel)
+            self.assertTrue(label.isVisible())
+            self.assertEqual(label.text(), view.title())
+            self.assertLess(label.geometry().right(), canvas.x())
+            labels.append(label)
+
+        before = [c.geometry() for c in widget.mapCanvases()]
+        first.setTitle('A very long title ' * 10)
+        QApplication.processEvents()
+        self.assertEqual(labels[0].text(), first.title())
+        self.assertEqual(labels[0].toolTip(), first.title())
+        self.assertEqual(labels[1].text(), second.title())
+        self.assertEqual([c.geometry() for c in widget.mapCanvases()], before)
+
+    def test_map_view_title_visibility(self):
+        widget = MapWidget()
+        self.addCleanup(widget.close)
+        ts = TestObjects.createTimeSeries()
+        widget.setTimeSeries(ts)
+        widget.setCurrentDate(ts[0])
+        dock = MapViewDock()
+        self.addCleanup(dock.close)
+        dock.setMapWidget(widget)
+        checkbox = dock.checkBoxShowMapViewTitles
+        first = widget.createMapView('True color')
+        widget.createMapView('Infrared')
+        widget.resize(900, 600)
+        widget.show()
+        QApplication.processEvents()
+        self.assertTrue(checkbox.isChecked())
+
+        canvas = first.mapCanvases()[0]
+        checkbox.click()
+        QApplication.processEvents()
+        self.assertEqual(canvas.x(), canvas.parentWidget().layout().contentsRect().left())
+        self.assertTrue(all(label.isHidden() for label in widget.findChildren(MapViewTitleLabel)))
+        widget.setMapsPerMapView(2, 2)
+        labels = widget.findChildren(MapViewTitleLabel)
+        self.assertEqual(len(labels), 2)
+        self.assertTrue(all(label.isHidden() for label in labels))
+
+        settings = widget.asMap()
+        checkbox.click()
+        self.assertTrue(all(label.isVisible() for label in labels))
+        widget.fromMap(settings)
+        self.assertFalse(checkbox.isChecked())
+        self.assertTrue(all(label.isHidden() for label in widget.findChildren(MapViewTitleLabel)))
+        del settings[widget.MKeyMapViewTitlesVisible]
+        widget.fromMap(settings)
+        self.assertTrue(checkbox.isChecked())
+        self.assertTrue(all(label.isVisible() for label in widget.findChildren(MapViewTitleLabel)))
+        ts.clear()
+
     def test_map_view_highlight(self):
         widget = MapWidget()
         self.addCleanup(widget.close)
@@ -414,7 +481,11 @@ class TestMapVisualization(EOTSVTestCase):
             group = visible[0].parentWidget()
             self.assertEqual(group.geometry(), frame.rect())
             first, right, below, last = [c.geometry() for c in visible]
-            self.assertEqual(first.united(last), group.layout().contentsRect())
+            title = group.findChild(MapViewTitleLabel).geometry()
+            self.assertEqual(title.united(last), group.layout().contentsRect())
+            self.assertEqual(title.top(), first.top())
+            self.assertEqual(title.bottom(), below.bottom())
+            self.assertEqual(first.left() - title.right() - 1, 1)
             self.assertEqual(right.left() - first.right() - 1, 1)
             self.assertEqual(below.top() - first.bottom() - 1, 1)
             self.assertLessEqual(abs(first.width() - right.width()), 1)

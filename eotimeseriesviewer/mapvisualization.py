@@ -31,9 +31,10 @@ from typing import Dict, Iterator, List, Optional, Tuple, Union
 
 import qgis.utils
 from qgis.PyQt.QtCore import pyqtSignal, QAbstractListModel, QDateTime, QMimeData, QModelIndex, QSize, Qt, QTimer, QUrl
-from qgis.PyQt.QtGui import QColor, QDragEnterEvent, QDragMoveEvent, QDropEvent, QIcon, QKeySequence, QMouseEvent
-from qgis.PyQt.QtWidgets import QDialog, QFrame, QGridLayout, QLabel, QLineEdit, QMenu, QSlider, QSpinBox, QToolBox, \
-    QWIDGETSIZE_MAX
+from qgis.PyQt.QtGui import QColor, QDragEnterEvent, QDragMoveEvent, QDropEvent, QIcon, QKeySequence, QMouseEvent, \
+    QPainter
+from qgis.PyQt.QtWidgets import QDialog, QFrame, QGridLayout, QLabel, QLineEdit, QMenu, QSizePolicy, QSlider, \
+    QSpinBox, QToolBox, QWIDGETSIZE_MAX
 from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsExpression, QgsExpressionContext, \
     QgsExpressionContextGenerator, QgsExpressionContextScope, QgsExpressionContextUtils, QgsLayerTree, \
     QgsLayerTreeGroup, QgsLayerTreeLayer, QgsLayerTreeModel, QgsMapLayer, QgsMapLayerProxyModel, \
@@ -1215,6 +1216,34 @@ def closest_index(tsd_target: TimeSeriesDate, tsds: List[TimeSeriesDate]) -> Opt
         return i
 
 
+class MapViewTitleLabel(QLabel):
+    """Draw the view title bottom to top without letting its length change the map grid."""
+
+    def __init__(self, view: MapView, parent: QFrame):
+        super().__init__(parent)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Ignored)
+        self.setText(view.title())
+        self.setToolTip(view.title())
+        view.sigTitleChanged.connect(self.setText)
+        view.sigTitleChanged.connect(self.setToolTip)
+
+    def sizeHint(self) -> QSize:
+        return QSize(self.fontMetrics().height() + 6, 0)
+
+    def minimumSizeHint(self) -> QSize:
+        return self.sizeHint()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.translate(0, self.height())
+        painter.rotate(-90)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, max(0, self.height() - 6))
+        painter.drawText(0, 0, self.height(), self.width(), Qt.AlignmentFlag.AlignCenter, text)
+        painter.end()
+
+
 class MapWidget(QFrame):
     """
     This widget contains all maps
@@ -1231,6 +1260,7 @@ class MapWidget(QFrame):
     sigCrsChanged = pyqtSignal(QgsCoordinateReferenceSystem)
     sigMapSizeChanged = pyqtSignal(QSize)
     sigAutoMapSizeChanged = pyqtSignal(bool)
+    sigMapViewTitlesVisibleChanged = pyqtSignal(bool)
 
     sigMapBackgroundColorChanged = pyqtSignal(QColor)
     sigMapTextColorChanged = pyqtSignal(QColor)
@@ -1300,6 +1330,7 @@ class MapWidget(QFrame):
 
         self.mMapSize = QSize(200, 200)
         self.mAutoMapSize = True
+        self.mMapViewTitlesVisible = True
 
         self.mMapTextFormat = EOTSVSettingsManager.settings().mapTextFormat
         self.mMapRefreshTimer = QTimer(self)
@@ -1697,6 +1728,7 @@ class MapWidget(QFrame):
 
     MKeyMapSize = 'map_size'
     MKeyAutoMapSize = 'auto_map_size'
+    MKeyMapViewTitlesVisible = 'map_view_titles_visible'
     MKeyCrs = 'crs'
     MKeyMapsPerView = 'maps_per_view'
     MKeyMapViews = 'map_views'
@@ -1712,6 +1744,7 @@ class MapWidget(QFrame):
         d = {self.MKeyMapSize: [self.mapSize().width(), self.mapSize().height()],
              self.MKeyCrs: self.crs().toWkt(),
              self.MKeyAutoMapSize: self.autoMapSize(),
+             self.MKeyMapViewTitlesVisible: self.mapViewTitlesVisible(),
              self.MKeyMapsPerView: self.mapsPerMapView(),
              self.MKeyMapViews: [mv.asMap() for mv in self.mapViews()],
              self.MKeyCurrentDate: str(self.currentDate().dtg().toString(Qt.DateFormat.ISODateWithMs)),
@@ -1776,6 +1809,8 @@ class MapWidget(QFrame):
     def fromMap(self, data: dict, feedback: QgsProcessingFeedback = QgsProcessingFeedback()):
 
         self.removeAllMapViews()
+
+        self.setMapViewTitlesVisible(data.get(self.MKeyMapViewTitlesVisible, True))
 
         # Projects saved before automatic sizing used a fixed map size.
         if self.MKeyMapSize in data:
@@ -2101,6 +2136,14 @@ QSlider::add-page {{
         :return: (int, int)
         """
         return self.mMapViewColumns, self.mMapViewRows
+
+    def mapViewTitlesVisible(self) -> bool:
+        return self.mMapViewTitlesVisible
+
+    def setMapViewTitlesVisible(self, visible: bool):
+        if self.mMapViewTitlesVisible != visible:
+            self.mMapViewTitlesVisible = visible
+            self.sigMapViewTitlesVisibleChanged.emit(visible)
 
     def autoMapSize(self) -> bool:
         return self.mAutoMapSize
@@ -2561,6 +2604,10 @@ QSlider::add-page {{
             self.mViewFrames[mv] = frame
             self.updateMapViewFrame(mv)
             frame.setVisible(mv.isVisible())
+            title = MapViewTitleLabel(mv, frame)
+            grid.addWidget(title, 0, 0, self.mMapViewRows, 1)
+            title.setVisible(self.mapViewTitlesVisible())
+            self.sigMapViewTitlesVisibleChanged.connect(title.setVisible)
             self.mCanvases[mv] = []
             for row in range(self.mMapViewRows):
                 for col in range(self.mMapViewColumns):
@@ -2569,7 +2616,7 @@ QSlider::add-page {{
                         raise TypeError(f'Expected c to be MapCanvas, got {type(c).__name__}')
                     c.setTSD(None)
                     c.setMapView(mv)
-                    grid.addWidget(c, row, col)
+                    grid.addWidget(c, row, col + 1)
                     c.show()
                     self.mCanvases[mv].append(c)
         self._updateCanvasDates()
@@ -2919,6 +2966,9 @@ class MapViewDock(QgsDockWidget):
         self.checkBoxAutoMapSize.setChecked(mw.autoMapSize())
         self.checkBoxAutoMapSize.toggled.connect(mw.setAutoMapSize)
         mw.sigAutoMapSizeChanged.connect(self.checkBoxAutoMapSize.setChecked)
+        self.checkBoxShowMapViewTitles.setChecked(mw.mapViewTitlesVisible())
+        self.checkBoxShowMapViewTitles.toggled.connect(mw.setMapViewTitlesVisible)
+        mw.sigMapViewTitlesVisibleChanged.connect(self.checkBoxShowMapViewTitles.setChecked)
         self.sigMapSizeChanged.connect(mw.setMapSize)
         mw.sigMapSizeChanged.connect(self.setMapSize)
 
