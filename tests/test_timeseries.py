@@ -8,6 +8,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, List
+from unittest.mock import patch
 
 from osgeo import gdal
 from qgis.PyQt.QtCore import QAbstractItemModel, QDateTime, QMimeData, QPointF, \
@@ -26,7 +27,8 @@ from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.qgispluginsupport.qps.subdatasets import subLayerDetails
 from eotimeseriesviewer.qgispluginsupport.qps.utils import file_search, SpatialExtent
-from eotimeseriesviewer.sensors import registerDataProvider, sensorID, SensorInstrument, SensorMockupDataProvider
+from eotimeseriesviewer.sensors import registerDataProvider, sensorID, sensorIDtoProperties, SensorInstrument, \
+    SensorMatching, SensorMockupDataProvider
 from eotimeseriesviewer.tasks import EOTSVTask
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects, EOTSV_TIMESERIES_JSON
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSource
@@ -290,8 +292,8 @@ class TestTimeSeries(EOTSVTestCase):
         self.assertEqual(tsd.sensor(), sensor)
         self.assertEqual(len(tsd), 0)
 
-        tsd.addSources(tss)
-        tsd.addSources(tss)
+        self.assertEqual(tsd.addSources([tss, tss]), [tss])
+        self.assertEqual(tsd.addSources(tss), [])
         self.assertEqual(len(tsd), 1)
 
         self.assertTrue(tsd.year() == 2014)
@@ -332,6 +334,70 @@ class TestTimeSeries(EOTSVTestCase):
 
         self.assertIsInstance(tss, TimeSeriesSource)
         ts.addSources(tss)
+
+    def test_add_sources_shared_date(self):
+        ts = TimeSeries()
+        first = TimeSeriesSource.create(example.Images.Img_2014_03_20_LC82270652014079LGN00_BOA)
+        data = first.asMap()
+        duplicate = TimeSeriesSource.fromMap(data)
+        second = TimeSeriesSource.fromMap(dict(data, source='second'), sid=first.sid())
+        third = TimeSeriesSource.fromMap(dict(data, source='third'), sid=first.sid())
+        resets = QSignalSpy(ts.modelReset)
+        dates = QSignalSpy(ts.sigTimeSeriesDatesAdded)
+
+        ts.addSources([first, duplicate, second])
+        ts.addSources([duplicate, third])
+        ts.addSources([first, second])
+        self.assertEqual(len(resets), 2)
+        self.assertEqual(len(dates), 1)
+        self.assertEqual(len(ts), 1)
+        date = ts[0]
+        self.assertEqual(date.sources(), [first, second, third])
+        self.assertIs(date[0], first)
+        self.assertIsNone(duplicate.timeSeriesDate())
+        for source in date:
+            uri = source.source()
+            self.assertIs(source.timeSeriesDate(), date)
+            self.assertIs(ts.mTSS2TSD[uri], date)
+            self.assertIs(ts.mTSS2Sensor[uri], date.sensor())
+
+        ts.removeTSDs([date])
+        self.assertFalse(ts.mTSS2TSD)
+        self.assertFalse(ts.mTSS2Sensor)
+        self.assertFalse(ts.sensors())
+        ts.addSources([first, second])
+        self.assertIsNot(ts[0].sensor(), date.sensor())
+        ts.removeSensor(ts[0].sensor())
+        self.assertFalse(ts.mTSS2TSD)
+        self.assertFalse(ts.mTSS)
+
+    def test_sensor_matching_cache(self):
+        ts = TimeSeries()
+        sid = sensorID(1, 10, 10, Qgis.DataType.Byte, [500], 'nm', 'A')
+        other = sensorID(1, 10, 10, Qgis.DataType.Byte, [600], 'nm', 'B')
+        first = SensorInstrument(sid)
+        ts.addSensors(first)
+        with patch('eotimeseriesviewer.timeseries.timeseries.sensorIDtoProperties',
+                   wraps=sensorIDtoProperties) as parse:
+            self.assertIs(ts.findMatchingSensor(other), first)
+            self.assertIs(ts.findMatchingSensor(other), first)
+            parse.assert_called_once_with(other)
+
+        ts.setSensorMatching(SensorMatching.PX_DIMS | SensorMatching.NAME)
+        self.assertIsNone(ts.findMatchingSensor(other))
+        second = SensorInstrument(other)
+        ts.addSensors(second)
+        self.assertIs(ts.findMatchingSensor(other), second)
+        ts.setSensorMatching(SensorMatching.PX_DIMS)
+        self.assertIs(ts.findMatchingSensor(other), first)
+        ts.setSensorMatching(SensorMatching.PX_DIMS | SensorMatching.WL)
+        self.assertIs(ts.findMatchingSensor(other), second)
+        self.assertIs(ts.findMatchingSensor(sensorIDtoProperties(other)), second)
+        ts.removeSensor(second)
+        self.assertIsNone(ts.findMatchingSensor(other))
+        self.assertIs(ts.findMatchingSensor(sid), first)
+        ts.clear()
+        self.assertIsNone(ts.findMatchingSensor(sid))
 
     def test_TimeSeriesSource(self):
 

@@ -159,7 +159,8 @@ class TimeSeries(QAbstractItemModel):
         self.mTSS2Sensor: Dict[str, SensorInstrument] = {}
         self.mSensors: List[SensorInstrument] = []
 
-        # self.mTSDs: List[TimeSeriesDate] = list()
+        # Different source IDs can resolve to the same instrument under the matching flags.
+        self.mSensorCache: Dict[str, SensorInstrument] = {}
 
         self.mShape = None
         self.mTreeView: Optional[QTreeView] = None
@@ -266,8 +267,10 @@ class TimeSeries(QAbstractItemModel):
 
     def findMatchingSensor(self, sensorID: Union[str, tuple, dict]) -> Optional[SensorInstrument]:
         if isinstance(sensorID, str):
+            cached = self.mSensorCache.get(sensorID)
+            if cached is not None:
+                return cached
             nb, px_size_x, px_size_y, dt, wl, wlu, name = sensorIDtoProperties(sensorID)
-
         elif isinstance(sensorID, tuple):
             if len(sensorID) != 7:
                 raise ValueError('Expected seven sensor ID components')
@@ -275,23 +278,19 @@ class TimeSeries(QAbstractItemModel):
         else:
             raise NotImplementedError()
 
-        PX_DIMS = (nb, px_size_y, px_size_x, dt)
-        for sensor in self.sensors():
-            PX_DIMS2 = (sensor.nb, sensor.px_size_y, sensor.px_size_x, sensor.dataType)
-
-            samePxDims = PX_DIMS == PX_DIMS2
-            sameName = sensor.mNameOriginal == name
-            sameWL = wlu == sensor.wlu and np.array_equal(wl, sensor.wl)
-
-            if bool(self.mSensorMatchingFlags & SensorMatching.PX_DIMS) and not samePxDims:
+        flags = self.mSensorMatchingFlags
+        dimensions = (nb, px_size_x, px_size_y, dt)
+        for sensor in self.mSensors:
+            if flags & SensorMatching.PX_DIMS:
+                if dimensions != (sensor.nb, sensor.px_size_x, sensor.px_size_y, sensor.dataType):
+                    continue
+            if flags & SensorMatching.NAME and sensor.mNameOriginal != name:
+                continue
+            if flags & SensorMatching.WL and (wlu != sensor.wlu or not np.array_equal(wl, sensor.wl)):
                 continue
 
-            if bool(self.mSensorMatchingFlags & SensorMatching.NAME) and not sameName:
-                continue
-
-            if bool(self.mSensorMatchingFlags & SensorMatching.WL) and not sameWL:
-                continue
-
+            if isinstance(sensorID, str):
+                self.mSensorCache[sensorID] = sensor
             return sensor
 
         return None
@@ -598,6 +597,7 @@ class TimeSeries(QAbstractItemModel):
         self.mTSS2Sensor.clear()
         self.mTSDs.clear()
         self.mSensors.clear()
+        self.mSensorCache.clear()
 
     def clear(self):
         """
@@ -627,6 +627,7 @@ class TimeSeries(QAbstractItemModel):
             if sensor not in self.mSensors:
                 self._connectSensor(sensor)
                 self.mSensors.append(sensor)
+                self.mSensorCache.clear()
                 self.sigSensorAdded.emit(sensor)
                 added_sensors.append(sensor)
         return added_sensors
@@ -690,6 +691,7 @@ class TimeSeries(QAbstractItemModel):
             removed_tsds = self._removeEmptyTSDs()
             self.endResetModel()
             self.mSensors.remove(sensor)
+            self.mSensorCache.clear()
 
             self.sigTimeSeriesDatesRemoved.emit(removed_tsds)
             self.sigSensorRemoved.emit(sensor)
@@ -782,65 +784,55 @@ class TimeSeries(QAbstractItemModel):
         self.onRemoveTask(task)
 
     def addSources(self, tss: Union[TimeSeriesSource, List[TimeSeriesSource]]):
-        """
-        :param tss:
-        :return: TimeSeriesDate (if new created)
-        """
+        """Insert new sources in acquisition order, keeping the first source for each URI."""
         if isinstance(tss, TimeSeriesSource):
             tss = [tss]
-        else:
-            if not isinstance(tss, list):
-                raise TypeError(f'Expected tss to be list, got {type(tss).__name__}')
+        elif not isinstance(tss, list):
+            raise TypeError(f'Expected tss to be list, got {type(tss).__name__}')
 
-        tss = [TimeSeriesSource.fromMap(d) if isinstance(d, dict) else d for d in tss]
+        pending = {}
+        for source in tss:
+            if isinstance(source, dict):
+                source = TimeSeriesSource.fromMap(source)
+            if not isinstance(source, TimeSeriesSource):
+                raise TypeError(f'Expected source to be TimeSeriesSource, got {type(source).__name__}')
+            uri = source.source()
+            if uri not in self.mTSS:
+                pending.setdefault(uri, source)
+        if not pending:
+            return
 
-        tss = sorted(set(tss))
-
-        new_uri2tss = dict()
-        new_tss2tsd = dict()
-        new_tss2sensor = dict()
-        # new_dateSensor2tsd = dict()
-        new_tsds = list()
+        sources = sorted(pending.values(), key=TimeSeriesSource.dtg)
+        new_tsds = []
         self.beginResetModel()
+        try:
+            for source in sources:
+                uri = source.source()
+                dtr = ImageDateUtils.dateRange(source.dtg(), self.mDateTimePrecision)
+                sid = source.sid()
+                sensor = self.findMatchingSensor(sid)
+                if sensor is None:
+                    sensor = SensorInstrument(sid)
+                    self.addSensors(sensor)
+                    self.mSensorCache[sid] = sensor
 
-        for t in tss:
-            if not isinstance(t, TimeSeriesSource):
-                raise TypeError(f'Expected t to be TimeSeriesSource, got {type(t).__name__}')
-            uri = t.source()
-            if uri in self.mTSS:
-                continue
+                key = (dtr.begin(), sensor)
+                tsd = self.mTSDs.get(key)
+                if tsd is None:
+                    tsd = TimeSeriesDate(dtr, sensor)
+                    tsd.mTimeSeries = self
+                    self.mTSDs[key] = tsd
+                    new_tsds.append(tsd)
 
-            new_uri2tss[uri] = t
-            dtr = ImageDateUtils.dateRange(t.dtg(), self.mDateTimePrecision)
-            sid = t.sid()
-            sensor = self.findMatchingSensor(sid)
-            if not isinstance(sensor, SensorInstrument):
-                sensor = SensorInstrument(sid)
-                self.addSensors(sensor)
+                tsd._appendSource(source)
+                self.mTSS[uri] = source
+                self.mTSS2TSD[uri] = tsd
+                self.mTSS2Sensor[uri] = sensor
+                self.mSpatialIndex.addFeature(source.feature())
+        finally:
+            self.endResetModel()
 
-            new_tss2sensor[uri] = sensor
-
-            # do we already have an TSD for this drt and sensor?
-            k = (dtr.begin(), sensor)
-            tsd = self.mTSDs.get(k)
-            if tsd is None:
-                tsd = TimeSeriesDate(dtr, sensor)
-                tsd.mTimeSeries = self
-                self.mTSDs[k] = tsd
-                new_tss2tsd[uri] = tsd
-                new_tsds.append(tsd)
-                # new_dateSensor2tsd[k] = tsd
-            tsd.addSources(t)
-            self.mTSS.update({uri: t})
-            self.mSpatialIndex.addFeature(t.feature())
-
-        self.mTSS2TSD.update(new_tss2tsd)
-        self.mTSS2Sensor.update(new_tss2sensor)
-        #  self.mTSDs.update(new_dateSensor2tsd)
-
-        self.endResetModel()
-
-        if len(new_tsds) > 0:
+        if new_tsds:
             self.sigTimeSeriesDatesAdded.emit(new_tsds)
 
     def dateTimePrecision(self) -> DateTimePrecision:
@@ -874,7 +866,9 @@ class TimeSeries(QAbstractItemModel):
             raise TypeError(f'Expected flags to be SensorMatching, got {type(flags).__name__}')
         if not bool(flags & SensorMatching.PX_DIMS):
             raise AssertionError('SensorMatching flags PX_DIMS needs to be set')
-        self.mSensorMatchingFlags = flags
+        if self.mSensorMatchingFlags != flags:
+            self.mSensorMatchingFlags = flags
+            self.mSensorCache.clear()
 
     def sourceUris(self) -> List[str]:
         """

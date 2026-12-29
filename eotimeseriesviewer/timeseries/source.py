@@ -537,13 +537,14 @@ class TimeSeriesDate(QObject):
             if s in self.mSources:
                 continue
 
-            s.setTimeSeriesDate(self)
+            self._appendSource(s)
             added.append(s)
-        if len(added) > 0:
-            self.mSources.extend(added)
-
-            # self.sigSourcesAdded.emit(added)
         return added
+
+    def _appendSource(self, source: TimeSeriesSource):
+        """Append a source whose URI the caller has already checked for uniqueness."""
+        source.setTimeSeriesDate(self)
+        self.mSources.append(source)
 
     def checkState(self) -> Qt.CheckState:
         """
