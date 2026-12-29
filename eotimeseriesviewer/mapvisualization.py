@@ -30,11 +30,12 @@ from threading import Lock
 from typing import Dict, Iterator, List, Optional, Tuple, Union
 
 import qgis.utils
-from qgis.PyQt.QtCore import pyqtSignal, QAbstractListModel, QDateTime, QMimeData, QModelIndex, QSize, Qt, QTimer, QUrl
+from qgis.PyQt.QtCore import pyqtSignal, QAbstractListModel, QDateTime, QMimeData, QModelIndex, QPoint, \
+    QSignalBlocker, QSize, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QColor, QDragEnterEvent, QDragMoveEvent, QDropEvent, QIcon, QKeySequence, QMouseEvent, \
-    QPainter
-from qgis.PyQt.QtWidgets import QDialog, QFrame, QGridLayout, QLabel, QLineEdit, QMenu, QSizePolicy, QSlider, \
-    QSpinBox, QToolBox, QWIDGETSIZE_MAX
+    QPainter, QPalette
+from qgis.PyQt.QtWidgets import QApplication, QBoxLayout, QDialog, QFrame, QGridLayout, QInputDialog, QLabel, \
+    QLineEdit, QMenu, QSizePolicy, QSlider, QSpinBox, QToolBox, QWIDGETSIZE_MAX
 from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsExpression, QgsExpressionContext, \
     QgsExpressionContextGenerator, QgsExpressionContextScope, QgsExpressionContextUtils, QgsLayerTree, \
     QgsLayerTreeGroup, QgsLayerTreeLayer, QgsLayerTreeModel, QgsMapLayer, QgsMapLayerProxyModel, \
@@ -173,6 +174,7 @@ class MapView(QFrame):
     sigCanvasAppearanceChanged = pyqtSignal()
     sigCrosshairChanged = pyqtSignal()
     sigTitleChanged = pyqtSignal(str)
+    sigHighlightChanged = pyqtSignal(bool)
     sigCurrentLayerChanged = pyqtSignal(QgsMapLayer)
     sigShowProfiles = pyqtSignal(SpatialPoint, MapCanvas, str)
     layersRemoved = pyqtSignal()
@@ -670,9 +672,9 @@ class MapView(QFrame):
     def setHighlighted(self, b=True, timeout: int = 1000):
         """Highlight the shared canvas frame for timeout milliseconds, or indefinitely if timeout <= 0."""
         self.mHighlightTimer.stop()
-        self.mHighlighted = b
-        if self.mMapWidget is not None:
-            self.mMapWidget.updateMapViewFrame(self)
+        if self.mHighlighted != b:
+            self.mHighlighted = b
+            self.sigHighlightChanged.emit(b)
         if b and timeout > 0:
             self.mHighlightTimer.start(timeout)
 
@@ -1216,32 +1218,168 @@ def closest_index(tsd_target: TimeSeriesDate, tsds: List[TimeSeriesDate]) -> Opt
         return i
 
 
+class MapViewTitleVisibility(enum.Enum):
+    Always = 'always'
+    Multiple = 'multiple'
+    Never = 'never'
+
+
+class MapViewTitlePosition(enum.Enum):
+    Left = 'left'
+    Top = 'top'
+
+
 class MapViewTitleLabel(QLabel):
-    """Draw the view title bottom to top without letting its length change the map grid."""
+    """Interactive title that leaves the available length to the canvas layout."""
+
+    sigTitleDragged = pyqtSignal(MapView, QPoint, bool)
 
     def __init__(self, view: MapView, parent: QFrame):
         super().__init__(parent)
+        self.view = view
+        self._pressPosition: Optional[QPoint] = None
+        self._dragging = False
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
         self.setTextFormat(Qt.TextFormat.PlainText)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Ignored)
+        font = self.font()
+        font.setBold(True)
+        self.setFont(font)
+        self.setVertical(True)
         self.setText(view.title())
         self.setToolTip(view.title())
         view.sigTitleChanged.connect(self.setText)
         view.sigTitleChanged.connect(self.setToolTip)
 
+    def setVertical(self, vertical: bool):
+        self.vertical = vertical
+        fixed, ignored = QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Ignored
+        self.setSizePolicy(fixed if vertical else ignored, ignored if vertical else fixed)
+        self.updateGeometry()
+        self.update()
+
     def sizeHint(self) -> QSize:
-        return QSize(self.fontMetrics().height() + 6, 0)
+        thickness = self.fontMetrics().height() + 8
+        return QSize(thickness, 0) if self.vertical else QSize(0, thickness)
 
     def minimumSizeHint(self) -> QSize:
         return self.sizeHint()
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.translate(0, self.height())
-        painter.rotate(-90)
-        painter.setPen(self.palette().color(self.foregroundRole()))
-        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, max(0, self.height() - 6))
-        painter.drawText(0, 0, self.height(), self.width(), Qt.AlignmentFlag.AlignCenter, text)
+        painter.fillRect(self.rect(), self.palette().brush(QPalette.ColorRole.AlternateBase))
+        painter.setPen(self.palette().color(QPalette.ColorRole.Text))
+        width, height = self.width(), self.height()
+        if self.vertical:
+            painter.translate(0, height)
+            painter.rotate(-90)
+            width, height = height, width
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, max(0, width - 8))
+        painter.drawText(0, 0, width, height, Qt.AlignmentFlag.AlignCenter, text)
         painter.end()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pressPosition = event.globalPosition().toPoint()
+            self._dragging = False
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            self.view.mapWidget().setCurrentMapView(self.view)
+        else:
+            super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._pressPosition is not None:
+            self._dragTitle(event.globalPosition().toPoint(), finished=False)
+        else:
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self._pressPosition is not None:
+            self._dragTitle(event.globalPosition().toPoint(), finished=True)
+            self._pressPosition = None
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+        else:
+            super().mouseReleaseEvent(event)
+
+    def _dragTitle(self, pos: QPoint, finished: bool):
+        if not self._dragging:
+            if (pos - self._pressPosition).manhattanLength() < QApplication.startDragDistance():
+                return
+            self._dragging = True
+        self.sigTitleDragged.emit(self.view, pos, finished)
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.view.mapWidget().setCurrentMapView(self.view)
+            self.renameView()
+        else:
+            super().mouseDoubleClickEvent(event)
+
+    def renameView(self):
+        title, accepted = QInputDialog.getText(
+            self, self.tr('Rename map view'), self.tr('Name'), text=self.view.title())
+        if accepted and title.strip():
+            self.view.setTitle(title.strip())
+
+    def contextMenuEvent(self, event):
+        self.view.mapWidget().setCurrentMapView(self.view)
+        menu = QMenu(self)
+        menu.addAction(self.tr('Rename…'), self.renameView)
+        menu.addAction(self.tr('Highlight map view'), self.view.actionHighlightMapView.trigger)
+        menu.addAction(self.view.actionToggleMapViewHidden)
+        menu.addSeparator()
+        menu.addAction(self.view.actionAddMapLayer)
+        menu.addAction(self.view.actionToggleCrosshairVisibility)
+        menu.addAction(self.view.actionSetCrosshairStyle)
+        menu.exec(event.globalPos())
+        menu.deleteLater()
+
+
+class MapViewFrame(QFrame):
+    """One map view's title, canvas grid and selection border."""
+
+    def __init__(self, view: MapView, parent: QFrame):
+        super().__init__(parent)
+        self.setObjectName('mapViewFrame')
+        self.view = view
+        self.selectionTimer = QTimer(self)
+        self.selectionTimer.setSingleShot(True)
+        self.selectionTimer.setInterval(500)
+        self.selectionTimer.timeout.connect(self.updateBorder)
+        self.title = MapViewTitleLabel(view, self)
+        self.grid = QGridLayout()
+        self.grid.setSpacing(1)
+        self.box = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
+        self.box.setSpacing(1)
+        self.box.addWidget(self.title)
+        self.box.addLayout(self.grid)
+        self.setVisible(view.isVisible())
+        view.sigHighlightChanged.connect(self.updateBorder)
+        self.updateBorder()
+
+    def setTitleLayout(self, visible: bool, position: MapViewTitlePosition):
+        vertical = position == MapViewTitlePosition.Left
+        self.box.setDirection(QBoxLayout.Direction.LeftToRight if vertical else QBoxLayout.Direction.TopToBottom)
+        self.title.setVertical(vertical)
+        self.title.setVisible(visible)
+
+    def showSelection(self, selected: bool):
+        if selected:
+            self.selectionTimer.start()
+        else:
+            self.selectionTimer.stop()
+        self.updateBorder()
+
+    def updateBorder(self):
+        if self.view.isHighlighted():
+            width, color = 3, 'red'
+        elif self.selectionTimer.isActive():
+            width, color = 2, 'palette(highlight)'
+        else:
+            width, color = 0, 'transparent'
+        # Reserve a constant 3 px so changing selection never resizes the maps.
+        margin = 3 - width
+        self.box.setContentsMargins(margin, margin, margin, margin)
+        self.setStyleSheet(f'QFrame#mapViewFrame {{ border: {width}px solid {color}; border-radius: 1px; }}')
 
 
 class MapWidget(QFrame):
@@ -1261,6 +1399,7 @@ class MapWidget(QFrame):
     sigMapSizeChanged = pyqtSignal(QSize)
     sigAutoMapSizeChanged = pyqtSignal(bool)
     sigMapViewTitlesVisibleChanged = pyqtSignal(bool)
+    sigMapViewTitleSettingsChanged = pyqtSignal()
 
     sigMapBackgroundColorChanged = pyqtSignal(QColor)
     sigMapTextColorChanged = pyqtSignal(QColor)
@@ -1270,8 +1409,8 @@ class MapWidget(QFrame):
     sigMapViewAdded = pyqtSignal(MapView)
     sigMapViewRemoved = pyqtSignal(MapView)
     sigCurrentLayerChanged = pyqtSignal(QgsMapLayer)
-    # sigCurrentCanvasChanged = pyqtSignal(MapCanvas)
-    # sigCurrentMapViewChanged = pyqtSignal(MapView)
+    sigMapViewActivated = pyqtSignal(MapView)
+    sigMapViewMoved = pyqtSignal(MapView, int)
     sigDateRangeChanged = pyqtSignal(object, object)
     sigCurrentDateChanged = pyqtSignal(TimeSeriesDate)
     sigCurrentLocationChanged = pyqtSignal([QgsCoordinateReferenceSystem, QgsPointXY],
@@ -1293,6 +1432,10 @@ class MapWidget(QFrame):
         # Enable drag and drop
         self.setAcceptDrops(True)
         self.mGridFrame.setAcceptDrops(True)
+        self.mDropIndicator = QFrame(self.mGridFrame)
+        self.mDropIndicator.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.mDropIndicator.setStyleSheet('background-color: palette(highlight);')
+        self.mDropIndicator.hide()
 
         self.mSyncLock = False
         self.mSyncQGISMapCanvasCenter: bool = False
@@ -1305,11 +1448,10 @@ class MapWidget(QFrame):
 
         self.tbSliderDate: QLabel
 
-        # self.mCurrentMapView: MapView = None
-        # self.mCurrentMapCanvas: MapCanvas = None
+        self.mCurrentMapCanvas: Optional[MapCanvas] = None
 
         self.mMapViews: List[MapView] = []
-        self.mViewFrames: Dict[MapView, QFrame] = {}
+        self.mViewFrames: Dict[MapView, MapViewFrame] = {}
         self.mCanvases: Dict[MapView, List[MapCanvas]] = dict()
         self.mCanvasSignals = dict()
         self.mTimeSeries: Optional[TimeSeries] = None
@@ -1330,7 +1472,9 @@ class MapWidget(QFrame):
 
         self.mMapSize = QSize(200, 200)
         self.mAutoMapSize = True
+        self.mTitleVisibility = MapViewTitleVisibility.Always
         self.mMapViewTitlesVisible = True
+        self.mTitlePosition = MapViewTitlePosition.Left
 
         self.mMapTextFormat = EOTSVSettingsManager.settings().mapTextFormat
         self.mMapRefreshTimer = QTimer(self)
@@ -1450,6 +1594,8 @@ class MapWidget(QFrame):
                 canvas.setParent(None)
             frame.setParent(None)
             frame.deleteLater()
+        self.mDropIndicator.hide()
+        self.mCurrentMapCanvas = None
         self.mViewFrames.clear()
         self.mCanvases.clear()
 
@@ -1677,58 +1823,74 @@ class MapWidget(QFrame):
             return mv.currentLayer()
         return None
 
-    def currentMapCanvas(self) -> MapCanvas:
-        """
-        Returns the active map canvas, i.e. the MapCanvas that was clicked last.
-        :return: MapCanvas
-        """
-        canvases = sorted(self.mapCanvases(), key=lambda c: c.property(KEY_LAST_CLICKED), reverse=True)
-        if len(canvases) > 0:
-            return canvases[0]
-        else:
-            return None
+    def currentMapCanvas(self) -> Optional[MapCanvas]:
+        return self.mCurrentMapCanvas
 
     def setCurrentMapCanvas(self, mapCanvas: MapCanvas):
         if not isinstance(mapCanvas, MapCanvas):
             raise TypeError(f'Expected mapCanvas to be MapCanvas, got {type(mapCanvas).__name__}')
-        canvases = self.mapCanvases()
-        if mapCanvas not in canvases:
+        view = mapCanvas.mapView()
+        if mapCanvas not in self.mCanvases.get(view, []):
             raise ValueError('Unknown map canvas')
+        previous = self.currentMapView()
+        self.mCurrentMapCanvas = mapCanvas
         mapCanvas.setProperty(KEY_LAST_CLICKED, time.time())
+        if previous != view:
+            if previous is not None:
+                self.mViewFrames[previous].showSelection(False)
+            self.mViewFrames[view].showSelection(True)
+        self.sigMapViewActivated.emit(view)
 
-    def currentMapView(self) -> MapView:
-        """
-        Returns the last used map view, i.e. the last map view a canvas was clicked on or a layer was selected in
-        :return:
-        """
-        return self.currentMapCanvas().mapView()
+    def currentMapView(self) -> Optional[MapView]:
+        return self.mCurrentMapCanvas.mapView() if self.mCurrentMapCanvas is not None else None
 
     def setCurrentMapView(self, mapView: MapView):
         if not isinstance(mapView, MapView):
             raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
-        lastCurrentMapCanvas = self.currentMapCanvas()
-        if not isinstance(lastCurrentMapCanvas, MapCanvas):
+        if mapView not in self.mMapViews:
+            raise ValueError('Unknown map view')
+        previous = self.currentMapView()
+        if previous == mapView:
+            self.mViewFrames[mapView].showSelection(True)
+        position = self.mCanvases[previous].index(self.mCurrentMapCanvas) if previous is not None else 0
+        self.setCurrentMapCanvas(self.mCanvases[mapView][position])
+
+    def _onTitleDragged(self, view: MapView, globalPosition: QPoint, finished: bool):
+        pos = self.mGridFrame.mapFromGlobal(globalPosition)
+        self.mDropIndicator.hide()
+        for index, target in enumerate(self.mMapViews):
+            frame = self.mViewFrames[target]
+            if target == view or not frame.isVisible() or not frame.geometry().contains(pos):
+                continue
+            if finished:
+                self.moveMapView(view, index)
+            else:
+                edge = frame.y() if index < self.mMapViews.index(view) else frame.geometry().bottom() - 2
+                self.mDropIndicator.setGeometry(frame.x(), edge, frame.width(), 3)
+                self.mDropIndicator.raise_()
+                self.mDropIndicator.show()
+            break
+
+    def moveMapView(self, view: MapView, index: int):
+        """Move a view to a zero-based row without recreating its canvases."""
+        if not 0 <= index < len(self.mMapViews):
+            raise IndexError(f'Invalid map view row: {index}')
+        old = self.mMapViews.index(view)
+        if old == index:
             return
-        lastCurrentMapView = lastCurrentMapCanvas.mapView()
-
-        if mapView != lastCurrentMapView:
-            if mapView not in self.mapViews():
-                raise ValueError('Unknown map view')
-
-            position = 0
-            for i, c in enumerate(lastCurrentMapView):
-                if c == lastCurrentMapCanvas:
-                    position = i
-                    break
-
-            canvases = mapView.mapCanvases()
-            if len(canvases) > 0:
-                position = min(position, len(canvases) - 1)
-                self.setCurrentMapCanvas(canvases[position])
+        self.mMapViews.insert(index, self.mMapViews.pop(old))
+        for frame in self.mViewFrames.values():
+            self.mGrid.removeWidget(frame)
+        for row, item in enumerate(self.mMapViews):
+            self.mGrid.addWidget(self.mViewFrames[item], row, 0)
+        self.sigMapViewMoved.emit(view, index)
+        self.sigMapViewsChanged.emit()
 
     MKeyMapSize = 'map_size'
     MKeyAutoMapSize = 'auto_map_size'
     MKeyMapViewTitlesVisible = 'map_view_titles_visible'
+    MKeyTitleVisibility = 'map_view_title_visibility'
+    MKeyTitlePosition = 'map_view_title_position'
     MKeyCrs = 'crs'
     MKeyMapsPerView = 'maps_per_view'
     MKeyMapViews = 'map_views'
@@ -1745,6 +1907,8 @@ class MapWidget(QFrame):
              self.MKeyCrs: self.crs().toWkt(),
              self.MKeyAutoMapSize: self.autoMapSize(),
              self.MKeyMapViewTitlesVisible: self.mapViewTitlesVisible(),
+             self.MKeyTitleVisibility: self.mTitleVisibility.value,
+             self.MKeyTitlePosition: self.mTitlePosition.value,
              self.MKeyMapsPerView: self.mapsPerMapView(),
              self.MKeyMapViews: [mv.asMap() for mv in self.mapViews()],
              self.MKeyCurrentDate: str(self.currentDate().dtg().toString(Qt.DateFormat.ISODateWithMs)),
@@ -1810,7 +1974,11 @@ class MapWidget(QFrame):
 
         self.removeAllMapViews()
 
-        self.setMapViewTitlesVisible(data.get(self.MKeyMapViewTitlesVisible, True))
+        if self.MKeyTitleVisibility in data:
+            self.setMapViewTitleVisibility(MapViewTitleVisibility(data[self.MKeyTitleVisibility]))
+        else:
+            self.setMapViewTitlesVisible(data.get(self.MKeyMapViewTitlesVisible, True))
+        self.setMapViewTitlePosition(MapViewTitlePosition(data.get(self.MKeyTitlePosition, 'left')))
 
         # Projects saved before automatic sizing used a fixed map size.
         if self.MKeyMapSize in data:
@@ -2141,6 +2309,31 @@ QSlider::add-page {{
         return self.mMapViewTitlesVisible
 
     def setMapViewTitlesVisible(self, visible: bool):
+        self.setMapViewTitleVisibility(MapViewTitleVisibility.Always if visible else MapViewTitleVisibility.Never)
+
+    def mapViewTitleVisibility(self) -> MapViewTitleVisibility:
+        return self.mTitleVisibility
+
+    def setMapViewTitleVisibility(self, visibility: MapViewTitleVisibility):
+        if visibility != self.mTitleVisibility:
+            self.mTitleVisibility = visibility
+            self._updateMapViewTitles()
+            self.sigMapViewTitleSettingsChanged.emit()
+
+    def mapViewTitlePosition(self) -> MapViewTitlePosition:
+        return self.mTitlePosition
+
+    def setMapViewTitlePosition(self, position: MapViewTitlePosition):
+        if position != self.mTitlePosition:
+            self.mTitlePosition = position
+            self._updateMapViewTitles()
+            self.sigMapViewTitleSettingsChanged.emit()
+
+    def _updateMapViewTitles(self):
+        visible = self.mTitleVisibility == MapViewTitleVisibility.Always or (
+            self.mTitleVisibility == MapViewTitleVisibility.Multiple and len(self.mMapViews) > 1)
+        for frame in self.mViewFrames.values():
+            frame.setTitleLayout(visible, self.mTitlePosition)
         if self.mMapViewTitlesVisible != visible:
             self.mMapViewTitlesVisible = visible
             self.sigMapViewTitlesVisibleChanged.emit(visible)
@@ -2184,7 +2377,7 @@ QSlider::add-page {{
         Returns all MapCanvases
         :return: [list-of-MapCanvases]
         """
-        return self.findChildren(MapCanvas)
+        return [canvas for view in self.mMapViews for canvas in self.mCanvases.get(view, [])]
 
     def mapViewCanvases(self, mapView: MapView) -> List[MapCanvas]:
         """
@@ -2383,14 +2576,12 @@ QSlider::add-page {{
         self._updateCrosshair(mapView=mapView)
         self.sigMapViewsChanged.emit()
         self.sigMapViewAdded.emit(mapView)
-        if len(self.mapViews()) == 1:
-            self.setCurrentMapView(mapView)
 
         return mapView
 
     def onCurrentMapViewLayerChanged(self, layer: QgsMapLayer):
         mapView = self.sender()
-        if isinstance(mapView, MapView):
+        if isinstance(mapView, MapView) and mapView != self.currentMapView():
             self.setCurrentMapView(mapView)
         self.sigCurrentLayerChanged.emit(layer)
 
@@ -2411,7 +2602,10 @@ QSlider::add-page {{
         if mapView in self.mMapViews:
             self.mMapViews.remove(mapView)
             mapView.setMapWidget(None)
-            # disconnect signals
+            mapView.sigCanvasAppearanceChanged.disconnect(self._updateCanvasAppearance)
+            mapView.sigCrosshairChanged.disconnect(self._updateCrosshair)
+            mapView.sigCurrentLayerChanged.disconnect(self.onCurrentMapViewLayerChanged)
+            mapView.layersRemoved.disconnect(self.removeUnrequiredProjectLayers)
 
             self._updateGrid()
             self.sigMapViewsChanged.emit()
@@ -2577,37 +2771,20 @@ QSlider::add-page {{
     def crosshairPosition(self) -> SpatialPoint:
         return self.mCrosshairPosition
 
-    def updateMapViewFrame(self, mapView: MapView):
-        frame = self.mViewFrames.get(mapView)
-        if frame is None:
-            return
-
-        # Keep the combined border and margin at 3 px so highlighting never resizes the maps.
-        width, color = (3, 'red') if mapView.isHighlighted() else (1, 'palette(mid)')
-        margin = 3 - width
-        frame.layout().setContentsMargins(margin, margin, margin, margin)
-        frame.setStyleSheet(f'QFrame#mapViewFrame {{ border: {width}px solid {color}; border-radius: 1px; }}')
-
     def _updateGrid(self):
         self.mMapRefreshTimer.stop()
         self.mGridFrame.hide()
+        current = self.currentMapView()
+        position = self.mCanvases[current].index(self.mCurrentMapCanvas) if current is not None else 0
         self.clearCanvasGrid()
 
         for iMV, mv in enumerate(self.mMapViews):
             if not isinstance(mv, MapView):
                 raise TypeError(f'Expected mv to be MapView, got {type(mv).__name__}')
-            frame = QFrame(self.mGridFrame)
-            frame.setObjectName('mapViewFrame')
-            grid = QGridLayout(frame)
-            grid.setSpacing(1)
+            frame = MapViewFrame(mv, self.mGridFrame)
             self.mGrid.addWidget(frame, iMV, 0)
             self.mViewFrames[mv] = frame
-            self.updateMapViewFrame(mv)
-            frame.setVisible(mv.isVisible())
-            title = MapViewTitleLabel(mv, frame)
-            grid.addWidget(title, 0, 0, self.mMapViewRows, 1)
-            title.setVisible(self.mapViewTitlesVisible())
-            self.sigMapViewTitlesVisibleChanged.connect(title.setVisible)
+            frame.title.sigTitleDragged.connect(self._onTitleDragged)
             self.mCanvases[mv] = []
             for row in range(self.mMapViewRows):
                 for col in range(self.mMapViewColumns):
@@ -2616,9 +2793,17 @@ QSlider::add-page {{
                         raise TypeError(f'Expected c to be MapCanvas, got {type(c).__name__}')
                     c.setTSD(None)
                     c.setMapView(mv)
-                    grid.addWidget(c, row, col + 1)
+                    frame.grid.addWidget(c, row, col)
                     c.show()
                     self.mCanvases[mv].append(c)
+
+        self._updateMapViewTitles()
+        if self.mMapViews:
+            if current not in self.mMapViews:
+                current = next((v for v in self.mMapViews if v.isVisible()), self.mMapViews[0])
+            canvases = self.mCanvases[current]
+            self.mCurrentMapCanvas = canvases[min(position, len(canvases) - 1)]
+            self.mCurrentMapCanvas.setProperty(KEY_LAST_CLICKED, time.time())
         self._updateCanvasDates()
         self._updateSliderCss()
         self.mGridFrame.show()
@@ -2904,6 +3089,12 @@ class MapViewDock(QgsDockWidget):
         self.checkBoxKeepSubsetAspectRatio.toggled.connect(self._updateMapSizeControls)
         self._updateMapSizeControls()
 
+        self.comboTitleVisibility.addItem(self.tr('Always'), MapViewTitleVisibility.Always)
+        self.comboTitleVisibility.addItem(self.tr('Multiple views only'), MapViewTitleVisibility.Multiple)
+        self.comboTitleVisibility.addItem(self.tr('Never'), MapViewTitleVisibility.Never)
+        self.comboTitlePosition.addItem(self.tr('Left (vertical)'), MapViewTitlePosition.Left)
+        self.comboTitlePosition.addItem(self.tr('Top (horizontal)'), MapViewTitlePosition.Top)
+
         self.toolBox.currentChanged.connect(self.onToolboxIndexChanged)
 
         self.spinBoxMapSizeX.valueChanged.connect(lambda: self.onMapSizeChanged('X'))
@@ -2966,9 +3157,12 @@ class MapViewDock(QgsDockWidget):
         self.checkBoxAutoMapSize.setChecked(mw.autoMapSize())
         self.checkBoxAutoMapSize.toggled.connect(mw.setAutoMapSize)
         mw.sigAutoMapSizeChanged.connect(self.checkBoxAutoMapSize.setChecked)
-        self.checkBoxShowMapViewTitles.setChecked(mw.mapViewTitlesVisible())
-        self.checkBoxShowMapViewTitles.toggled.connect(mw.setMapViewTitlesVisible)
-        mw.sigMapViewTitlesVisibleChanged.connect(self.checkBoxShowMapViewTitles.setChecked)
+        self._syncTitleControls()
+        self.comboTitleVisibility.currentIndexChanged.connect(
+            lambda: mw.setMapViewTitleVisibility(self.comboTitleVisibility.currentData()))
+        self.comboTitlePosition.currentIndexChanged.connect(
+            lambda: mw.setMapViewTitlePosition(self.comboTitlePosition.currentData()))
+        mw.sigMapViewTitleSettingsChanged.connect(self._syncTitleControls)
         self.sigMapSizeChanged.connect(mw.setMapSize)
         mw.sigMapSizeChanged.connect(self.setMapSize)
 
@@ -2981,8 +3175,14 @@ class MapViewDock(QgsDockWidget):
         mw.sigMapViewAdded.connect(self.addMapView)
         mw.sigMapViewRemoved.connect(self.removeMapView)
 
-        for mapView in mw.mapViews():
-            self.addMapView(mapView)
+        mw.sigMapViewMoved.connect(self._moveMapView)
+        mw.sigMapViewActivated.connect(self.toolBox.setCurrentWidget)
+        with QSignalBlocker(self.toolBox):
+            for mapView in mw.mapViews():
+                self.addMapView(mapView)
+            if mw.currentMapView() is not None:
+                self.toolBox.setCurrentWidget(mw.currentMapView())
+        self.onToolboxIndexChanged()
 
         self.actionAddMapView.triggered.connect(mw.createMapView)
         self.actionRemoveMapView.triggered.connect(lambda *args, _mw=mw: _mw.removeMapView(self.currentMapView()))
@@ -2995,6 +3195,24 @@ class MapViewDock(QgsDockWidget):
         :return: MapWidget
         """
         return self.mMapWidget
+
+    def _syncTitleControls(self):
+        visibility = self.mMapWidget.mapViewTitleVisibility()
+        position = self.mMapWidget.mapViewTitlePosition()
+        with QSignalBlocker(self.comboTitleVisibility), QSignalBlocker(self.comboTitlePosition):
+            self.comboTitleVisibility.setCurrentIndex(self.comboTitleVisibility.findData(visibility))
+            self.comboTitlePosition.setCurrentIndex(self.comboTitlePosition.findData(position))
+        self.comboTitlePosition.setEnabled(visibility != MapViewTitleVisibility.Never)
+
+    def _moveMapView(self, view: MapView, index: int):
+        current = self.toolBox.currentWidget()
+        with QSignalBlocker(self.toolBox):
+            self.toolBox.removeItem(self.toolBox.indexOf(view))
+            # Map Properties occupies the first page.
+            self.toolBox.insertItem(index + 1, view, view.title())
+            self.toolBox.setCurrentWidget(current)
+        for item in self.toolBoxMapViews():
+            self.onMapViewUpdated(item)
 
     def toolBoxMapViews(self) -> List[MapView]:
         """
@@ -3173,8 +3391,10 @@ class MapViewDock(QgsDockWidget):
 
     def onToolboxIndexChanged(self):
 
-        b = isinstance(self.toolBox.currentWidget(), MapView)
-        self.actionRemoveMapView.setEnabled(b)
+        view = self.toolBox.currentWidget()
+        self.actionRemoveMapView.setEnabled(isinstance(view, MapView))
+        if isinstance(view, MapView) and self.mMapWidget is not None and view != self.mMapWidget.currentMapView():
+            self.mMapWidget.setCurrentMapView(view)
 
     def onMapViewUpdated(self, mapView: MapView):
         """
@@ -3204,15 +3424,14 @@ class MapViewDock(QgsDockWidget):
         :return: MapView
         """
         if mapView in self.toolBoxMapViews():
-            for i in range(self.toolBox.count()):
-                w = self.toolBox.widget(i)
-                if isinstance(w, MapView) and w == mapView:
-                    self.toolBox.removeItem(i)
-                    mapView.close()
-                    if self.toolBox.count() >= i:
-                        self.toolBox.setCurrentIndex(min(i, self.toolBox.count() - 1))
-
-            # self.sigMapViewRemoved.emit(mapView)
+            with QSignalBlocker(self.toolBox):
+                self.toolBox.removeItem(self.toolBox.indexOf(mapView))
+                mapView.close()
+                if self.mMapWidget.currentMapView() is not None:
+                    self.toolBox.setCurrentWidget(self.mMapWidget.currentMapView())
+            for item in self.toolBoxMapViews():
+                self.onMapViewUpdated(item)
+            self.onToolboxIndexChanged()
         return mapView
 
     def __len__(self) -> int:
@@ -3277,8 +3496,6 @@ class MapViewDock(QgsDockWidget):
         w = self.toolBox.currentWidget()
         if isinstance(w, MapView):
             return w
-        else:
-            # return first map view
-            for mv in self.toolBoxMapViews():
-                return mv
+        if self.mMapWidget is not None:
+            return self.mMapWidget.currentMapView()
         return None

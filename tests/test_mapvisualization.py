@@ -21,6 +21,7 @@ import os
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
@@ -29,7 +30,8 @@ from eotimeseriesviewer.force import FORCEUtils
 from eotimeseriesviewer.forceinputs import FindFORCEProductsTask
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.mapcanvas import MapCanvas
-from eotimeseriesviewer.mapvisualization import MapView, MapViewDock, MapViewTitleLabel, MapWidget
+from eotimeseriesviewer.mapvisualization import MapView, MapViewDock, MapViewFrame, MapViewTitleLabel, \
+    MapViewTitlePosition, MapViewTitleVisibility, MapWidget
 from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import rendererFromXml, rendererToXml
 from eotimeseriesviewer.qgispluginsupport.qps.maptools import MapTools
 from eotimeseriesviewer.qgispluginsupport.qps.utils import bandClosestToWavelength, file_search, parseWavelength, \
@@ -40,10 +42,10 @@ from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects
 from eotimeseriesviewer.tests import FORCE_CUBE
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
 from example.Images import Img_2014_05_07_LC82270652014127LGN00_BOA
-from qgis.PyQt.QtCore import QSize
-from qgis.PyQt.QtGui import QColor
-from qgis.PyQt.QtTest import QSignalSpy
-from qgis.PyQt.QtWidgets import QApplication, QGridLayout, QLabel, QPushButton, QSpinBox, QWidget
+from qgis.PyQt.QtCore import QSize, Qt
+from qgis.PyQt.QtGui import QColor, QContextMenuEvent
+from qgis.PyQt.QtTest import QSignalSpy, QTest
+from qgis.PyQt.QtWidgets import QApplication, QGridLayout, QInputDialog, QLabel, QMenu, QPushButton, QSpinBox, QWidget
 from qgis.PyQt.QtXml import QDomDocument, QDomNode
 from qgis.core import QgsFeatureRenderer, QgsHillshadeRenderer, QgsMultiBandColorRenderer, QgsPalettedRasterRenderer, \
     QgsProject, QgsRasterLayer, QgsRasterRenderer, QgsRasterShader, QgsSingleBandColorDataRenderer, \
@@ -376,35 +378,110 @@ class TestMapVisualization(EOTSVTestCase):
         dock = MapViewDock()
         self.addCleanup(dock.close)
         dock.setMapWidget(widget)
-        checkbox = dock.checkBoxShowMapViewTitles
+        visibility = dock.comboTitleVisibility
+        position = dock.comboTitlePosition
         first = widget.createMapView('True color')
-        widget.createMapView('Infrared')
         widget.resize(900, 600)
         widget.show()
         QApplication.processEvents()
-        self.assertTrue(checkbox.isChecked())
-
-        canvas = first.mapCanvases()[0]
-        checkbox.click()
+        self.assertEqual(visibility.currentData(), MapViewTitleVisibility.Always)
+        visibility.setCurrentIndex(visibility.findData(MapViewTitleVisibility.Multiple))
+        self.assertTrue(widget.findChild(MapViewTitleLabel).isHidden())
+        second = widget.createMapView('Infrared')
+        position.setCurrentIndex(position.findData(MapViewTitlePosition.Top))
         QApplication.processEvents()
-        self.assertEqual(canvas.x(), canvas.parentWidget().layout().contentsRect().left())
-        self.assertTrue(all(label.isHidden() for label in widget.findChildren(MapViewTitleLabel)))
+        canvas = first.mapCanvases()[0]
+        label = canvas.parentWidget().title
+        self.assertTrue(label.isVisible())
+        self.assertLess(label.geometry().bottom(), canvas.y())
+        self.assertEqual(label.width(), canvas.parentWidget().layout().contentsRect().width())
+        second.setVisibility(False)
+        self.assertTrue(label.isVisible())
+        second.setVisibility(True)
+        widget.moveMapView(second, 0)
+        settings = widget.asMap()
+
+        visibility.setCurrentIndex(visibility.findData(MapViewTitleVisibility.Never))
+        QApplication.processEvents()
+        self.assertFalse(position.isEnabled())
+        self.assertEqual(canvas.y(), canvas.parentWidget().layout().contentsRect().top())
         widget.setMapsPerMapView(2, 2)
         labels = widget.findChildren(MapViewTitleLabel)
         self.assertEqual(len(labels), 2)
         self.assertTrue(all(label.isHidden() for label in labels))
 
-        settings = widget.asMap()
-        checkbox.click()
-        self.assertTrue(all(label.isVisible() for label in labels))
+        widget.setMapViewTitlePosition(MapViewTitlePosition.Left)
         widget.fromMap(settings)
-        self.assertFalse(checkbox.isChecked())
-        self.assertTrue(all(label.isHidden() for label in widget.findChildren(MapViewTitleLabel)))
+        self.assertEqual(visibility.currentData(), MapViewTitleVisibility.Multiple)
+        self.assertEqual(position.currentData(), MapViewTitlePosition.Top)
+        self.assertEqual([v.title() for v in dock.toolBoxMapViews()], ['Infrared', 'True color'])
+        self.assertTrue(all(label.isVisible() for label in widget.findChildren(MapViewTitleLabel)))
+        widget.removeMapView(widget.mapViews()[0])
+        self.assertTrue(widget.findChild(MapViewTitleLabel).isHidden())
+
+        del settings[widget.MKeyTitleVisibility]
+        del settings[widget.MKeyTitlePosition]
+        settings[widget.MKeyMapViewTitlesVisible] = False
+        widget.fromMap(settings)
+        self.assertEqual(visibility.currentData(), MapViewTitleVisibility.Never)
+        self.assertEqual(position.currentData(), MapViewTitlePosition.Left)
         del settings[widget.MKeyMapViewTitlesVisible]
         widget.fromMap(settings)
-        self.assertTrue(checkbox.isChecked())
+        self.assertEqual(visibility.currentData(), MapViewTitleVisibility.Always)
         self.assertTrue(all(label.isVisible() for label in widget.findChildren(MapViewTitleLabel)))
         ts.clear()
+
+    def test_map_view_interactions(self):
+        widget = MapWidget()
+        self.addCleanup(widget.close)
+        widget.setTimeSeries(TimeSeries())
+        first = widget.createMapView('True color')
+        second = widget.createMapView('Infrared')
+        dock = MapViewDock()
+        self.addCleanup(dock.close)
+        dock.setMapWidget(widget)
+        widget.resize(800, 500)
+        widget.show()
+        QApplication.processEvents()
+        frame = first.mapCanvases()[0].parentWidget()
+        self.assertIsInstance(frame, MapViewFrame)
+        canvas = second.mapCanvases()[1]
+        QTest.mouseClick(canvas.viewport(), Qt.MouseButton.LeftButton)
+        self.assertIs(widget.currentMapCanvas(), canvas)
+        self.assertIs(dock.currentMapView(), second)
+        self.assertTrue(canvas.parentWidget().selectionTimer.isActive())
+        QTest.mouseClick(frame.title, Qt.MouseButton.LeftButton)
+        self.assertIs(dock.currentMapView(), first)
+        self.assertIs(widget.currentMapCanvas(), first.mapCanvases()[1])
+        self.assertTrue(frame.selectionTimer.isActive())
+        self.assertFalse(canvas.parentWidget().selectionTimer.isActive())
+        with patch.object(QInputDialog, 'getText', return_value=('RGB', True)):
+            QTest.mouseDClick(frame.title, Qt.MouseButton.LeftButton)
+        self.assertEqual(first.title(), 'RGB')
+        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, frame.title.rect().center())
+        with patch.object(QMenu, 'exec'):
+            frame.title.contextMenuEvent(event)
+        menu = frame.title.findChild(QMenu)
+        self.assertIn(first.actionToggleMapViewHidden, menu.actions())
+        self.assertIn(first.actionAddMapLayer, menu.actions())
+        self.assertIn('RGB', dock.toolBox.itemText(dock.toolBox.indexOf(first)))
+        dock.toolBox.setCurrentWidget(second)
+        self.assertIs(widget.currentMapCanvas(), canvas)
+        target = frame.title.mapFromGlobal(canvas.mapToGlobal(canvas.rect().center()))
+        QTest.mousePress(frame.title, Qt.MouseButton.LeftButton)
+        QTest.mouseMove(frame.title, target)
+        self.assertTrue(widget.mDropIndicator.isVisible())
+        QTest.mouseRelease(frame.title, Qt.MouseButton.LeftButton, pos=target)
+        QApplication.processEvents()
+        self.assertFalse(widget.mDropIndicator.isVisible())
+        self.assertEqual(widget.mapViews(), [second, first])
+        self.assertEqual(dock.toolBoxMapViews(), widget.mapViews())
+        self.assertIs(dock.currentMapView(), first)
+        self.assertIs(widget.mapCanvases()[1], canvas)
+        self.assertLess(canvas.parentWidget().y(), frame.y())
+        widget.setMapsPerMapView(2, 2)
+        self.assertIs(widget.currentMapView(), first)
+        self.assertIs(widget.currentMapCanvas(), first.mapCanvases()[1])
 
     def test_map_view_highlight(self):
         widget = MapWidget()
@@ -419,14 +496,30 @@ class TestMapVisualization(EOTSVTestCase):
 
         frame = view.mapCanvases()[0].parentWidget()
         other_frame = other.mapCanvases()[0].parentWidget()
-        normal = frame.styleSheet()
+        inactive = other_frame.styleSheet()
+        self.assertEqual(frame.styleSheet(), inactive)
+        self.assertEqual(frame.frameWidth(), 0)
         canvases = widget.mapCanvases()
         before = [(c.styleSheet(), c.geometry()) for c in canvases]
+
+        self.assertEqual(frame.selectionTimer.interval(), 500)
+        expired = QSignalSpy(frame.selectionTimer.timeout)
+        widget.setCurrentMapView(view)
+        normal = frame.styleSheet()
+        self.assertIn('palette(highlight)', normal)
+        self.assertTrue(expired.wait(1000))
+        self.assertEqual(frame.styleSheet(), inactive)
+        self.assertIs(widget.currentMapView(), view)
+        widget.setCurrentMapCanvas(view.mapCanvases()[1])
+        self.assertFalse(frame.selectionTimer.isActive())
+        self.assertEqual([(c.styleSheet(), c.geometry()) for c in canvases], before)
+
+        widget.setCurrentMapView(view)
 
         view.setHighlighted(timeout=0)
         QApplication.processEvents()
         self.assertIn('solid red', frame.styleSheet())
-        self.assertEqual(other_frame.styleSheet(), normal)
+        self.assertEqual(other_frame.styleSheet(), inactive)
         self.assertEqual([(c.styleSheet(), c.geometry()) for c in canvases], before)
 
         view.setHighlighted(False)
@@ -434,8 +527,24 @@ class TestMapVisualization(EOTSVTestCase):
 
         expired = QSignalSpy(view.mHighlightTimer.timeout)
         view.setHighlighted(timeout=10)
+        view.setHighlighted(timeout=0)
+        self.assertFalse(view.mHighlightTimer.isActive())
+        widget.setCurrentMapView(other)
+        self.assertIn('solid red', frame.styleSheet())
+        view.setHighlighted(timeout=10)
         self.assertTrue(expired.wait(1000))
-        self.assertEqual(frame.styleSheet(), normal)
+        self.assertEqual(frame.styleSheet(), inactive)
+        self.assertEqual(other_frame.styleSheet(), normal)
+        view.setVisibility(False)
+        view.setHighlighted(timeout=0)
+        widget.setMapsPerMapView(1, 1)
+        frame = view.mapCanvases()[0].parentWidget()
+        self.assertTrue(frame.isHidden())
+        view.setVisibility(True)
+        self.assertTrue(frame.isVisible())
+        self.assertIn('solid red', frame.styleSheet())
+        view.setHighlighted(False)
+        self.assertEqual(frame.styleSheet(), inactive)
 
     def test_map_canvas_spacing(self):
         widget = MapWidget()
@@ -508,7 +617,7 @@ class TestMapVisualization(EOTSVTestCase):
         second_group = widget.mapViewCanvases(second)[0].parentWidget()
         self.assertTrue(all(c.parentWidget() is second_group for c in widget.mapViewCanvases(second)))
         self.assertLess(first_group.geometry().bottom(), second_group.y())
-        self.assertGreater(second_group.frameWidth(), 0)
+        self.assertEqual(first_group.frameWidth(), 0)
         second.setVisibility(False)
         check_grid()
         self.assertFalse(second_group.isVisible())

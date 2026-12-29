@@ -25,8 +25,11 @@ For a fixed size, clear :guilabel:`Fit maps to available space` and enter the
 width in pixels. Clear :guilabel:`Keep aspect ratio` to enter the height
 independently. Click :guilabel:`Apply` to use these dimensions for each map.
 
-Clear :guilabel:`Show map view titles` to hide the vertical titles to the left
-of all map views. The change takes effect immediately and is saved with the project.
+Use :guilabel:`View titles` to choose :guilabel:`Always`, :guilabel:`Multiple views only`
+or :guilabel:`Never`. The middle option shows titles when the project contains
+more than one map view, even if a view is temporarily hidden. Use :guilabel:`Position`
+to place titles vertically on the left or horizontally across the top.
+Both settings take effect immediately and are saved with the project.
 
 You can also set the coordinate reference system (CRS), map background color
 and text style here.
@@ -82,6 +85,16 @@ and its observation date.
 Map Views
 =========
 
+Click a canvas, its title or a view in the dock to activate the map view.
+A border in the theme's highlight color marks the selected view for half a second.
+The |questionmark|
+button in the dock briefly turns the border red to help you locate the view.
+
+Double-click a title to rename the view. Right-click it for actions such as
+hiding the view or adding a layer. To reorder views, drag a title onto another
+view. The dock follows the new order, which is saved with the project.
+Hover over a shortened title to read its full name.
+
 A map view controls how the raster and vector data is visualized along the
 observation dates. Images linked to the same sensor are visualized
 with the same band combination and contrast settings. This means, optimizing the
@@ -95,7 +108,6 @@ time series, as additional raster or vector layers.
   Remove a map view with the |mActionRemoveMapView| button.
 * In case the Map View does not refresh correctly, you can 'force' the refresh using the |mActionRefresh| button (which will also apply all the render settings).
 * Access the settings for individual Map Views by clicking in the mapview |mapviewbutton|
-* You can use the |questionmark| button to highlight the current Map View selected in the dropdown menu (respective image chips will show red margin for a few seconds).
 
 
 For every Map View you can alter the following settings:

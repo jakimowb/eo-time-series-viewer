@@ -1306,6 +1306,8 @@ class MapCanvas(QgsMapCanvas):
 
     def mousePressEvent(self, event: QMouseEvent):
         self.setProperty(KEY_LAST_CLICKED, time.time())
+        # Activate this view before map tools request the current canvas.
+        self.sigCanvasClicked.emit(event)
         bLeft: bool = event.button() == Qt.MouseButton.LeftButton
         bRight: bool = event.button() == Qt.MouseButton.RightButton
 
@@ -1341,7 +1343,6 @@ class MapCanvas(QgsMapCanvas):
             pointXY = ms.mapToPixel().toMapCoordinates(pos.x(), pos.y())
             spatialPoint = SpatialPoint(ms.destinationCrs(), pointXY)
             self.setCrosshairPosition(spatialPoint)
-        self.sigCanvasClicked.emit(event)
 
     def addLayers2QGIS(self, mapLayers):
         import qgis.utils

@@ -628,17 +628,33 @@ QToolBox::tab:selected { /* italicize selected tabs */
           </property>
          </widget>
         </item>
-        <item row="10" column="0" colspan="2">
-         <widget class="QCheckBox" name="checkBoxShowMapViewTitles">
+        <item row="10" column="0">
+         <widget class="QLabel" name="labelTitleVisibility">
           <property name="text">
-           <string>Show map view titles</string>
+           <string>View titles</string>
           </property>
-          <property name="checked">
-           <bool>true</bool>
+          <property name="buddy">
+           <cstring>comboTitleVisibility</cstring>
+          </property>
+         </widget>
+        </item>
+        <item row="10" column="1">
+         <widget class="QComboBox" name="comboTitleVisibility"/>
+        </item>
+        <item row="11" column="0">
+         <widget class="QLabel" name="labelTitlePosition">
+          <property name="text">
+           <string>Position</string>
+          </property>
+          <property name="buddy">
+           <cstring>comboTitlePosition</cstring>
           </property>
          </widget>
         </item>
         <item row="11" column="1">
+         <widget class="QComboBox" name="comboTitlePosition"/>
+        </item>
+        <item row="12" column="1">
          <spacer name="verticalSpacer">
           <property name="orientation">
            <enum>Qt::Orientation::Vertical</enum>
