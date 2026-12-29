@@ -77,6 +77,8 @@ CI=True QT_QPA_PLATFORM=offscreen PYQTGRAPH_QT_LIB=PyQt6 QGIS_CONTINUOUS_INTEGRA
   `EOTSVTestCase` in `eotimeseriesviewer/tests.py` and `tests/`. Use unittest assertions, including
   `self.assertRaises(...)` for invalid input. Use `taskManagerProcessEvents()` when waiting for tasks.
   Close a created viewer in `finally` so it is gone before `EOTSVTestCase.tearDown()` checks the singleton.
+- In unit tests, use `self.createTestOutputDirectory()` instead of `tempfile.TemporaryDirectory()`.
+  The helper returns a `Path`. Use `cleanup=True` when the test requires an empty directory.
 - For broader runs, `scripts/runtests.sh` sets headless CI flags and clears `test-outputs/` and `test-reports/`.
   Use direct pytest commands to preserve existing outputs. Check skipped tests before claiming GUI coverage.
 - Run `python -m flake8` on changed Python files in the activated environment and `git diff --check`.

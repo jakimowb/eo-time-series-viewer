@@ -5,6 +5,15 @@ hide-toc: false
 
 # Changelog
 
+## EOTSV 2.5 (2026-12-30)
+
+* updated to QGIS 4.2+ API
+* map canvas size now automatically fits to the current widget space for map views
+* updates to Spectral Library Viewer
+* raster layer properties show tab for quick selection of band and pre-defined band combinations
+* spectral indices are now calculated using the spyndex package (Awesome Spectral Indices, Montero 2023)
+*
+
 ## EOTSV 2.4 (2026-02-13)
 
 * update logo HU-Berlin
@@ -23,13 +32,13 @@ hide-toc: false
 
 ## EOTSV 2.3 (2025-11-09)
 
-* revision of TimeSeries model. Source images are now loaded and removed much faster (
-  issues [27]https://github.com/jakimowb/eo-time-series-viewer/issues/27
+* revision of TimeSeries model. Source images are now loaded and removed much faster
+  (issues [27]https://github.com/jakimowb/eo-time-series-viewer/issues/27
   and [29](https://github.com/jakimowb/eo-time-series-viewer/issues/29))
 * the default style of profile candidates can be set in the EOTSV settings
 * plot styles activate antialias by default
-* fixed loading of Sentinel-2 images and other datasets with sublayers (
-  issue [46](https://github.com/jakimowb/eo-time-series-viewer/issues/46))
+* fixed loading of Sentinel-2 images and other datasets with sublayers
+  (issue [46](https://github.com/jakimowb/eo-time-series-viewer/issues/46))
 * EOTSV loads Tanager \*.h5 files
 
 ## EOTSV 2.2 (2025-09-25)

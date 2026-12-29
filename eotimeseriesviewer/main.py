@@ -809,8 +809,6 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         if not isinstance(doc, QDomDocument):
             return False
 
-        # sender = self.sender()
-
         root = doc.documentElement()
         node = root.firstChildElement('EOTSV')
 

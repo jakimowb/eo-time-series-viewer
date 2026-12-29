@@ -20,17 +20,20 @@ import os.path
 import random
 import unittest
 from typing import List, Optional
+from unittest.mock import patch
+
+from qgis.PyQt.QtCore import QSize
+from qgis.PyQt.QtWidgets import QMessageBox
+from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsProject, QgsVectorLayer
+from qgis.gui import QgsMapCanvas
 
 from eotimeseriesviewer import initAll
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.mapvisualization import MapView, MapWidget
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialExtent
-from eotimeseriesviewer.tests import EOTSVTestCase, start_app
+from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSource
 from example import examplePoints
-from qgis.PyQt.QtCore import QSize
-from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsProject, QgsVectorLayer
-from qgis.gui import QgsMapCanvas
 
 start_app()
 initAll()
@@ -114,6 +117,57 @@ class TestProjectIO(EOTSVTestCase):
         else:
             self.assertEqual(a, b,
                              msg=f'{prefix}:\n\tUnequal elements: {a} vs. {b}'.strip())
+
+    def test_restore_viewer_settings(self):
+        project = QgsProject()
+        directory = self.createTestOutputDirectory()
+        with patch.object(QgsProject, 'instance', return_value=project):
+            viewer = EOTimeSeriesViewer()
+            try:
+                widget = viewer.mapWidget()
+                viewer.createMapView('True color')
+                viewer.addTimeSeriesImages(sorted(TestObjects.exampleImagePaths())[:3], loadAsync=False)
+                viewer.createMapView('Infrared')
+                widget.setMapsPerMapView(2, 1)
+                widget.setMapSize(QSize(160, 120))
+                widget.setMapViewTitlesVisible(False)
+                viewer.setCurrentDate(viewer.timeSeries()[1])
+                viewer.timeSeries()[2][0].setIsVisible(False)
+                viewer.temporalProfileDock().hide()
+                expected_date = widget.currentDate().dtg()
+                expected_series = viewer.timeSeries().asMap()
+
+                for extension in ('qgs', 'qgz'):
+                    path = (directory / f'viewer.{extension}').as_posix()
+                    self.assertTrue(project.write(path), project.error())
+
+                    for method in ('reloadProject', 'onReadProject'):
+                        with self.subTest(extension=extension, method=method):
+                            viewer.setCurrentDate(viewer.timeSeries()[0])
+                            viewer.clearTimeSeries()
+                            widget.removeAllMapViews()
+                            widget.setMapsPerMapView(1, 1)
+                            widget.setMapSize(QSize(200, 200), auto=True)
+                            widget.setMapViewTitlesVisible(True)
+                            viewer.temporalProfileDock().show()
+
+                            with patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.Yes):
+                                if method == 'reloadProject':
+                                    viewer.reloadProject()
+                                else:
+                                    # QgsProject.readProject delivers the saved DOM to onReadProject.
+                                    self.assertTrue(project.read(path), project.error())
+
+                            self.assertEqual(viewer.timeSeries().asMap(), expected_series)
+                            self.assertEqual(widget.currentDate().dtg(), expected_date)
+                            self.assertEqual([v.title() for v in viewer.mapViews()], ['True color', 'Infrared'])
+                            self.assertEqual(widget.mapsPerMapView(), (2, 1))
+                            self.assertFalse(widget.autoMapSize())
+                            self.assertEqual(widget.mapSize(), QSize(160, 120))
+                            self.assertFalse(widget.mapViewTitlesVisible())
+                            self.assertTrue(viewer.temporalProfileDock().isHidden())
+            finally:
+                viewer.close()
 
     def test_project_connections(self):
         viewer = EOTimeSeriesViewer()
