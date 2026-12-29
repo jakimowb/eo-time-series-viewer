@@ -499,17 +499,19 @@ class TimeSeries(QAbstractItemModel):
         """
         Sets the visibility of a list of TimeSeriesSources
         """
-        for i, tsd in enumerate(sources):
+        for tsd in sources:
             if isinstance(tsd, TimeSeriesDate):
                 for tss in tsd:
                     tss.setIsVisible(b)
+                parent = self.tsdToIdx(tsd)
+                if parent.isValid() and len(tsd):
+                    self.dataChanged.emit(self.index(0, 0, parent), self.index(len(tsd) - 1, 0, parent),
+                                          [Qt.ItemDataRole.CheckStateRole])
             elif isinstance(tsd, TimeSeriesSource):
                 tsd.setIsVisible(b)
             elif isinstance(tsd, str):
                 if s := self.mTSS.get(tsd):
                     s.setIsVisible(b)
-            # idx0 = self.tsdToIdx(tsd)
-            # idx1 = self.tsdToIdx(tsd)
 
         idx0 = self.index(0, 0)
         idx1 = self.index(self.rowCount() - 1, 0)

@@ -14,7 +14,7 @@ from osgeo import gdal
 from qgis.PyQt.QtCore import QAbstractItemModel, QDateTime, QMimeData, QPointF, \
     QPersistentModelIndex, QSortFilterProxyModel, Qt, QThread, QUrl
 from qgis.PyQt.QtGui import QDropEvent
-from qgis.PyQt.QtTest import QSignalSpy
+from qgis.PyQt.QtTest import QSignalSpy, QTest
 from qgis.PyQt.QtWidgets import QTreeView
 from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsDateTimeRange, QgsMimeDataUtils, \
     QgsProject, QgsRasterLayer, QgsRectangle, QgsVector
@@ -29,6 +29,7 @@ from eotimeseriesviewer.qgispluginsupport.qps.subdatasets import subLayerDetails
 from eotimeseriesviewer.qgispluginsupport.qps.utils import file_search, SpatialExtent
 from eotimeseriesviewer.sensors import registerDataProvider, sensorID, sensorIDtoProperties, SensorInstrument, \
     SensorMatching, SensorMockupDataProvider
+from eotimeseriesviewer.sensorvisualization import SensorDockUI, SensorTableModel
 from eotimeseriesviewer.tasks import EOTSVTask
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects, EOTSV_TIMESERIES_JSON
 from eotimeseriesviewer.timeseries.source import SourceLoadingContext, TimeSeriesDate, TimeSeriesSource
@@ -829,6 +830,88 @@ class TestTimeSeries(EOTSVTestCase):
         # s = dp2.capabilities()
         dp2.capabilities()
         self.assertEqual(nb, dp2.bandCount())
+
+    def test_sensor_date_visibility(self):
+        ts = TestObjects.createTimeSeries()
+        dock = SensorDockUI()
+        self.addCleanup(dock.close)
+        dock.setTimeSeries(ts)
+        table = dock.sensorView
+        proxy = table.model()
+        proxy.sort(SensorTableModel.cName, Qt.SortOrder.DescendingOrder)
+        index = proxy.index(0, SensorTableModel.cName)
+        sensor = index.data(Qt.ItemDataRole.UserRole)
+        dates = ts.tsds(sensor=sensor)
+        others = [date for date in ts if date.sensor() != sensor]
+        self.assertGreater(len(dates), 1)
+        self.assertTrue(others)
+        role = Qt.ItemDataRole.CheckStateRole
+        self.assertEqual(index.data(role), Qt.CheckState.Checked)
+        self.assertIsNone(proxy.index(0, SensorTableModel.cBands).data(role))
+        self.assertTrue(index.flags() & Qt.ItemFlag.ItemIsEditable)
+
+        visibility = QSignalSpy(ts.sigVisibilityChanged)
+        table.setCurrentIndex(index)
+        QTest.keyClick(table, Qt.Key.Key_Space)
+        self.assertEqual(len(visibility), 1)
+        self.assertEqual(index.data(role), Qt.CheckState.Unchecked)
+        self.assertEqual(ts.visibleTSDs(), sorted(others))
+        self.assertTrue(all(not source.isVisible() for date in dates for source in date))
+
+        changes = QSignalSpy(proxy.dataChanged)
+        self.assertTrue(ts.setData(ts.tsdToIdx(dates[0]), Qt.CheckState.Checked, role))
+        self.assertGreater(len(changes), 0)
+        self.assertEqual(index.data(role), Qt.CheckState.PartiallyChecked)
+        QTest.keyClick(table, Qt.Key.Key_Space)
+        self.assertEqual(index.data(role), Qt.CheckState.Checked)
+        self.assertEqual(ts.visibleTSDs(), sorted(ts))
+
+        # A single hidden tile must also produce a partial check.
+        tile = dates[0][0].asMap()
+        tile[TimeSeriesSource.MKeySource] = 'additional tile'
+        tile[TimeSeriesSource.MKeyIsVisible] = False
+        ts.addSources([tile])
+        self.assertEqual(index.data(role), Qt.CheckState.PartiallyChecked)
+        self.assertTrue(proxy.setData(index, Qt.CheckState.Checked, role))
+        self.assertTrue(all(source.isVisible() for source in ts.sources()))
+
+    def test_sensor_visibility_in_viewer(self):
+        viewer = EOTimeSeriesViewer()
+        try:
+            viewer.loadExampleTimeSeries(loadAsync=False)
+            widget = viewer.mapWidget()
+            ts = viewer.timeSeries()
+            model = viewer.ui.dockSensors.mSensorModel
+            role = Qt.ItemDataRole.CheckStateRole
+            sensor = widget.currentDate().sensor()
+            self.assertTrue(model.setData(model.getIndexFromSensor(sensor), Qt.CheckState.Unchecked, role))
+            self.assertTrue(widget.visibleTSDs())
+            self.assertTrue(all(date.sensor() != sensor for date in widget.visibleTSDs()))
+            self.assertEqual(widget.timeSlider().maximum(), len(ts.visibleTSDs()) - 1)
+            self.assertEqual(widget.sliderDate(), widget.currentDate())
+            widget.moveToFirstTSD()
+            self.assertEqual(widget.currentDate(), ts.visibleTSDs()[0])
+            widget.moveToLastTSD()
+            self.assertEqual(widget.currentDate(), ts.visibleTSDs()[-1])
+            self.assertFalse(widget.actionForward.isEnabled())
+
+            for other in ts.sensors():
+                if other != sensor:
+                    self.assertTrue(model.setData(model.getIndexFromSensor(other), Qt.CheckState.Unchecked, role))
+            self.assertFalse(widget.visibleTSDs())
+            self.assertFalse(widget.timeSlider().isEnabled())
+            viewer.fromMap(viewer.asMap())
+            self.assertFalse(ts.visibleTSDs())
+            self.assertFalse(widget.visibleTSDs())
+
+            index = model.getIndexFromSensor(ts[0].sensor())
+            self.assertEqual(index.data(role), Qt.CheckState.Unchecked)
+            self.assertTrue(model.setData(index, Qt.CheckState.Checked, role))
+            self.assertTrue(widget.timeSlider().isEnabled())
+            self.assertTrue(widget.visibleTSDs())
+            self.assertEqual(widget.sliderDate(), widget.currentDate())
+        finally:
+            viewer.close()
 
     def test_sensors(self):
 

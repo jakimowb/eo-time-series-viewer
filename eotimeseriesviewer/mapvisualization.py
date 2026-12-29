@@ -2085,22 +2085,20 @@ class MapWidget(QFrame):
             raise TypeError('Expected a TimeSeries or None')
 
         if isinstance(self.mTimeSeries, TimeSeries):
-            self.mTimeSeries.sigVisibilityChanged.disconnect(self._updateCanvasDates)
-            self.mTimeSeries.sigTimeSeriesDatesRemoved.disconnect(self._updateCanvasDates)
+            self.mTimeSeries.sigVisibilityChanged.disconnect(self._onVisibilityChanged)
+            self.mTimeSeries.sigTimeSeriesDatesRemoved.disconnect(self._onVisibilityChanged)
             self.mTimeSeries.sigTimeSeriesDatesAdded.disconnect(self._updateSliderRange)
-            self.mTimeSeries.sigTimeSeriesDatesRemoved.disconnect(self._updateSliderRange)
-            self.mTimeSeries.sigFindOverlapTaskFinished.disconnect(self._updateCanvasDates)
+            self.mTimeSeries.sigFindOverlapTaskFinished.disconnect(self._onVisibilityChanged)
             self.mTimeSeries.sigSensorNameChanged.disconnect(self._updateCanvasAppearance)
             self.mTimeSeries.sigSensorAdded.disconnect(self.addSensor)
             self.mTimeSeries.sigSensorRemoved.disconnect(self.removeSensor)
 
         self.mTimeSeries = ts
         if isinstance(self.mTimeSeries, TimeSeries):
-            self.mTimeSeries.sigVisibilityChanged.connect(self._updateCanvasDates)
-            self.mTimeSeries.sigTimeSeriesDatesRemoved.connect(self._updateCanvasDates)
-            self.mTimeSeries.sigFindOverlapTaskFinished.connect(self._updateCanvasDates)
+            self.mTimeSeries.sigVisibilityChanged.connect(self._onVisibilityChanged)
+            self.mTimeSeries.sigTimeSeriesDatesRemoved.connect(self._onVisibilityChanged)
+            self.mTimeSeries.sigFindOverlapTaskFinished.connect(self._onVisibilityChanged)
             self.mTimeSeries.sigTimeSeriesDatesAdded.connect(self._updateSliderRange)
-            self.mTimeSeries.sigTimeSeriesDatesRemoved.connect(self._updateSliderRange)
             self.mTimeSeries.sigSensorNameChanged.connect(self._updateCanvasAppearance)
             self.mTimeSeries.sigSensorAdded.connect(self.addSensor)
             self.mTimeSeries.sigSensorRemoved.connect(self.removeSensor)
@@ -2136,13 +2134,19 @@ class MapWidget(QFrame):
             self.setCurrentDate(self.timeSeries().tsds(sort=True)[0])
             self.mTimeSeries.sigTimeSeriesDatesAdded.disconnect(self.onSetInitialCurrentDate)
 
+    def _onVisibilityChanged(self):
+        self._updateCanvasDates()
+        self._updateSliderRange()
+
     def _updateSliderRange(self):
 
         slider = self.timeSlider()
         if not isinstance(slider, QSlider):
             raise TypeError(f'Expected slider to be QSlider, got {type(slider).__name__}')
-        n = len(self.timeSeries())
-        slider.setRange(0, n - 1)
+        dates = self.timeSeries().visibleTSDs()
+        n = len(dates)
+        with SignalBlocker(slider):
+            slider.setRange(0, max(0, n - 1))
         slider.setEnabled(n > 0)
 
         if n > 10:
@@ -2154,42 +2158,34 @@ class MapWidget(QFrame):
 
         slider.setPageStep(pageStep)
 
-        if False and n > 0:
-            tsd = self.currentDate()
-            if isinstance(tsd, TimeSeriesDate) and tsd in self.timeSeries():
-                i = self.timeSeries()[:].index(tsd)
-                slider.setValue(i + 1)
-        self._updateSliderDate()
-        self._updateSliderCss()
+        self._updateDateNavigation(dates)
 
-    # def resizeEvent(self, *args, **kwds):
-    #    super().resizeEvent(*args, **kwds)
-    #    self._updateSliderCss()
+    def _updateDateNavigation(self, dates: List[TimeSeriesDate]):
+        i = closest_index(self.mCurrentDate, dates) if self.mCurrentDate is not None else None
+        if i is not None:
+            with SignalBlocker(self.mTimeSlider):
+                self.mTimeSlider.setValue(i)
+            if self.mCurrentDate != dates[i]:
+                self.mCurrentDate = dates[i]
+                self.sigCurrentDateChanged.emit(self.mCurrentDate)
 
-    def _updateSliderCss(self):
-        visible_dates = self.visibleTSDs()
-        dateS = self.sliderDate()
-        # css = self.mTimeSlider.styleSheet()
+        for action in [self.actionForward, self.actionForwardFast, self.actionLastDate]:
+            action.setEnabled(i is not None and i < len(dates) - 1)
+        for action in [self.actionBackward, self.actionBackwardFast, self.actionFirstDate]:
+            action.setEnabled(i is not None and i > 0)
+        self._updateSliderDate(dates[i] if i is not None else None)
+        self._updateSliderCss(dates)
 
+    def _updateSliderCss(self, dates: List[TimeSeriesDate]):
+        visible_dates = [date for date in self.visibleTSDs() if date.checkState() != Qt.CheckState.Unchecked]
         px_width = self.mTimeSlider.width()
-        # n = len(self.timeSeries())
-        if self.mTimeSlider.maximum() <= 0 or len(visible_dates) == 0 or not isinstance(dateS, TimeSeriesDate):
+        if self.mTimeSlider.maximum() <= 0 or not visible_dates:
             px_start_left = 0
             px_start_right = 0
         else:
-            sorted_tsds = self.timeSeries().tsds(sort=True)
-            # iS = sorted_tsds.index(dateS)
-            i0 = sorted_tsds.index(visible_dates[0])
-            i1 = sorted_tsds.index(visible_dates[-1])
-            # iS = self.timeSeries().mTSDs.index(dateS)
-            # i0 = self.timeSeries().mTSDs.index(visible_dates[0])
-            # i1 = self.timeSeries().mTSDs.index(visible_dates[-1])
-
             px_per_date = px_width / self.mTimeSlider.maximum()
-            # px_dateS = int(self.mTimeSlider.value() * px_per_date)
-            px_start_left = int(i0 * px_per_date)
-            px_start_right = px_width - int(i1 * px_per_date)
-        # handle_width = 12 if n < 1 else max(12, int(px_width * (len(visible_dates) / n)))
+            px_start_left = int(dates.index(visible_dates[0]) * px_per_date)
+            px_start_right = px_width - int(dates.index(visible_dates[-1]) * px_per_date)
         css = """
 QSlider::groove:horizontal {{
     border: 1px solid #999999;
@@ -2229,10 +2225,9 @@ QSlider::add-page {{
         self.mTimeSlider.setStyleSheet(css)
 
     def onSliderMoved(self, value: int):
-        self._updateSliderDate(value)
+        self._updateSliderDate(self.sliderDate(value))
 
-    def _updateSliderDate(self, i=None):
-        tsd = self.sliderDate(i)
+    def _updateSliderDate(self, tsd: Optional[TimeSeriesDate]):
         if isinstance(tsd, TimeSeriesDate):
             dtgString = ImageDateUtils.shortISODateString(tsd.dtg())
             self.tbSliderDate.setText('{}({:03})'.format(dtgString, tsd.doy()))
@@ -2442,18 +2437,12 @@ QSlider::add-page {{
             self.setCurrentDate(visibleAll[i])
 
     def moveToFirstTSD(self):
-        for tsd in self.timeSeries().tsds(sort=True):
-            if tsd.checkState():
-                self.setCurrentDate(tsd)
-                return
-        # s = ""
+        if dates := self.timeSeries().visibleTSDs():
+            self.setCurrentDate(dates[0])
 
     def moveToLastTSD(self):
-        for tsd in reversed(self.timeSeries().tsds(sort=True)):
-            if tsd.checkState():
-                self.setCurrentDate(tsd)
-                return
-        # s = ""
+        if dates := self.timeSeries().visibleTSDs():
+            self.setCurrentDate(dates[-1])
 
     def setCurrentDate(self, tsd: Union[TimeSeriesDate, QDateTime],
                        mode: str = 'center') -> TimeSeriesDate:
@@ -2471,41 +2460,19 @@ QSlider::add-page {{
 
         if not isinstance(tsd, TimeSeriesDate):
             raise TypeError(f'Expected tsd to be TimeSeriesDate, got {type(tsd).__name__}')
-        b = tsd != self.mCurrentDate or mode != self.mCurrentDateMode \
+        dates = self.timeSeries().visibleTSDs()
+        if dates and tsd.checkState() == Qt.CheckState.Unchecked:
+            tsd = dates[closest_index(tsd, dates)]
+        changed = tsd != self.mCurrentDate or mode != self.mCurrentDateMode \
             or (len(self.mapCanvases()) > 0 and self.mapCanvases()[0].tsd() is None)
 
         self.mCurrentDate = tsd
         self.mCurrentDateMode = mode
-
-        visible_dates = self.timeSeries().visibleTSDs()
-
-        if b:
+        if changed:
             self._updateCanvasDates()
-            i = visible_dates.index(self.mCurrentDate)
-
-            if self.mTimeSlider.value() != i:
-                # with SignalBlocker(self.mTimeSlider) as blocker:
-                with SignalBlocker(self.mTimeSlider):
-                    self.mTimeSlider.setValue(i)
-
+        self._updateDateNavigation(dates)
+        if changed:
             self.sigCurrentDateChanged.emit(self.mCurrentDate)
-
-        if isinstance(self.currentDate(), TimeSeriesDate):
-            i = visible_dates.index(self.currentDate())
-            canForward = i < len(self.mTimeSeries) - 1
-            canBackward = i > 0
-        else:
-            canForward = canBackward = False
-
-        for a in [self.actionForward, self.actionForwardFast, self.actionLastDate]:
-            a.setEnabled(canForward)
-
-        for a in [self.actionBackward, self.actionBackwardFast, self.actionFirstDate]:
-            a.setEnabled(canBackward)
-        self._updateSliderCss()
-
-        # update slider CSS
-        # set CSS
         return self.mCurrentDate
 
     def timeSlider(self) -> QSlider:
@@ -2807,7 +2774,8 @@ QSlider::add-page {{
             self.mCurrentMapCanvas = canvases[min(position, len(canvases) - 1)]
             self.mCurrentMapCanvas.setProperty(KEY_LAST_CLICKED, time.time())
         self._updateCanvasDates()
-        self._updateSliderCss()
+        if self.timeSeries() is not None:
+            self._updateSliderCss(self.timeSeries().visibleTSDs())
         self.mGridFrame.show()
         self.mMapRefreshTimer.start()
 

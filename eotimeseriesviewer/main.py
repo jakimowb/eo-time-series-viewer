@@ -1814,7 +1814,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
                     tsd = self.timeSeries().findDate(lastDate)
                 else:
                     tsd = self.timeSeries()[0]
-                self.setCurrentDate(tsd)
+                self.setCurrentDate(tsd, show_if_hidden=False)
 
                 if len(self.mapViews()) == 0:
                     self.createMapView()

@@ -80,9 +80,20 @@ class SensorTableModel(QAbstractTableModel):
         self.TS.sigSensorRemoved.connect(self.removeSensor)
         self.TS.sigTimeSeriesDatesAdded.connect(self.onTimeSeriesSourceChanges)
         self.TS.sigTimeSeriesDatesRemoved.connect(self.onTimeSeriesSourceChanges)
+        self.TS.dataChanged.connect(self.onDateDataChanged)
         self.mSensors = []
         for s in self.TS.sensors():
             self.addSensor(s)
+
+    def onDateDataChanged(self, first: QModelIndex, last: QModelIndex, roles: list):
+        # Source edits also notify their parent date. Ignore child rows and map highlighting.
+        if first.parent().isValid() or (roles and Qt.ItemDataRole.CheckStateRole not in roles):
+            return
+        if first.row() == last.row() and first.isValid():
+            self.updateSensor(first.internalPointer().sensor())
+        elif self.mSensors:
+            self.dataChanged.emit(self.index(0, self.cName), self.index(len(self.mSensors) - 1, self.cName),
+                                  [Qt.ItemDataRole.CheckStateRole])
 
     def onTimeSeriesSourceChanges(self, timeSeriesDates: list):
         """
@@ -118,7 +129,7 @@ class SensorTableModel(QAbstractTableModel):
             raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         if sensor in self.mSensors:
             tl = self.getIndexFromSensor(sensor)
-            br = self.createIndex(tl.row(), self.columnCount() - 1)
+            br = self.index(tl.row(), self.columnCount() - 1)
             self.dataChanged.emit(tl, br)
 
     def removeSensor(self, sensor: SensorInstrument):
@@ -145,7 +156,7 @@ class SensorTableModel(QAbstractTableModel):
         self.endRemoveRows()
 
     def getIndexFromSensor(self, sensor) -> QModelIndex:
-        return self.createIndex(self.mSensors.index(sensor), 0)
+        return self.index(self.mSensors.index(sensor), self.cName)
 
     def getSensorFromIndex(self, index) -> Optional[SensorInstrument]:
         if index.isValid():
@@ -196,9 +207,17 @@ class SensorTableModel(QAbstractTableModel):
                     if sensor.wlu is not None:
                         value += '[{}]'.format(sensor.wlu)
 
-        elif role == Qt.ItemDataRole.CheckStateRole:
-            if c == self.cName:
-                value = None
+        elif role == Qt.ItemDataRole.CheckStateRole and c == self.cName:
+            visible = (source.isVisible() for date in self.TS.tsds(sensor=sensor) for source in date)
+            first = next(visible, None)
+            if first is None:
+                return None
+            if any(state != first for state in visible):
+                return Qt.CheckState.PartiallyChecked
+            return Qt.CheckState.Checked if first else Qt.CheckState.Unchecked
+
+        elif role == Qt.ItemDataRole.ToolTipRole and c == self.cName:
+            return self.tr('Show or hide all dates for this sensor. Double-click the name to rename it.')
 
         elif role == Qt.ItemDataRole.UserRole:
             value = sensor
@@ -207,13 +226,24 @@ class SensorTableModel(QAbstractTableModel):
 
     def setData(self, index, value, role=None):
         if role is None or not index.isValid():
-            return None
+            return False
 
         c = index.column()
 
         sensor = self.getSensorFromIndex(index)
         if not isinstance(sensor, SensorInstrument):
             raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
+        if role == Qt.ItemDataRole.CheckStateRole and c == self.cName:
+            try:
+                state = Qt.CheckState(value)
+            except (TypeError, ValueError):
+                return False
+            dates = self.TS.tsds(sensor=sensor)
+            if state == Qt.CheckState.PartiallyChecked or not dates:
+                return False
+            self.TS.setSourceVisibility(dates, state == Qt.CheckState.Checked)
+            return True
+
         b = False
         if role == Qt.ItemDataRole.EditRole and c == self.cName:
             if len(value) == 0:  # do not accept empty strings

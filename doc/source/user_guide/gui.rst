@@ -199,10 +199,10 @@ A detailed overview on the map visualization options is described in :ref:`here 
 Sensors / Products Panel
 ========================
 
-This panel show details on the *sensors* or *image product* types the time series
-consists of, e.g. the number of bands and the spatial resolution.
-
-For better handling, the *sensor names* can be changed.
+This panel lists the sensors and image products in the time series.
+Use the checkbox beside a sensor name to show or hide all its observation dates
+on the maps. A partial check means that some dates or individual images are
+hidden. Click a partially checked box to show them all.
 
 .. figure:: /img/sensor_panel.gif
 
