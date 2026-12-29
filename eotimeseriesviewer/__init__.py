@@ -50,10 +50,8 @@ PATH_CHANGELOG = DIR_REPO / 'CHANGELOG.md'
 PATH_CONTRIBUTORS = DIR_REPO / 'CONTRIBUTORS.md'
 PATH_ABOUT = DIR_REPO / 'ABOUT.md'
 
-DIR_QGIS_IMAGES = DIR_REPO / ''
-DIR_QGIS_RESOURCES = DIR_REPO / 'qgisresources'
-URL_QGIS_RESOURCES = (r'https://github.com/EnMAP-Box/qgispluginsupport/releases/download/qgisresources.zip_2025-11-07/'
-                      r'qgisresources.zip')
+
+# DIR_QGIS_IMAGES = DIR_REPO / ''
 
 
 def debugLog(msg: str = '', skip_prefix: bool = False):
