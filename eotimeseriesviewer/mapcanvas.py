@@ -31,7 +31,7 @@ from threading import Lock
 from typing import Dict, List, Optional, Union, Any
 
 import qgis.utils
-from qgis.PyQt.QtCore import (pyqtSignal, QDateTime, QDir, QMimeData, QObject, QPoint, QPointF, QRect, QRectF, QSize,
+from qgis.PyQt.QtCore import (pyqtSignal, QDateTime, QDir, QMimeData, QObject, QPoint, QPointF, QRect, QRectF,
                               Qt, QTime, QTimer)
 from qgis.PyQt.QtGui import QColor, QFont, QIcon, QMouseEvent
 from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QMenu, QSizePolicy, QStyle, QStyleOptionProgressBar
@@ -461,15 +461,26 @@ class MapCanvas(QgsMapCanvas):
 
         self.mSourcesInLoading: Dict[str, datetime.datetime] = dict()
 
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         bg = EOTSVSettingsManager.settings().mapBackgroundColor
         self.setCanvasColor(bg)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.DefaultContextMenu)
 
+        self.mResizing = False
         self.extentsChanged.connect(self.onExtentsChanged)
 
+    def resizeEvent(self, event):
+        # A layout change adjusts each viewport independently. Broadcasting its
+        # fitted extent to the other canvases would compound aspect ratio changes.
+        self.mResizing = True
+        try:
+            super().resizeEvent(event)
+        finally:
+            self.mResizing = False
+
     def onExtentsChanged(self):
-        self.sigSpatialExtentChanged.emit(self.spatialExtent())
+        if not self.mResizing:
+            self.sigSpatialExtentChanged.emit(self.spatialExtent())
         # self.destinationCrsChanged.connect(lambda: self.sigDestinationCrsChanged.emit(self.crs()))
 
     def userInputWidget(self) -> QgsUserInputWidget:
@@ -607,16 +618,6 @@ class MapCanvas(QgsMapCanvas):
             raise TypeError(f'Expected center to be SpatialPoint, got {type(center).__name__}')
         center = center.toCrs(self.crs())
         self.setCenter(center)
-
-    def setFixedSize(self, size: QSize):
-        """
-        Changes the map-canvas size
-        :param size: QSize
-        """
-        if not isinstance(size, QSize):
-            raise TypeError(f'Expected size to be QSize, got {type(size).__name__}')
-        if self.size() != size:
-            super(MapCanvas, self).setFixedSize(size)
 
     def setCrs(self, crs: QgsCoordinateReferenceSystem):
         """

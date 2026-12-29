@@ -214,7 +214,7 @@ QToolBox::tab:selected { /* italicize selected tabs */
            <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
           </property>
           <property name="buddy">
-           <cstring>spinBoxMapSizeY</cstring>
+           <cstring>sbMapViewColumns</cstring>
           </property>
          </widget>
         </item>
@@ -334,6 +334,16 @@ QToolBox::tab:selected { /* italicize selected tabs */
           </item>
          </layout>
         </item>
+        <item row="1" column="0" colspan="2">
+         <widget class="QCheckBox" name="checkBoxAutoMapSize">
+          <property name="text">
+           <string>Fit maps to available space</string>
+          </property>
+          <property name="checked">
+           <bool>true</bool>
+          </property>
+         </widget>
+        </item>
         <item row="2" column="0">
          <widget class="QLabel" name="label_8">
           <property name="text">
@@ -343,7 +353,7 @@ QToolBox::tab:selected { /* italicize selected tabs */
            <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignVCenter</set>
           </property>
           <property name="buddy">
-           <cstring>spinBoxMapSizeY</cstring>
+           <cstring>spinBoxMapSizeX</cstring>
           </property>
          </widget>
         </item>
@@ -368,7 +378,7 @@ QToolBox::tab:selected { /* italicize selected tabs */
            </size>
           </property>
           <property name="toolTip">
-           <string>Max. length of an image chip on screen.</string>
+           <string>Width of each map in pixels.</string>
           </property>
           <property name="specialValueText">
            <string/>
@@ -455,7 +465,7 @@ QToolBox::tab:selected { /* italicize selected tabs */
            </sizepolicy>
           </property>
           <property name="text">
-           <string>keep ratio</string>
+           <string>Keep aspect ratio</string>
           </property>
           <property name="checked">
            <bool>true</bool>
@@ -728,22 +738,5 @@ QToolBox::tab:selected { /* italicize selected tabs */
   <include location="eotsv_resources.qrc"/>
   <include location="../../../QGIS/images/images.qrc"/>
  </resources>
- <connections>
-  <connection>
-   <sender>checkBoxKeepSubsetAspectRatio</sender>
-   <signal>toggled(bool)</signal>
-   <receiver>spinBoxMapSizeY</receiver>
-   <slot>setDisabled(bool)</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>192</x>
-     <y>144</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>68</x>
-     <y>144</y>
-    </hint>
-   </hints>
-  </connection>
- </connections>
+ <connections/>
 </ui>

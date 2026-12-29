@@ -38,9 +38,11 @@ from eotimeseriesviewer.sensors import SensorInstrument
 from eotimeseriesviewer.settings.settings import EOTSVSettingsManager
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects
 from eotimeseriesviewer.tests import FORCE_CUBE
+from eotimeseriesviewer.timeseries.timeseries import TimeSeries
 from example.Images import Img_2014_05_07_LC82270652014127LGN00_BOA
 from qgis.PyQt.QtCore import QSize
 from qgis.PyQt.QtGui import QColor
+from qgis.PyQt.QtTest import QSignalSpy
 from qgis.PyQt.QtWidgets import QApplication, QGridLayout, QLabel, QPushButton, QSpinBox, QWidget
 from qgis.PyQt.QtXml import QDomDocument, QDomNode
 from qgis.core import QgsFeatureRenderer, QgsHillshadeRenderer, QgsMultiBandColorRenderer, QgsPalettedRasterRenderer, \
@@ -335,6 +337,146 @@ class TestMapVisualization(EOTSVTestCase):
         self.assertEqual(d1, tsd.dtg())
         self.assertEqual(sigRange, (d0, d1))
 
+        ts.clear()
+
+    def test_map_view_highlight(self):
+        widget = MapWidget()
+        self.addCleanup(widget.close)
+        widget.setTimeSeries(TimeSeries())
+        widget.setMapsPerMapView(2, 2)
+        view = widget.addMapView(MapView())
+        other = widget.addMapView(MapView())
+        widget.resize(900, 600)
+        widget.show()
+        QApplication.processEvents()
+
+        frame = view.mapCanvases()[0].parentWidget()
+        other_frame = other.mapCanvases()[0].parentWidget()
+        normal = frame.styleSheet()
+        canvases = widget.mapCanvases()
+        before = [(c.styleSheet(), c.geometry()) for c in canvases]
+
+        view.setHighlighted(timeout=0)
+        QApplication.processEvents()
+        self.assertIn('solid red', frame.styleSheet())
+        self.assertEqual(other_frame.styleSheet(), normal)
+        self.assertEqual([(c.styleSheet(), c.geometry()) for c in canvases], before)
+
+        view.setHighlighted(False)
+        self.assertEqual(frame.styleSheet(), normal)
+
+        expired = QSignalSpy(view.mHighlightTimer.timeout)
+        view.setHighlighted(timeout=10)
+        self.assertTrue(expired.wait(1000))
+        self.assertEqual(frame.styleSheet(), normal)
+
+    def test_map_canvas_spacing(self):
+        widget = MapWidget()
+        self.addCleanup(widget.close)
+        widget.setTimeSeries(TimeSeries())
+        widget.setMapsPerMapView(2, 2)
+        widget.setMapSize(QSize(25, 25))
+        widget.addMapView(MapView())
+        widget.resize(900, 600)
+        widget.show()
+        QApplication.processEvents()
+
+        first, right, below, _ = [
+            canvas.viewport().geometry().translated(canvas.pos()) for canvas in widget.mapCanvases()
+        ]
+        self.assertEqual(right.left() - first.right() - 1, 1)
+        self.assertEqual(below.top() - first.bottom() - 1, 1)
+
+    def test_auto_map_size(self):
+        widget = MapWidget()
+        self.addCleanup(widget.close)
+        widget.setTimeSeries(TimeSeries())
+        widget.addMapView(MapView())
+        dock = MapViewDock()
+        self.addCleanup(dock.close)
+        dock.setMapWidget(widget)
+        self.assertTrue(dock.checkBoxAutoMapSize.isChecked())
+        self.assertFalse(dock.spinBoxMapSizeX.isEnabled())
+        self.assertFalse(dock.spinBoxMapSizeY.isEnabled())
+        dock.sbMapViewColumns.setValue(2)
+        dock.sbMapViewRows.setValue(2)
+        dock.btnApplySizeChanges.click()
+        widget.resize(900, 600)
+        widget.show()
+
+        def check_grid():
+            QApplication.processEvents()
+            frame = widget.gridFrame()
+            self.assertEqual(frame.width(), widget.contentsRect().width())
+            self.assertEqual(frame.y(), widget.contentsRect().top())
+            self.assertEqual(frame.geometry().bottom() + 1, widget.horizontalLayout.geometry().top())
+            visible = [c for c in widget.mapCanvases() if c.isVisible()]
+            group = visible[0].parentWidget()
+            self.assertEqual(group.geometry(), frame.rect())
+            first, right, below, last = [c.geometry() for c in visible]
+            self.assertEqual(first.united(last), group.layout().contentsRect())
+            self.assertEqual(right.left() - first.right() - 1, 1)
+            self.assertEqual(below.top() - first.bottom() - 1, 1)
+            self.assertLessEqual(abs(first.width() - right.width()), 1)
+            self.assertLessEqual(abs(first.height() - below.height()), 1)
+
+        check_grid()
+        canvas = widget.mapCanvases()[0]
+        extent = canvas.extent()
+        widget.resize(650, 430)
+        check_grid()
+        widget.resize(900, 600)
+        check_grid()
+        self.assertEqual(canvas.extent(), extent)
+
+        second = MapView()
+        widget.addMapView(second)
+        QApplication.processEvents()
+        self.assertLess(widget.mapCanvases()[0].height(), widget.gridFrame().height() / 3)
+        first_group = widget.mapCanvases()[0].parentWidget()
+        second_group = widget.mapViewCanvases(second)[0].parentWidget()
+        self.assertTrue(all(c.parentWidget() is second_group for c in widget.mapViewCanvases(second)))
+        self.assertLess(first_group.geometry().bottom(), second_group.y())
+        self.assertGreater(second_group.frameWidth(), 0)
+        second.setVisibility(False)
+        check_grid()
+        self.assertFalse(second_group.isVisible())
+
+        dock.checkBoxAutoMapSize.click()
+        self.assertTrue(dock.spinBoxMapSizeX.isEnabled())
+        dock.spinBoxMapSizeX.setValue(160)
+        self.assertEqual(dock.spinBoxMapSizeY.value(), 160)
+        dock.checkBoxKeepSubsetAspectRatio.click()
+        self.assertTrue(dock.spinBoxMapSizeY.isEnabled())
+        dock.spinBoxMapSizeY.setValue(120)
+        dock.btnApplySizeChanges.click()
+        widget.resize(800, 500)
+        QApplication.processEvents()
+        for canvas in widget.mapCanvases():
+            self.assertEqual(canvas.size(), QSize(160, 120))
+        dock.checkBoxAutoMapSize.click()
+        check_grid()
+
+    def test_map_size_settings(self):
+        widget = MapWidget()
+        self.addCleanup(widget.close)
+        ts = TestObjects.createTimeSeries()
+        widget.setTimeSeries(ts)
+        widget.setCurrentDate(ts[0])
+        widget.setMapSize(QSize(150, 100))
+        fixed = widget.asMap()
+        widget.setAutoMapSize(True)
+        automatic = widget.asMap()
+        widget.fromMap(fixed)
+        self.assertFalse(widget.autoMapSize())
+        widget.fromMap(automatic)
+        self.assertTrue(widget.autoMapSize())
+        self.assertEqual(widget.mapSize(), QSize(150, 100))
+        del fixed[widget.MKeyAutoMapSize]
+        widget.fromMap(fixed)
+        self.assertFalse(widget.autoMapSize())
+        widget.addMapView(MapView())
+        self.assertEqual(widget.mapCanvases()[0].size(), QSize(150, 100))
         ts.clear()
 
     def test_mapview(self):

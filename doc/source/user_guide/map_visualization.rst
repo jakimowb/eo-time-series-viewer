@@ -17,18 +17,16 @@ a *Map View*. Using multiple map views allows visualizing different band combina
 Map Properties
 ==============
 
-The map properties box is used to specify the:
+In :guilabel:`Map Properties`, set the number of columns and rows per map view
+and click :guilabel:`Apply`. By default, :guilabel:`Fit maps to available space`
+resizes the maps as you resize the window or show and hide map views.
 
-* number of maps per map view in horizontal and vertical direction,
-* width and height of each map
-* coordinate reference system (CRS)
-* map background color
-* the style how overlaid text will be styled
+For a fixed size, clear :guilabel:`Fit maps to available space` and enter the
+width in pixels. Clear :guilabel:`Keep aspect ratio` to enter the height
+independently. Click :guilabel:`Apply` to use these dimensions for each map.
 
-
-Click `Apply` to apply changes that affect the map size, number of maps and layout.
-By default the `keep ratio` option is |cbc| checked, i.e. height will increase/decrease
-as width.
+You can also set the coordinate reference system (CRS), map background color
+and text style here.
 
 .. figure:: /img/mapview_concept_2x6x2.png
     :width: 75%

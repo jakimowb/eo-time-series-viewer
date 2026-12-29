@@ -33,7 +33,7 @@ import qgis.utils
 from qgis.PyQt.QtCore import pyqtSignal, QAbstractListModel, QDateTime, QMimeData, QModelIndex, QSize, Qt, QTimer, QUrl
 from qgis.PyQt.QtGui import QColor, QDragEnterEvent, QDragMoveEvent, QDropEvent, QIcon, QKeySequence, QMouseEvent
 from qgis.PyQt.QtWidgets import QDialog, QFrame, QGridLayout, QLabel, QLineEdit, QMenu, QSlider, QSpinBox, QToolBox, \
-    QWidget
+    QWIDGETSIZE_MAX
 from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsExpression, QgsExpressionContext, \
     QgsExpressionContextGenerator, QgsExpressionContextScope, QgsExpressionContextUtils, QgsLayerTree, \
     QgsLayerTreeGroup, QgsLayerTreeLayer, QgsLayerTreeModel, QgsMapLayer, QgsMapLayerProxyModel, \
@@ -218,6 +218,10 @@ class MapView(QFrame):
         m.addAction(self.actionAddRasterLayer)
         self.btnAddLayer.setMenu(m)
 
+        self.mHighlighted = False
+        self.mHighlightTimer = QTimer(self)
+        self.mHighlightTimer.setSingleShot(True)
+        self.mHighlightTimer.timeout.connect(lambda: self.setHighlighted(False))
         self.btnHighlightMapView.setDefaultAction(self.actionHighlightMapView)
         self.actionHighlightMapView.triggered.connect(lambda: self.setHighlighted(True, timeout=500))
 
@@ -663,24 +667,16 @@ class MapView(QFrame):
         return self.mCrossHairStyle
 
     def setHighlighted(self, b=True, timeout: int = 1000):
-        """
-        Activates or deactivates a red-line border of the MapCanvases
-        :param b: True | False to activate / deactivate the highlighted lines-
-        :param timeout: int, milliseconds how long the highlighted frame should appear
-        """
-        styleOn = """.MapCanvas {
-                    border: 4px solid red;
-                    border-radius: 4px;
-                }"""
-        styleOff = """"""
-        if b is True:
-            for mapCanvas in self.mapCanvases():
-                mapCanvas.setStyleSheet(styleOn)
-            if timeout > 0:
-                QTimer.singleShot(timeout, lambda: self.setHighlighted(False))
-        else:
-            for mapCanvas in self.mapCanvases():
-                mapCanvas.setStyleSheet(styleOff)
+        """Highlight the shared canvas frame for timeout milliseconds, or indefinitely if timeout <= 0."""
+        self.mHighlightTimer.stop()
+        self.mHighlighted = b
+        if self.mMapWidget is not None:
+            self.mMapWidget.updateMapViewFrame(self)
+        if b and timeout > 0:
+            self.mHighlightTimer.start(timeout)
+
+    def isHighlighted(self) -> bool:
+        return self.mHighlighted
 
     def currentMapCanvas(self) -> Optional[MapCanvas]:
         """
@@ -1234,6 +1230,7 @@ class MapWidget(QFrame):
                                              [QgsCoordinateReferenceSystem, QgsPointXY, MapCanvas])
     sigCrsChanged = pyqtSignal(QgsCoordinateReferenceSystem)
     sigMapSizeChanged = pyqtSignal(QSize)
+    sigAutoMapSizeChanged = pyqtSignal(bool)
 
     sigMapBackgroundColorChanged = pyqtSignal(QColor)
     sigMapTextColorChanged = pyqtSignal(QColor)
@@ -1282,6 +1279,7 @@ class MapWidget(QFrame):
         # self.mCurrentMapCanvas: MapCanvas = None
 
         self.mMapViews: List[MapView] = []
+        self.mViewFrames: Dict[MapView, QFrame] = {}
         self.mCanvases: Dict[MapView, List[MapCanvas]] = dict()
         self.mCanvasSignals = dict()
         self.mTimeSeries: Optional[TimeSeries] = None
@@ -1301,6 +1299,7 @@ class MapWidget(QFrame):
         self.mCrosshairPosition: Optional[SpatialPoint] = None
 
         self.mMapSize = QSize(200, 200)
+        self.mAutoMapSize = True
 
         self.mMapTextFormat = EOTSVSettingsManager.settings().mapTextFormat
         self.mMapRefreshTimer = QTimer(self)
@@ -1414,12 +1413,14 @@ class MapWidget(QFrame):
         if not isinstance(self.mGrid, QGridLayout):
             raise TypeError('Expected self.mGrid to be QGridLayout')
         while self.mGrid.count() > 0:
-            item = self.mGrid.takeAt(0)
-            widget = item.widget()
-            if isinstance(widget, QWidget):
-                if isinstance(widget, MapCanvas):
-                    self._disconnectCanvasSignals(widget)
-                widget.setParent(None)
+            frame = self.mGrid.takeAt(0).widget()
+            for canvas in frame.findChildren(MapCanvas):
+                self._disconnectCanvasSignals(canvas)
+                canvas.setParent(None)
+            frame.setParent(None)
+            frame.deleteLater()
+        self.mViewFrames.clear()
+        self.mCanvases.clear()
 
     def messageBar(self) -> QgsMessageBar:
         """
@@ -1695,6 +1696,7 @@ class MapWidget(QFrame):
                 self.setCurrentMapCanvas(canvases[position])
 
     MKeyMapSize = 'map_size'
+    MKeyAutoMapSize = 'auto_map_size'
     MKeyCrs = 'crs'
     MKeyMapsPerView = 'maps_per_view'
     MKeyMapViews = 'map_views'
@@ -1709,6 +1711,7 @@ class MapWidget(QFrame):
         """
         d = {self.MKeyMapSize: [self.mapSize().width(), self.mapSize().height()],
              self.MKeyCrs: self.crs().toWkt(),
+             self.MKeyAutoMapSize: self.autoMapSize(),
              self.MKeyMapsPerView: self.mapsPerMapView(),
              self.MKeyMapViews: [mv.asMap() for mv in self.mapViews()],
              self.MKeyCurrentDate: str(self.currentDate().dtg().toString(Qt.DateFormat.ISODateWithMs)),
@@ -1774,9 +1777,11 @@ class MapWidget(QFrame):
 
         self.removeAllMapViews()
 
+        # Projects saved before automatic sizing used a fixed map size.
         if self.MKeyMapSize in data:
-            w, h = data.get(self.MKeyMapSize)
-            self.setMapSize(QSize(w, h))
+            self.setMapSize(QSize(*data[self.MKeyMapSize]), auto=data.get(self.MKeyAutoMapSize, False))
+        else:
+            self.setAutoMapSize(data.get(self.MKeyAutoMapSize, True))
 
         if wkt := data.get(self.MKeyCrs):
             crs = QgsCoordinateReferenceSystem.fromWkt(wkt)
@@ -2097,28 +2102,39 @@ QSlider::add-page {{
         """
         return self.mMapViewColumns, self.mMapViewRows
 
-    def setMapSize(self, size: QSize) -> QSize:
-        """
-        Sets the MapCanvas size
-        :param size: QSite
-        :return: QSize
-        """
+    def autoMapSize(self) -> bool:
+        return self.mAutoMapSize
 
-        if size != self.mMapSize:
+    def setAutoMapSize(self, enabled: bool):
+        self.setMapSize(self.mMapSize, auto=enabled)
+
+    def setMapSize(self, size: QSize, *, auto: bool = False) -> QSize:
+        """Set the fixed canvas dimensions. Explicit sizes select fixed mode by default."""
+        if not isinstance(size, QSize):
+            raise TypeError(f'Expected size to be QSize, got {type(size).__name__}')
+        size_changed = size != self.mMapSize
+        mode_changed = auto != self.mAutoMapSize
+        self.mMapSize = QSize(size)
+        self.mAutoMapSize = auto
+        if mode_changed:
+            alignment = Qt.AlignmentFlag(0) if auto else Qt.AlignmentFlag.AlignCenter
+            self.verticalLayout.setAlignment(self.mGridFrame, alignment)
+        if mode_changed or (size_changed and not auto):
             for canvas in self.mapCanvases():
-                canvas.setFixedSize(size)
-
-            self.mMapSize = size
+                if auto:
+                    canvas.setMinimumSize(0, 0)
+                    canvas.setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX)
+                else:
+                    canvas.setFixedSize(size)
+        if size_changed:
             self.sigMapSizeChanged.emit(size)
-
-        return self.mMapSize
+        if mode_changed:
+            self.sigAutoMapSizeChanged.emit(auto)
+        return self.mapSize()
 
     def mapSize(self) -> QSize:
-        """
-        Returns the MapCanvas size
-        :return: QSize
-        """
-        return self.mMapSize
+        """Return the dimensions reserved for fixed sizing, even while fitting the grid."""
+        return QSize(self.mMapSize)
 
     def mapCanvases(self) -> List[MapCanvas]:
         """
@@ -2447,10 +2463,13 @@ QSlider::add-page {{
         mapCanvas.setProject(self.mProject)
         mapCanvas.mInfoItem.setTextFormat(self.mapTextFormat())
 
-        # set general canvas properties
-        mapCanvas.setFixedSize(self.mMapSize)
+        # Let the grid alone provide the one-pixel gap between map viewports.
+        mapCanvas.setFrameShape(QFrame.Shape.NoFrame)
+        if not self.autoMapSize():
+            mapCanvas.setFixedSize(self.mMapSize)
         mapCanvas.setDestinationCrs(self.crs())
-        mapCanvas.setSpatialExtent(self.spatialExtent())
+        # Use the same extent for every cell before the grid assigns its geometry.
+        mapCanvas.setSpatialExtent(self.mSpatialExtent)
 
         # activate the current map tool
         mapTools = mapCanvas.mapTools()
@@ -2515,36 +2534,47 @@ QSlider::add-page {{
     def crosshairPosition(self) -> SpatialPoint:
         return self.mCrosshairPosition
 
+    def updateMapViewFrame(self, mapView: MapView):
+        frame = self.mViewFrames.get(mapView)
+        if frame is None:
+            return
+
+        # Keep the combined border and margin at 3 px so highlighting never resizes the maps.
+        width, color = (3, 'red') if mapView.isHighlighted() else (1, 'palette(mid)')
+        margin = 3 - width
+        frame.layout().setContentsMargins(margin, margin, margin, margin)
+        frame.setStyleSheet(f'QFrame#mapViewFrame {{ border: {width}px solid {color}; border-radius: 1px; }}')
+
     def _updateGrid(self):
         self.mMapRefreshTimer.stop()
-        for canvas in self.mGrid.findChildren(MapCanvas):
-            self._disconnectCanvasSignals(canvas)
-        self.mGrid.parentWidget().setVisible(False)
+        self.mGridFrame.hide()
         self.clearCanvasGrid()
-
-        # nc = self.mMapViewColumns
-        # nr = len(self.mapViews()) * self.mMapViewRows
 
         for iMV, mv in enumerate(self.mMapViews):
             if not isinstance(mv, MapView):
                 raise TypeError(f'Expected mv to be MapView, got {type(mv).__name__}')
+            frame = QFrame(self.mGridFrame)
+            frame.setObjectName('mapViewFrame')
+            grid = QGridLayout(frame)
+            grid.setSpacing(1)
+            self.mGrid.addWidget(frame, iMV, 0)
+            self.mViewFrames[mv] = frame
+            self.updateMapViewFrame(mv)
+            frame.setVisible(mv.isVisible())
             self.mCanvases[mv] = []
-            visible = mv.isVisible()
             for row in range(self.mMapViewRows):
                 for col in range(self.mMapViewColumns):
-                    gridrow = (iMV * self.mMapViewRows) + row
-                    gridcol = col
                     c: MapCanvas = self._createMapCanvas()
                     if not isinstance(c, MapCanvas):
                         raise TypeError(f'Expected c to be MapCanvas, got {type(c).__name__}')
                     c.setTSD(None)
                     c.setMapView(mv)
-                    self.mGrid.addWidget(c, gridrow, gridcol)
-                    c.setVisible(visible)
+                    grid.addWidget(c, row, col)
+                    c.show()
                     self.mCanvases[mv].append(c)
         self._updateCanvasDates()
         self._updateSliderCss()
-        self.mGrid.parentWidget().setVisible(True)
+        self.mGridFrame.show()
         self.mMapRefreshTimer.start()
 
     def _updateLayerCache(self) -> List[MapCanvas]:
@@ -2661,7 +2691,7 @@ QSlider::add-page {{
         for mapView in mapViews:
             if not isinstance(mapView, MapView):
                 raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
-            v = mapView.isVisible()
+            self.mViewFrames[mapView].setVisible(mapView.isVisible())
             bg = mapView.mapBackgroundColor()
             tf = mapView.mapTextFormat()
 
@@ -2671,9 +2701,6 @@ QSlider::add-page {{
                 if not isinstance(canvas, MapCanvas):
                     raise TypeError(f'Expected canvas to be MapCanvas, got {type(canvas).__name__}')
                 canvas.updateScope()
-                # set overall visibility
-                if canvas.isVisible() != v:
-                    canvas.setVisible(v)
 
                 infoItem: MapCanvasInfoItem = canvas.infoItem()
                 infoItem.setTextFormat(tf)
@@ -2826,6 +2853,9 @@ class MapViewDock(QgsDockWidget):
 
         self.btnTextFormat.changed.connect(lambda *args: self.sigMapTextFormatChanged.emit(self.mapTextFormat()))
         self.btnApplySizeChanges.clicked.connect(self.onApplyButtonClicked)
+        self.checkBoxAutoMapSize.toggled.connect(self._updateMapSizeControls)
+        self.checkBoxKeepSubsetAspectRatio.toggled.connect(self._updateMapSizeControls)
+        self._updateMapSizeControls()
 
         self.toolBox.currentChanged.connect(self.onToolboxIndexChanged)
 
@@ -2858,8 +2888,15 @@ class MapViewDock(QgsDockWidget):
                 i = len(mapViews) - 1
             self.setCurrentMapView(mapViews[i])
 
+    def _updateMapSizeControls(self):
+        fixed = not self.checkBoxAutoMapSize.isChecked()
+        self.spinBoxMapSizeX.setEnabled(fixed)
+        self.checkBoxKeepSubsetAspectRatio.setEnabled(fixed)
+        self.spinBoxMapSizeY.setEnabled(fixed and not self.checkBoxKeepSubsetAspectRatio.isChecked())
+
     def onApplyButtonClicked(self):
-        self.sigMapSizeChanged.emit(QSize(self.spinBoxMapSizeX.value(), self.spinBoxMapSizeY.value()))
+        if not self.checkBoxAutoMapSize.isChecked():
+            self.sigMapSizeChanged.emit(self.mapSize())
         self.sigMapsPerMapViewChanged.emit(self.sbMapViewColumns.value(), self.sbMapViewRows.value())
 
     def setMapWidget(self, mw: MapWidget) -> MapWidget:
@@ -2877,6 +2914,11 @@ class MapViewDock(QgsDockWidget):
         self.sigCrsChanged.connect(mw.setCrs)
         mw.sigCrsChanged.connect(self.setCrs)
 
+        self.setMapSize(mw.mapSize())
+        self.setMapsPerMapView(*mw.mapsPerMapView())
+        self.checkBoxAutoMapSize.setChecked(mw.autoMapSize())
+        self.checkBoxAutoMapSize.toggled.connect(mw.setAutoMapSize)
+        mw.sigAutoMapSizeChanged.connect(self.checkBoxAutoMapSize.setChecked)
         self.sigMapSizeChanged.connect(mw.setMapSize)
         mw.sigMapSizeChanged.connect(self.setMapSize)
 
@@ -2960,45 +3002,17 @@ class MapViewDock(QgsDockWidget):
     def setMapSize(self, size):
         if not isinstance(size, QSize):
             raise TypeError(f'Expected size to be QSize, got {type(size).__name__}')
-        ws = [self.spinBoxMapSizeX, self.spinBoxMapSizeY]
-        oldSize = self.mapSize()
-        b = oldSize != size
-        for w in ws:
-            w.blockSignals(True)
-
-        self.spinBoxMapSizeX.setValue(size.width()),
-        self.spinBoxMapSizeY.setValue(size.height())
-        self.mLastMapSize = QSize(size)
-        for w in ws:
-            w.blockSignals(False)
-        self.mLastMapSize = QSize(size)
-        if b:
-            self.sigMapSizeChanged.emit(size)
+        for spin, value in [(self.spinBoxMapSizeX, size.width()), (self.spinBoxMapSizeY, size.height())]:
+            blocked = spin.blockSignals(True)
+            spin.setValue(value)
+            spin.blockSignals(blocked)
+        self.mLastMapSize = self.mapSize()
 
     def onMapSizeChanged(self, dim):
-        newSize = self.mapSize()
-        # 1. set size of other dimension accordingly
-        if dim is not None:
-            if self.checkBoxKeepSubsetAspectRatio.isChecked():
-                if dim == 'X':
-                    vOld = self.mLastMapSize.width()
-                    vNew = newSize.width()
-                    targetSpinBox = self.spinBoxMapSizeY
-                elif dim == 'Y':
-                    vOld = self.mLastMapSize.height()
-                    vNew = newSize.height()
-                    targetSpinBox = self.spinBoxMapSizeX
-
-                oldState = targetSpinBox.blockSignals(True)
-                targetSpinBox.setValue(int(round(float(vNew) / vOld * targetSpinBox.value())))
-                targetSpinBox.blockSignals(oldState)
-                newSize = self.mapSize()
-            if newSize != self.mLastMapSize:
-                self.btnApplySizeChanges.setEnabled(True)
-        else:
-            self.sigMapSizeChanged.emit(self.mapSize())
-            self.btnApplySizeChanges.setEnabled(False)
-        self.setMapSize(newSize)
+        if dim == 'X' and self.checkBoxKeepSubsetAspectRatio.isChecked():
+            ratio = self.mLastMapSize.height() / self.mLastMapSize.width()
+            self.spinBoxMapSizeY.setValue(round(self.spinBoxMapSizeX.value() * ratio))
+        self.mLastMapSize = self.mapSize()
 
     def mapSize(self) -> QSize:
         return QSize(self.spinBoxMapSizeX.value(),

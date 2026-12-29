@@ -34,7 +34,9 @@ Quick Start
 7. Click |mActionAddMapView| to create a second map view, respectively row of map images. Call it ``Short-Wave IR`` and the the multiband color render bands to
    *Landsat RGB = 4-5-3* and *RapidEye RGB = 5-4-3*
 
-8. Expand the :guilabel:`Map Properties` combobox (in the Mapping panel), increase the map size to 300x300 pixel and press :guilabel:`Apply`.
+8. In the Mapping panel, expand :guilabel:`Map Properties` and clear :guilabel:`Fit maps to available space`.
+   Set the width to 300 pixels. With :guilabel:`Keep aspect ratio` checked, the height also changes to 300 pixels.
+   Click :guilabel:`Apply`.
 
 9. Bring the Temporal Profile panel :menuselection:`View --> Panels... --> Sensors / Products` and the `2D` page to the front.
    Click |mIconTemporalProfile| and select a map location to visualize the temporal profile for.
