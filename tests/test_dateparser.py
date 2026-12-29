@@ -1,5 +1,6 @@
 import datetime
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from osgeo import gdal, gdal_array
@@ -92,6 +93,16 @@ class TestDateParser(EOTSVTestCase):
         dt2 = QDateTime(QDate(2024, 12, 31), QTime())
         self.assertTrue(ImageDateUtils.doiFromDateTime(dt2), 366)
         # s = ""
+
+    def test_vrt_date_without_tile_enumeration(self):
+        path = '/vsimem/20210609_LEVEL2_LND08_BOA.vrt'
+        ds = gdal.GetDriverByName('VRT').Create(path, 2, 2, 1)
+        self.addCleanup(gdal.Unlink, path)
+        with patch.object(ds, 'GetFileList') as files:
+            self.assertEqual(ImageDateUtils.dateTimeFromGDALDataset(ds).date(), QDate(2021, 6, 9))
+            ds.SetMetadataItem('ACQUISITIONDATETIME', '2020-03-02', 'IMAGERY')
+            self.assertEqual(ImageDateUtils.dateTimeFromGDALDataset(ds).date(), QDate(2020, 3, 2))
+            files.assert_not_called()
 
     def test_gdal_domains(self):
 

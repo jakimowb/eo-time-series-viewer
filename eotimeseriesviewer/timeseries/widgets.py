@@ -289,7 +289,7 @@ class TimeSeriesWidget(QMainWindow):
             else:
                 nDates = self.mTimeSeries.rowCount()
                 nSensors = len(self.mTimeSeries.sensors())
-                nImages = len(list(self.mTimeSeries.sources()))
+                nImages = self.mTimeSeries.sourceCount()
 
                 info = '{} dates, {} sensors, {} source images'.format(nDates, nSensors, nImages)
         else:
@@ -348,7 +348,8 @@ class TimeSeriesWidget(QMainWindow):
                 self.timeSeriesTreeView().header().setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
 
             self.mTimeSeries.rowsInserted.connect(self.updateSummary)
-            # self.mTimeSeries.dataChanged.connect(self.updateSummary)
+            self.mTimeSeries.modelReset.connect(self.updateSummary)
+            self.mTimeSeries.sigSensorRemoved.connect(self.updateSummary)
             self.mTimeSeries.rowsRemoved.connect(self.updateSummary)
             # TS.sigLoadingProgress.connect(self.setProgressInfo)
 

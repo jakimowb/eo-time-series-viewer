@@ -12,12 +12,12 @@ from unittest.mock import patch
 
 from osgeo import gdal
 from qgis.PyQt.QtCore import QAbstractItemModel, QDateTime, QMimeData, QPointF, \
-    QSortFilterProxyModel, Qt, QUrl
+    QPersistentModelIndex, QSortFilterProxyModel, Qt, QThread, QUrl
 from qgis.PyQt.QtGui import QDropEvent
 from qgis.PyQt.QtTest import QSignalSpy
 from qgis.PyQt.QtWidgets import QTreeView
 from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsDateTimeRange, QgsMimeDataUtils, \
-    QgsProject, QgsRasterLayer, QgsVector
+    QgsProject, QgsRasterLayer, QgsRectangle, QgsVector
 from qgis.core import QgsGeometry, QgsFeature
 from qgis.gui import QgsTaskManagerWidget
 
@@ -31,8 +31,9 @@ from eotimeseriesviewer.sensors import registerDataProvider, sensorID, sensorIDt
     SensorMatching, SensorMockupDataProvider
 from eotimeseriesviewer.tasks import EOTSVTask
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects, EOTSV_TIMESERIES_JSON
-from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSource
-from eotimeseriesviewer.timeseries.tasks import TimeSeriesFindOverlapSubTask, TimeSeriesFindOverlapTask
+from eotimeseriesviewer.timeseries.source import SourceLoadingContext, TimeSeriesDate, TimeSeriesSource
+from eotimeseriesviewer.timeseries.tasks import TimeSeriesFindOverlapSubTask, TimeSeriesFindOverlapTask, \
+    TimeSeriesLoadingTask
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
 from eotimeseriesviewer.timeseries.widgets import TimeSeriesDock
 
@@ -344,11 +345,28 @@ class TestTimeSeries(EOTSVTestCase):
         third = TimeSeriesSource.fromMap(dict(data, source='third'), sid=first.sid())
         resets = QSignalSpy(ts.modelReset)
         dates = QSignalSpy(ts.sigTimeSeriesDatesAdded)
+        inserted = QSignalSpy(ts.rowsInserted)
+        changed = QSignalSpy(ts.dataChanged)
+        proxy = QSortFilterProxyModel()
+        proxy.setSourceModel(ts)
 
         ts.addSources([first, duplicate, second])
+        parent = QPersistentModelIndex(proxy.index(0, 0))
+        child = QPersistentModelIndex(proxy.index(1, 0, proxy.index(0, 0)))
+        third.setIsVisible(False)
         ts.addSources([duplicate, third])
         ts.addSources([first, second])
-        self.assertEqual(len(resets), 2)
+        self.assertEqual(len(resets), 0)
+        self.assertEqual(len(inserted), 2)
+        self.assertFalse(inserted[0][0].isValid())
+        self.assertEqual(inserted[0][1:], [0, 0])
+        self.assertEqual(inserted[1], [ts.index(0, 0), 2, 2])
+        self.assertEqual(len(changed), 1)
+        self.assertIs(parent.data(Qt.ItemDataRole.UserRole), ts[0])
+        self.assertIs(child.data(Qt.ItemDataRole.UserRole), second)
+        self.assertEqual(proxy.rowCount(proxy.index(0, 0)), 3)
+        self.assertEqual(parent.data(Qt.ItemDataRole.CheckStateRole), Qt.CheckState.PartiallyChecked)
+        self.assertEqual(proxy.index(0, ts.cImages).data(), 3)
         self.assertEqual(len(dates), 1)
         self.assertEqual(len(ts), 1)
         date = ts[0]
@@ -370,6 +388,90 @@ class TestTimeSeries(EOTSVTestCase):
         ts.removeSensor(ts[0].sensor())
         self.assertFalse(ts.mTSS2TSD)
         self.assertFalse(ts.mTSS)
+
+    def test_source_loading_context(self):
+        path = example.Images.Img_2014_03_20_LC82270652014079LGN00_BOA
+        context = SourceLoadingContext(QgsProject.instance().transformContext())
+        first = TimeSeriesSource.create(path, context=context)
+        second = TimeSeriesSource.create(path, context=context)
+        self.assertEqual(len(context.transforms), 1)
+        self.assertEqual(len(context.projections), 1)
+        self.assertEqual(first.sid(), second.sid())
+        self.assertEqual(first.dtg(), second.dtg())
+        self.assertEqual(first.spatialExtent(), second.spatialExtent())
+        self.assertEqual(first.geometry().asWkt(), second.feature().geometry().asWkt())
+        self.assertIs(second.feature(), second.feature())
+        self.assertEqual(second.feature().id(), hash(second))
+
+    def test_bulk_spatial_index(self):
+        ts = TimeSeries()
+        sources = [TimeSeriesSource.create(path) for path in self.exampleRasterFiles()[:6]]
+        world = QgsRectangle(-180, -90, 180, 90)
+        inserted = QSignalSpy(ts.rowsInserted)
+        ts.addSources(sources[:4])
+        self.assertEqual(len(inserted), 1)
+        self.assertEqual(inserted[0][1:], [0, 3])
+        self.assertIsNone(ts._spatialIndex)
+        index = ts.spatialIndex()
+        self.assertCountEqual(index.intersects(world), [hash(s) for s in sources[:4]])
+        ts.addSources(sources[4:])
+        self.assertIs(index, ts._spatialIndex)
+        self.assertCountEqual(index.intersects(world), [hash(s) for s in sources])
+        ts.removeTSDs([ts[0], ts[2]])
+        self.assertCountEqual(index.intersects(world), [hash(s) for s in ts.sources()])
+        for row, date in enumerate(ts):
+            self.assertEqual(ts.index(0, 0, ts.index(row, 0)).parent().row(), row)
+        ts.removeSensor(ts[0].sensor())
+        self.assertCountEqual(index.intersects(world), [hash(s) for s in ts.sources()])
+        ts.clear()
+        self.assertFalse(ts.spatialIndex().intersects(world))
+
+    def test_loading_batches(self):
+        files = self.exampleRasterFiles()[:8]
+        for asynchronous in (False, True):
+            with self.subTest(asynchronous=asynchronous):
+                task = TimeSeriesLoadingTask(files + ['missing.tif'], n_threads=2, report_block_size=3)
+                received = []
+                threads = []
+                finished = []
+
+                def collect(block):
+                    threads.append(QThread.currentThread())
+                    received.append([source.source() for source in block])
+
+                task.imagesLoaded.connect(collect)
+                task.executed.connect(lambda ok, t: finished.append(
+                    (ok, len(received), len(t.validSources()), len(t.invalidSources()))))
+                if asynchronous:
+                    task.run_task_manager()
+                else:
+                    task.run_serial()
+                self.assertEqual(finished, [(True, len(received), len(files), 1)])
+                self.assertCountEqual([path for block in received for path in block], files)
+                self.assertTrue(all(0 < len(block) <= 3 for block in received))
+                self.assertTrue(all(thread == QThread.currentThread() for thread in threads))
+
+    def test_async_source_delivery(self):
+        files = self.exampleRasterFiles()[:8]
+        ts = TimeSeries()
+        finished = []
+        ts.sigLoadingTaskFinished.connect(lambda: finished.append(ts.sourceCount()))
+        ts.addSourceInputs(files + files, runAsync=True, n_threads=2)
+        self.taskManagerProcessEvents()
+        n_total = sum(finished)
+        self.assertEqual(n_total, len(files))
+        self.assertCountEqual(ts.sourceUris(), files)
+        self.assertFalse(ts.mTasks)
+
+    def test_loading_cancelled(self):
+        task = TimeSeriesLoadingTask(self.exampleRasterFiles(), n_threads=2)
+        received = QSignalSpy(task.imagesLoaded)
+        results = []
+        task.executed.connect(lambda ok, t: results.append(ok))
+        task.cancel()
+        self.assertFalse(task.run_serial())
+        self.assertEqual(len(received), 0)
+        self.assertEqual(results, [False])
 
     def test_sensor_matching_cache(self):
         ts = TimeSeries()
@@ -462,6 +564,8 @@ class TestTimeSeries(EOTSVTestCase):
             self.assertIsInstance(tss3, TimeSeriesSource)
             self.assertEqual(tss, tss3)
             self.assertEqual(tss.dtg(), tss3.dtg())
+            self.assertEqual(tss.geometry().asWkt(), tss3.geometry().asWkt())
+            self.assertEqual(tss.spatialExtent().toString(4), tss3.spatialExtent().toString(4))
 
     def test_datetimeprecision(self):
 

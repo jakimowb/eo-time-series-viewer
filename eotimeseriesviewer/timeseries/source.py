@@ -1,4 +1,6 @@
 import json
+from functools import cached_property
+from itertools import tee
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterator, List, Optional, Tuple, Union
 
@@ -7,10 +9,11 @@ from qgis.PyQt.QtCore import QMetaType, QPoint
 from qgis.PyQt.QtCore import QObject
 from qgis.PyQt.QtCore import pyqtSignal, QDateTime, QMimeData, Qt
 from qgis.core import QgsCoordinateReferenceSystem, QgsDateTimeRange, QgsExpressionContextScope, QgsGeometry, \
-    QgsMimeDataUtils, QgsRasterLayer, QgsRasterLayerTemporalProperties, QgsRectangle
-from qgis.core import QgsFeature, QgsFields, QgsField, QgsCoordinateTransform, QgsProject, Qgis
+    QgsMimeDataUtils, QgsRasterLayer, QgsRasterLayerTemporalProperties
+from qgis.core import Qgis, QgsCoordinateTransform, QgsCoordinateTransformContext, QgsFeature, QgsField, QgsFields, \
+    QgsProject
 
-from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
+from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils, datasetMetadata
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialExtent, px2geo
 from eotimeseriesviewer.sensors import create_sensor_id, SensorInstrument
 
@@ -22,7 +25,31 @@ class TimeSeriesException(Exception):
     pass
 
 
-def datasetExtent(ds: gdal.Dataset) -> Tuple[QgsCoordinateReferenceSystem, QgsGeometry]:
+class SourceLoadingContext:
+    """Projection and transform cache for one worker or synchronous import."""
+
+    def __init__(self, transformContext: QgsCoordinateTransformContext):
+        self.context = transformContext
+        self.target = QgsCoordinateReferenceSystem('EPSG:4326')
+        self.projections = {}
+        self.transforms = {}
+
+    def crs(self, projection: str) -> QgsCoordinateReferenceSystem:
+        if projection not in self.projections:
+            self.projections[projection] = QgsCoordinateReferenceSystem(projection)
+        return QgsCoordinateReferenceSystem(self.projections[projection])
+
+    def transform(self, crs: QgsCoordinateReferenceSystem) -> QgsCoordinateTransform:
+        key = crs.authid() or crs.toWkt()
+        transform = self.transforms.get(key)
+        if transform is None or transform.sourceCrs() != crs:
+            transform = QgsCoordinateTransform(crs, self.target, self.context)
+            self.transforms[key] = transform
+        return transform
+
+
+def datasetExtent(ds: gdal.Dataset,
+                  context: Optional[SourceLoadingContext] = None) -> Tuple[QgsCoordinateReferenceSystem, QgsGeometry]:
     """
     Returns the CRS and the extent as QgsGeometry of a gdal.Dataset
     :param ds:
@@ -36,7 +63,8 @@ def datasetExtent(ds: gdal.Dataset) -> Tuple[QgsCoordinateReferenceSystem, QgsGe
     ur = px2geo(QPoint(ds.RasterXSize, 0), gt, pxCenter=False)
     lr = px2geo(QPoint(ds.RasterXSize, ds.RasterYSize), gt, pxCenter=False)
     ll = px2geo(QPoint(0, ds.RasterYSize), gt, pxCenter=False)
-    crs = QgsCoordinateReferenceSystem(ds.GetProjectionRef())
+    projection = ds.GetProjectionRef()
+    crs = context.crs(projection) if context else QgsCoordinateReferenceSystem(projection)
     extent = QgsGeometry.fromPolygonXY([[ul, ur, lr, ll, ul]])
     return crs, extent
 
@@ -83,7 +111,8 @@ class TimeSeriesSource(object):
         return cls.fromMap(data)
 
     @classmethod
-    def fromMap(cls, d: dict, sid: Union[None, str, dict] = None) -> 'TimeSeriesSource':
+    def fromMap(cls, d: dict, sid: Union[None, str, dict] = None, *,
+                context: Optional[SourceLoadingContext] = None) -> 'TimeSeriesSource':
         provider = d[TimeSeriesSource.MKeyProvider]
         source = d[TimeSeriesSource.MKeySource]
         name = d.get(TimeSeriesSource.MKeyName, '')
@@ -102,7 +131,8 @@ class TimeSeriesSource(object):
         dims = d[TimeSeriesSource.MKeyDimensions]
         visible = d.get(TimeSeriesSource.MKeyIsVisible, True)
 
-        tss = TimeSeriesSource(source, dtg, sid, dims, crs, extent, provider, name=name)
+        # Serialized footprints are geographic even when the raster uses a projected CRS.
+        tss = cls(source, dtg, sid, dims, crs, extent, provider, name=name, context=context, extentInWgs84=True)
         tss.setIsVisible(visible)
         return tss
 
@@ -120,7 +150,8 @@ class TimeSeriesSource(object):
     def fromGDALDataset(cls,
                         ds: Union[str, Path, gdal.Dataset],
                         dtg: Optional[QDateTime] = None,
-                        name: Optional[str] = None) -> 'TimeSeriesSource':
+                        name: Optional[str] = None, *,
+                        context: Optional[SourceLoadingContext] = None) -> 'TimeSeriesSource':
 
         if isinstance(ds, (str, Path)):
             ds = gdal.Open(str(ds))
@@ -128,12 +159,16 @@ class TimeSeriesSource(object):
         if not isinstance(ds, gdal.Dataset):
             raise AssertionError(f'Unable to open {ds} as gdal.Dataset')
 
-        crs, extent = datasetExtent(ds)
+        crs, extent = datasetExtent(ds, context)
         if not crs.isValid():
             raise ValueError('Invalid coordinate reference system')
 
+        # Both parsers scan the same domains. Read each domain only once per dataset.
+        metadata = datasetMetadata(ds)
         if dtg is None:
-            dtg = ImageDateUtils.dateTimeFromGDALDataset(ds)
+            dates, metadata = tee(metadata)
+            dtg = ImageDateUtils.dateTimeFromGDALDataset(ds, metadata=dates)
+            del dates
         if not isinstance(dtg, QDateTime):
             raise TypeError(f'Expected dtg to be QDateTime, got {type(dtg).__name__}')
         if not dtg.isValid():
@@ -142,7 +177,7 @@ class TimeSeriesSource(object):
         if not isinstance(name, str):
             name = Path(ds.GetDescription()).name
 
-        sid = create_sensor_id(ds)
+        sid = create_sensor_id(ds, metadata=metadata)
         dims = [ds.RasterCount, ds.RasterYSize, ds.RasterXSize]
         tss = TimeSeriesSource(
             source=ds.GetDescription(),
@@ -152,7 +187,8 @@ class TimeSeriesSource(object):
             crs=crs,
             extent=extent,
             provider='gdal',
-            name=name
+            name=name,
+            context=context
         )
         return tss
 
@@ -196,7 +232,8 @@ class TimeSeriesSource(object):
         return tss
 
     @classmethod
-    def create(cls, source: Union[QgsRasterLayer, str, Path]) -> 'TimeSeriesSource':
+    def create(cls, source: Union[QgsRasterLayer, str, Path], *,
+               context: Optional[SourceLoadingContext] = None) -> 'TimeSeriesSource':
         """
         Reads the argument and returns a TimeSeriesSource
         :param source: gdal.Dataset, str or QgsRasterLayer
@@ -205,7 +242,7 @@ class TimeSeriesSource(object):
         if isinstance(source, QgsRasterLayer):
             return cls.fromQgsRasterLayer(source)
         else:
-            return cls.fromGDALDataset(source)
+            return cls.fromGDALDataset(source, context=context)
 
     FIELDS = QgsFields()
     FIELDS.append(QgsField(MKeySource, QMetaType.Type.QString))
@@ -222,21 +259,24 @@ class TimeSeriesSource(object):
                  crs: Union[str, QgsCoordinateReferenceSystem],
                  extent: Union[str, QgsGeometry],
                  provider: str = 'gdal',
-                 name: Optional[str] = None):
+                 name: Optional[str] = None, *,
+                 context: Optional[SourceLoadingContext] = None,
+                 extentInWgs84: bool = False):
         """
         :param source: path to source
         :param dtg: date-time of observation
         :param sid: sensor id
         :param dims: source dimensions (nb, nl, ns)
         :param crs: source native coordinate reference system
-        :param extent: the raster extent in source CRS. Should be as precise as possible.
+        :param extent: Raster footprint in the source CRS unless extentInWgs84 is set.
+        :param extentInWgs84: The footprint was stored in EPSG:4326 by asMap().
         :param provider: QgsRasterLayer provider, defaults to 'gdal'
         :param name: name of source
         """
 
         dtg = ImageDateUtils.datetime(dtg)
         if isinstance(crs, str):
-            crs = QgsCoordinateReferenceSystem(crs)
+            crs = context.crs(crs) if context else QgsCoordinateReferenceSystem(crs)
         if isinstance(extent, str):
             extent = QgsGeometry.fromWkt(extent)
 
@@ -267,27 +307,19 @@ class TimeSeriesSource(object):
             if d <= 0:
                 raise ValueError('Raster dimensions must be positive integers')
 
-        if isinstance(extent, QgsRectangle):
-            extent = QgsGeometry.fromRect(extent)
-
         if not extent.isSimple():
             raise ValueError('Expected a simple extent geometry')
-        fields = QgsFields()
-        # super().__init__(fields, hash(source))
-        self.mFeature = QgsFeature(fields, hash(source))
-        # set feature geometry in EPSG:4326
-        transform = QgsCoordinateTransform(crs, QgsCoordinateReferenceSystem('EPSG:4326'),
-                                           QgsProject.instance().transformContext())
-        g = QgsGeometry(extent)
-        if g.transform(transform) != Qgis.GeometryOperationResult.Success:
-            raise RuntimeError('Failed to transform the extent to EPSG:4326')
-        self.mFeature.setGeometry(g)
-        self.mFeature.setAttributes([source, name, provider, sid, dtg])
-
-        self.mIsVisible: bool = True
+        if context is None:
+            context = SourceLoadingContext(QgsProject.instance().transformContext())
+        transformed = QgsGeometry(extent)
+        direction = Qgis.TransformDirection.Reverse if extentInWgs84 else Qgis.TransformDirection.Forward
+        if transformed.transform(context.transform(crs), direction) != Qgis.GeometryOperationResult.Success:
+            raise RuntimeError(f'Failed to transform the footprint of {source}')
+        self._geometry = QgsGeometry(extent) if extentInWgs84 else transformed
+        native = transformed if extentInWgs84 else extent
         self.mCrs: QgsCoordinateReferenceSystem = crs
         self.mSource: str = source
-        self.mSourceExtent: Optional[SpatialExtent] = SpatialExtent(crs, QgsRectangle.fromWkt(extent.asWkt()))
+        self.mSourceExtent = SpatialExtent(crs, native.boundingBox())
         self.mName: Optional[str] = name
         self.mProvider: str = provider
         self.mSid: str = sid
@@ -299,7 +331,7 @@ class TimeSeriesSource(object):
         self.mTimeSeriesDate: Optional[TimeSeriesDate] = None
 
     def geometry(self) -> QgsGeometry:
-        return self.mFeature.geometry()
+        return QgsGeometry(self._geometry)
 
     def provider(self) -> str:
         return self.mProvider
@@ -346,7 +378,7 @@ class TimeSeriesSource(object):
              self.MKeyProvider: self.mProvider,
              self.MKeySensor: json.loads(self.mSid),
              self.MKeyDateTime: self.mDTG.toString(Qt.DateFormat.ISODate),
-             self.MKeyExtent: self.mFeature.geometry().asWkt(),
+             self.MKeyExtent: self._geometry.asWkt(),
              self.MKeyDimensions: self.mDims,
              self.MKeyCrs: self.mCrs.toWkt(),
              self.MKeyIsVisible: self.mIsVisible,
@@ -437,6 +469,13 @@ class TimeSeriesSource(object):
         """
         return gdal.Open(self.mSource)
 
+    @cached_property
+    def mFeature(self) -> QgsFeature:
+        feature = QgsFeature(self.FIELDS, hash(self.mSource))
+        feature.setGeometry(self._geometry)
+        feature.setAttributes([self.mSource, self.mName, self.mProvider, self.mSid, self.mDTG])
+        return feature
+
     def feature(self) -> QgsFeature:
         return self.mFeature
 
@@ -494,6 +533,7 @@ class TimeSeriesDate(QObject):
         self.mSensor: SensorInstrument = sensor
         self.mDTR: QgsDateTimeRange = dtr
 
+        self.mRow = -1
         self.mSources: List[TimeSeriesSource] = []
         self.mMasks = []
         self.mTimeSeries: Optional['TimeSeries'] = None

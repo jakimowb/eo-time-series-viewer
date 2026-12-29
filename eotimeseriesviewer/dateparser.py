@@ -4,7 +4,7 @@ import re
 from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Optional, Union, Any
+from typing import Iterable, Iterator, Optional, Union, Any
 
 from numpy import datetime64, int16, timedelta64
 from osgeo import gdal
@@ -39,6 +39,13 @@ regYYYYMM = re.compile(r'([0-9]{4})-(1[0-2]|0[1-9])')
 
 regYYYYDOY = re.compile(r'(?P<year>(19|20)\d\d)-?(?P<day>36[0-6]|3[0-5][0-9]|[12][0-9]{2}|0[1-9][0-9]|00[1-9])')
 regDecimalYear = re.compile(r'(?P<year>(19|20)\d\d)\.(?P<datefraction>\d\d\d)')
+
+
+def datasetMetadata(ds: gdal.Dataset) -> Iterator[tuple[str, str]]:
+    """Read metadata domains in the priority order used for dates and sensor names."""
+    domains = sorted(ds.GetMetadataDomainList() or [], key=lambda d: d in ('IMAGE_STRUCTURE', 'ENVI'), reverse=True)
+    for domain in domains:
+        yield from ds.GetMetadata_Dict(domain).items()
 
 
 class DateTimePrecision(enum.Enum):
@@ -411,25 +418,28 @@ class ImageDateUtils(object):
         return dtg if dtg.isValid() else None
 
     @classmethod
-    def dateTimeFromGDALDataset(cls, ds: gdal.Dataset) -> Optional[QDateTime]:
+    def dateTimeFromGDALDataset(cls, ds: gdal.Dataset, *,
+                                metadata: Optional[Iterable[tuple[str, str]]] = None) -> Optional[QDateTime]:
         if not isinstance(ds, gdal.Dataset):
             raise TypeError(f'Expected ds to be gdal.Dataset, got {type(ds).__name__}')
 
-        dtg = None
-
-        # search in dataset metadata
-        domains = ds.GetMetadataDomainList()
-        domains = sorted(domains, key=lambda d: d in ['IMAGE_STRUCTURE', 'ENVI'], reverse=True)
-
-        for domain in domains:
-            for k, v in ds.GetMetadata_Dict(domain).items():
-                if rxDTGKey.search(k):
-                    dtg = cls.dateTimeFromString(v)
+        if metadata is None:
+            metadata = datasetMetadata(ds)
+        for key, value in metadata:
+            if rxDTGKey.search(key):
+                dtg = cls.dateTimeFromString(value)
                 if isinstance(dtg, QDateTime):
                     return dtg
 
+        # A VRT file list can enumerate thousands of tiles. Try the mosaic name first.
+        description = ds.GetDescription()
+        if description.lower().endswith('.vrt'):
+            dtg = cls.dateTimeFromString(Path(description).name)
+            if dtg:
+                return dtg
+
         filenames = ds.GetFileList()
-        if len(filenames) > 0:
+        if filenames:
             path = Path(filenames[0])
 
             dtg = ImageDateUtils.dateTimeFromString(path.name)

@@ -2,11 +2,12 @@ import enum
 import json
 import math
 import re
-from typing import Optional, Union
+from typing import Iterable, Optional, Union
 
 import numpy as np
 from osgeo import gdal
 
+from eotimeseriesviewer.dateparser import datasetMetadata
 from eotimeseriesviewer.qgispluginsupport.qps.qgsrasterlayerproperties import QgsRasterLayerSpectralProperties
 from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import UnitLookup
 from eotimeseriesviewer.qgispluginsupport.qps.utils import LUT_WAVELENGTH
@@ -29,7 +30,8 @@ for dt in Qgis.DataType:
         GDAL_TO_QGIS_DATATYPES[GDAL_DATATYPES[dt.name]] = dt
 
 
-def create_sensor_id(source: Union[QgsRasterLayer, gdal.Dataset]) -> Optional[str]:
+def create_sensor_id(source: Union[QgsRasterLayer, gdal.Dataset], *,
+                     metadata: Optional[Iterable[tuple[str, str]]] = None) -> Optional[str]:
     """
     Creates a unique sensor id
     :param source:
@@ -67,7 +69,7 @@ def create_sensor_id(source: Union[QgsRasterLayer, gdal.Dataset]) -> Optional[st
         dt = GDAL_TO_QGIS_DATATYPES.get(source.GetRasterBand(1).DataType, None)
         if not isinstance(dt, Qgis.DataType):
             raise TypeError(f'Expected dt to be Qgis.DataType, got {type(dt).__name__}')
-        name = sensorName(source)
+        name = sensorName(source, metadata=metadata)
         wl = wlu = None
         spectralProperties = QgsRasterLayerSpectralProperties.fromGDALDataset(source)
         if spectralProperties:
@@ -490,7 +492,8 @@ rxSensorName = re.compile(r'(SATELLITEID|(sensor|product)[ _]?(type|name))', re.
 rxSensorNameHtml = re.compile(r'<li>(SATELLITEID|(sensor|product)[ _]?(type|name))=(?P<name>[^<]+)</li>', re.I)
 
 
-def sensorName(layer: Union[QgsRasterLayer, gdal.Dataset]) -> Optional[str]:
+def sensorName(layer: Union[QgsRasterLayer, gdal.Dataset], *,
+               metadata: Optional[Iterable[tuple[str, str]]] = None) -> Optional[str]:
     """
     Reads the sensor/product name. Returns None if a proper name cannot be extracted.
     :param layer: gdal.Dataset or QgsRasterLayer
@@ -500,13 +503,11 @@ def sensorName(layer: Union[QgsRasterLayer, gdal.Dataset]) -> Optional[str]:
         raise TypeError(f'Expected layer to be QgsRasterLayer or gdal.Dataset, got {type(layer).__name__}')
     if isinstance(layer, gdal.Dataset):
 
-        domains = layer.GetMetadataDomainList()
-        domains = sorted(domains, key=lambda d: d in ['IMAGE_STRUCTURE', 'ENVI'], reverse=True)
-
-        for domain in domains:
-            for k, v in layer.GetMetadata_Dict(domain).items():
-                if rxSensorName.match(k):
-                    return v
+        if metadata is None:
+            metadata = datasetMetadata(layer)
+        for key, value in metadata:
+            if rxSensorName.match(key):
+                return value
 
     elif isinstance(layer, QgsRasterLayer):
         if not layer.isValid():
