@@ -7,7 +7,6 @@
 * updates to Spectral Library Viewer
 * raster layer properties show tab for quick selection of band and pre-defined band combinations
 * spectral indices are now calculated using the spyndex package (Awesome Spectral Indices, Montero 2023)
-*
 
 ## EOTSV 2.4 (2026-02-13)
 
