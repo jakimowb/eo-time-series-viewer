@@ -31,6 +31,10 @@ from typing import Any, Dict, List, Match, Pattern, Tuple, Union
 
 import numpy as np
 from osgeo import gdal, osr
+from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtWidgets import QWidget
+from qgis.core import edit, QgsApplication, QgsError, QgsFeature, QgsFields, QgsGeometry, QgsMapToPixel, QgsPointXY, \
+    QgsRasterLayer, QgsVectorLayer
 
 from eotimeseriesviewer import DIR_EXAMPLES
 from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
@@ -41,10 +45,6 @@ from eotimeseriesviewer.sensors import SensorInstrument
 from eotimeseriesviewer.temporalprofile.temporalprofile import LoadTemporalProfileTask, TemporalProfileUtils
 from eotimeseriesviewer.timeseries.source import TimeSeriesSource
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
-from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import QWidget
-from qgis.core import edit, QgsApplication, QgsError, QgsFeature, QgsFields, QgsGeometry, QgsMapToPixel, QgsPointXY, \
-    QgsRasterLayer, QgsVectorLayer
 
 start_app = start_app
 
@@ -231,6 +231,7 @@ class EOTSVTestCase(TestCase):
                 print('Wait for QgsTaskManager tasks to be finished...\r', flush=True)
                 has_active_tasks = True
             QgsApplication.processEvents()
+        QgsApplication.processEvents()
         print('\rfinished.', flush=True)
         return has_active_tasks
 
