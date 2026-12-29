@@ -14,6 +14,9 @@ RUN apt update \
      	 python3-h5py \
       	 python3-pyqt5.qtopengl \
       	 python3-netcdf4 \
+         pyqt6-dev-tools \
+         qt6-base-dev \
+         qt6-base-dev-tools \
     && apt autoremove -y \
     && apt clean
 
