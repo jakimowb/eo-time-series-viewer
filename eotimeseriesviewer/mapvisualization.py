@@ -1903,6 +1903,7 @@ class MapWidget(QFrame):
         Returns the current visualisation settings as dict, to be serialized in a JSON dump.
         :return: dict
         """
+        current_date = self.currentDate()
         d = {self.MKeyMapSize: [self.mapSize().width(), self.mapSize().height()],
              self.MKeyCrs: self.crs().toWkt(),
              self.MKeyAutoMapSize: self.autoMapSize(),
@@ -1911,7 +1912,8 @@ class MapWidget(QFrame):
              self.MKeyTitlePosition: self.mTitlePosition.value,
              self.MKeyMapsPerView: self.mapsPerMapView(),
              self.MKeyMapViews: [mv.asMap() for mv in self.mapViews()],
-             self.MKeyCurrentDate: str(self.currentDate().dtg().toString(Qt.DateFormat.ISODateWithMs)),
+             self.MKeyCurrentDate: current_date.dtg().toString(Qt.DateFormat.ISODateWithMs)
+             if current_date is not None else None,
              self.MKeyCurrentExtent: self.spatialExtent().asWktPolygon(),
              }
 
