@@ -52,7 +52,8 @@ PATH_ABOUT = DIR_REPO / 'ABOUT.md'
 
 DIR_QGIS_IMAGES = DIR_REPO / ''
 DIR_QGIS_RESOURCES = DIR_REPO / 'qgisresources'
-URL_QGIS_RESOURCES = r'https://box.hu-berlin.de/f/6949ab1099044018a5e4/?dl=1'
+URL_QGIS_RESOURCES = (r'https://github.com/EnMAP-Box/qgispluginsupport/releases/download/qgisresources.zip_2025-11-07/'
+                      r'qgisresources.zip')
 
 
 def debugLog(msg: str = '', skip_prefix: bool = False):
