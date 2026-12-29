@@ -24,14 +24,14 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-REPO="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
+REPO="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 
 COMPOSE_FILE="${SCRIPT_DIR}/docker-compose.gh.yml"
 COMPOSE_SERVICE=qgis
 QGIS_VERSION="${QGIS_VERSION:-latest}"
 
 # Compose project names must not contain dots, e.g. "3.40" -> "3-40".
-COMPOSE_PROJECT="enmapbox-${QGIS_VERSION//[^a-zA-Z0-9_-]/-}"
+COMPOSE_PROJECT="eotsv-${QGIS_VERSION//[^a-zA-Z0-9_-]/-}"
 COMPOSE_PROJECT="$(printf '%s' "${COMPOSE_PROJECT}" | tr '[:upper:]' '[:lower:]')"
 
 # docker-compose.gh.yml expects both variables; GITHUB_WORKSPACE is only used for the

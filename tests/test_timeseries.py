@@ -541,10 +541,12 @@ class TestTimeSeries(EOTSVTestCase):
 
             if Qgis.versionInt() >= 40400:
                 lyr, owner, error = mdui.rasterLayer(QgsProject.instance())
+                self.assertTrue(owner)
+                self.assertFalse(error)
             else:
-                lyr, owner, error = mdui.rasterLayer()
-            self.assertFalse(error)
-            self.assertTrue(owner)
+                lyr, success = mdui.rasterLayer('')
+                self.assertTrue(success)
+
             self.assertIsInstance(lyr, QgsRasterLayer)
             self.assertTrue(lyr.isValid())
             self.assertEqual(lyr.width(), tss.ns())
