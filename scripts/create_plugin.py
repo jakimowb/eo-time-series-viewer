@@ -129,6 +129,7 @@ def create_plugin(include_testdata: bool = False,
     MD.mIcon = 'eotimeseriesviewer/icon.png'
     MD.mHomepage = eotimeseriesviewer.HOMEPAGE
     MD.mAbout = config.get('eotsv:metadata', 'about').splitlines()
+    MD.mHasProcessingProvider = True
     MD.mTracker = eotimeseriesviewer.ISSUE_TRACKER
     MD.mRepository = config.get('eotsv:metadata', 'repository')
     MD.mQgisMinimumVersion = config.get('eotsv:metadata', 'qgis_min_version')
