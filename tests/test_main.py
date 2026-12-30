@@ -25,7 +25,10 @@ from eotimeseriesviewer import initAll
 from eotimeseriesviewer.main import EOTimeSeriesViewer, SaveAllMapsDialog
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects
 from eotimeseriesviewer.timeseries.source import TimeSeriesSource
+from eotimeseriesviewer.timeseries.widgets import TimeSeriesDock
 from example import examplePoints, exampleLandsat8
+from qgis.PyQt.QtCore import QEvent, QObject, Qt
+from qgis.PyQt.QtWidgets import QApplication
 from qgis.core import QgsCoordinateReferenceSystem, QgsProject
 from qgis.gui import QgsMapCanvas
 
@@ -34,6 +37,30 @@ initAll()
 
 
 class TestMain(EOTSVTestCase):
+
+    def test_time_series_dock_starts_docked(self):
+        floating_on_show = []
+
+        class DockObserver(QObject):
+            def eventFilter(self, widget, event):
+                if isinstance(widget, TimeSeriesDock) and event.type() == QEvent.Type.Show:
+                    floating_on_show.append(widget.isFloating())
+                return False
+
+        observer = DockObserver()
+        app = QApplication.instance()
+        app.installEventFilter(observer)
+        self.addCleanup(app.removeEventFilter, observer)
+        viewer = EOTimeSeriesViewer()
+        try:
+            viewer.show()
+            dock = viewer.ui.dockTimeSeries
+            self.assertTrue(dock.isVisible())
+            self.assertEqual(viewer.ui.dockWidgetArea(dock), Qt.DockWidgetArea.BottomDockWidgetArea)
+            self.assertTrue(floating_on_show)
+            self.assertNotIn(True, floating_on_show)
+        finally:
+            viewer.close()
 
     # @unittest.skip('N/A')
     def test_TimeSeriesViewer(self):

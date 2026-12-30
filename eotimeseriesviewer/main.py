@@ -653,9 +653,6 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         for toolBar in self.ui.findChildren(QToolBar):
             fixMenuButtons(toolBar)
 
-        self.ui.dockTimeSeries.setFloating(True)
-        self.ui.dockTimeSeries.setFloating(False)
-
         self.connectProject()
 
     def connectProject(self):
