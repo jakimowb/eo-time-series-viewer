@@ -30,10 +30,10 @@ from typing import Iterator, Optional, Union
 
 import git
 import markdown
+from qgis.core import QgsUserProfile, QgsUserProfileManager
 
 from eotimeseriesviewer.qgispluginsupport.qps.make.deploy import QGISMetadataFileWriter, userProfileManager
 from eotimeseriesviewer.qgispluginsupport.qps.utils import zipdir
-from qgis.core import QgsUserProfile, QgsUserProfileManager
 
 site.addsitedir(Path(__file__).parents[1].as_posix())
 import eotimeseriesviewer
@@ -163,8 +163,8 @@ def create_plugin(include_testdata: bool = False,
              if 'qgispluginsupport' not in f.as_posix()
              and 'pyqtgraph' not in f.as_posix()
              or (
-                     'qgispluginsupport/qps/' in f.as_posix()
-                     or 'pyqtgraph/pyqtgraph' in f.as_posix())
+                 'qgispluginsupport/qps/' in f.as_posix()
+                 or 'pyqtgraph/pyqtgraph' in f.as_posix())
              ]
 
     for fileSrc in files:
@@ -179,7 +179,7 @@ def create_plugin(include_testdata: bool = False,
     with open(DIR_REPO / 'eotimeseriesviewer' / '__init__.py', encoding='utf-8') as f:
         lines = f.read()
 
-    lines = re.sub(r'(__version__\W*=\W*)([^\n]+)', r'__version__ = "{}"\n'.format(BUILD_NAME), lines)
+    lines = re.sub(r'(__version__\W*=\W*)([^\n]+)', r'__version__ = "{}"\n'.format(VERSION), lines)
     lines = re.sub(r'(__version_sha__\W*=\W*)([^\n]+)', r'__version_sha__ = "{}"\n'.format(VERSION_SHA), lines)
     with open(PLUGIN_DIR / 'eotimeseriesviewer' / '__init__.py', 'w') as f:
         f.write(lines)
