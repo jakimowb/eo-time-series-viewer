@@ -28,6 +28,7 @@ from eotimeseriesviewer.timeseries.source import TimeSeriesSource
 from eotimeseriesviewer.timeseries.widgets import TimeSeriesDock
 from example import examplePoints, exampleLandsat8
 from qgis.PyQt.QtCore import QEvent, QObject, Qt
+from qgis.PyQt.QtTest import QSignalSpy
 from qgis.PyQt.QtWidgets import QApplication
 from qgis.core import QgsCoordinateReferenceSystem, QgsProject
 from qgis.gui import QgsMapCanvas
@@ -126,6 +127,36 @@ class TestMain(EOTSVTestCase):
 
         TSV.close()
         QgsProject.instance().removeAllMapLayers()
+
+    def test_example_data_preserves_qgis_crs(self):
+        from qgis.utils import iface
+
+        project = QgsProject.instance()
+        canvas = iface.mapCanvas()
+        self.addCleanup(project.setDirty, project.isDirty())
+        self.addCleanup(canvas.setDestinationCrs, canvas.mapSettings().destinationCrs())
+        self.addCleanup(project.setCrs, project.crs())
+        host_crs = QgsCoordinateReferenceSystem('EPSG:32633')
+        project.setCrs(host_crs)
+        canvas.setDestinationCrs(host_crs)
+        project_changes = QSignalSpy(project.crsChanged)
+        canvas_changes = QSignalSpy(canvas.destinationCrsChanged)
+
+        viewer = EOTimeSeriesViewer()
+        try:
+            viewer.show()
+            viewer.ui.actionAddTSExample.trigger()
+            self.taskManagerProcessEvents()
+            viewer.applyAllVisualChanges()
+            self.assertEqual(project.crs(), host_crs)
+            self.assertEqual(canvas.mapSettings().destinationCrs(), host_crs)
+            self.assertEqual(len(project_changes), 0)
+            self.assertEqual(len(canvas_changes), 0)
+            self.assertTrue(viewer.mapCanvases())
+            for view_canvas in viewer.mapCanvases():
+                self.assertEqual(view_canvas.mapSettings().destinationCrs().authid(), 'EPSG:32621')
+        finally:
+            viewer.close()
 
     def test_TimeSeriesViewerExampleSources(self):
 

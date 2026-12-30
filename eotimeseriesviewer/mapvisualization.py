@@ -237,6 +237,8 @@ class MapView(QFrame):
         self.mLayerTree = QgsLayerTree()
         self.mLayerTree.removedChildren.connect(self.onRemovedChildren)
         self.mLayerTreeMapCanvasBridge = QgsLayerTreeMapCanvasBridge(self.mLayerTree, self.mDummyCanvas)
+        # First-layer setup would apply the viewer layer's CRS to QgsProject.instance().
+        self.mLayerTreeMapCanvasBridge.setAutoSetupOnFirstLayer(False)
 
         # self.mLayerTreeModel = QgsLayerTreeModel(self.mLayerTree)
         self.mLayerTreeModel = MapViewLayerTreeModel(self.mLayerTree)
