@@ -1,13 +1,19 @@
+from unittest.mock import patch
+
+from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtTest import QSignalSpy
 from qgis.PyQt.QtWidgets import QComboBox, QDoubleSpinBox, QSpinBox, QUndoView, QWidget
 from qgis.core import (QgsAnnotationLayer, QgsApplication, QgsNullSymbolRenderer, QgsProject, QgsRasterLayer,
                        QgsSingleSymbolRenderer, QgsVectorLayer)
-from qgis.gui import (QgsMapLayerStyleManagerWidget, QgsRasterHistogramWidget, QgsRasterTransparencyWidget,
+from qgis.gui import (QgsMapCanvas, QgsMapLayerConfigWidget, QgsMapLayerConfigWidgetFactory,
+                      QgsMapLayerStyleManagerWidget, QgsRasterHistogramWidget, QgsRasterTransparencyWidget,
                       QgsRendererPropertiesDialog, QgsRendererRasterPropertiesWidget)
 
 from eotimeseriesviewer import initAll
 from eotimeseriesviewer.layerstyling import LayerStylingPanel, LayerStylingWidget
 from eotimeseriesviewer.main import EOTimeSeriesViewer
+from eotimeseriesviewer.qgispluginsupport import qps
+from eotimeseriesviewer.qgispluginsupport.qps.layerconfigwidgets.rasterbands import RasterBandConfigWidget
 from eotimeseriesviewer.temporalprofile.temporalprofile import TPF_EDITOR_WIDGET_KEY
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app
 from example.Images import Img_2014_05_07_LC82270652014127LGN00_BOA as IMAGE
@@ -25,6 +31,117 @@ class TestLayerStyling(EOTSVTestCase):
         panel.show()
         self.assertIsInstance(panel.widget(), LayerStylingWidget)
         return panel
+
+    def tabNames(self, widget):
+        return [widget.tabs.tabToolTip(i) for i in range(widget.tabs.count())]
+
+    def test_raster_band_factory(self):
+        panel = self.createPanel()
+        widget = panel.widget()
+        layer = QgsRasterLayer(str(IMAGE), 'Image')
+        panel.setMapLayer(layer)
+        names = self.tabNames(widget)
+        self.assertNotIn('GDAL Metadata', names)
+        self.assertEqual(names.count('Raster Band'), 1)
+        widget.tabs.setCurrentIndex(names.index('Raster Band'))
+        bands = widget.stack.mainPanel()
+        self.assertIsInstance(bands, RasterBandConfigWidget)
+        self.assertTrue(bands.dockMode())
+        self.assertIs(bands.mapLayer(), layer)
+        self.assertIsInstance(bands.canvas(), QgsMapCanvas)
+        original = layer.renderer().redBand()
+        changes = QSignalSpy(widget.styleChanged)
+        bands.cbR.setBand(4)
+        self.assertTrue(changes.wait(2000))
+        self.assertEqual(layer.renderer().redBand(), 4)
+        widget.undoButton.click()
+        self.assertEqual(layer.renderer().redBand(), original)
+        widget.redoButton.click()
+        self.assertEqual(layer.renderer().redBand(), 4)
+        widget.stack.mainPanel().cbR.setBand(5)
+        vector = QgsVectorLayer('Point', 'Points', 'memory')
+        panel.setMapLayer(vector)
+        self.assertEqual(layer.renderer().redBand(), 5)
+        self.assertNotIn('Raster Band', self.tabNames(widget))
+        panel.setMapLayer(layer)
+        self.assertEqual(self.tabNames(widget), names)
+
+    def test_raster_band_without_session_registration(self):
+        with patch.object(qps, 'mapLayerConfigWidgetFactories', return_value=[]):
+            panel = self.createPanel()
+            layer = QgsRasterLayer(str(IMAGE), 'Image')
+            panel.setMapLayer(layer)
+            self.assertIn('Raster Band', self.tabNames(panel.widget()))
+
+    def test_band_selection_before_first_image(self):
+        viewer = EOTimeSeriesViewer()
+        try:
+            viewer.show()
+            viewer.addTimeSeriesImages([str(IMAGE)], loadAsync=False)
+            panel = viewer.ui.dockLayerStyling
+            panel.raise_()
+            view = viewer.mapViews()[0]
+            proxy = view.sensorProxyLayers()[0]
+            view.setCurrentLayer(proxy)
+            widget = panel.widget()
+            widget.tabs.setCurrentIndex(self.tabNames(widget).index('Raster Band'))
+            widget.stack.mainPanel().cbR.setBand(4)
+            viewer.mapWidget().timedRefresh(load_async=False)
+            self.assertIsNot(panel.mapLayer(), proxy)
+            self.assertEqual(panel.mapLayer().renderer().redBand(), 4)
+            self.assertEqual(widget.stack.mainPanel().cbR.currentBand(), 4)
+        finally:
+            viewer.close()
+
+    def test_dynamic_factory(self):
+        class Editor(QgsMapLayerConfigWidget):
+            def setMapLayerConfigWidgetContext(self, context):
+                self.canvas = context.mapCanvas()
+                super().setMapLayerConfigWidgetContext(context)
+
+            def apply(self):
+                layer.setOpacity(0.35)
+
+        class Factory(QgsMapLayerConfigWidgetFactory):
+            def supportsStyleDock(self):
+                return True
+
+            def supportsLayer(self, current):
+                return current is layer
+
+            def createWidget(self, current, canvas, dock, parent):
+                calls.append((current, canvas, dock))
+                return Editor(current, canvas, parent)
+
+        calls = []
+        layer = QgsVectorLayer('Point', 'Points', 'memory')
+        canvas = QgsMapCanvas()
+        self.addCleanup(canvas.close)
+        panel = self.createPanel()
+        panel.setMapLayer(layer, canvas)
+        widget = panel.widget()
+        renderer = widget.stack.mainPanel()
+        factory = Factory('Test style', QIcon())
+        panel.registerMapLayerConfigWidgetFactory(factory)
+        panel.registerMapLayerConfigWidgetFactory(factory)
+        self.assertIs(widget.stack.mainPanel(), renderer)
+        self.assertEqual(calls, [])
+        names = self.tabNames(widget)
+        self.assertEqual(names.count('Test style'), 1)
+        widget.liveUpdate.setChecked(False)
+        widget.tabs.setCurrentIndex(names.index('Test style'))
+        editor = widget.stack.mainPanel()
+        self.assertEqual(calls, [(layer, canvas, True)])
+        self.assertTrue(editor.dockMode())
+        self.assertIs(editor.canvas, canvas)
+        self.assertEqual(layer.opacity(), 1)
+        widget.applyButton.click()
+        self.assertAlmostEqual(layer.opacity(), 0.35)
+        panel.unregisterMapLayerConfigWidgetFactory(factory)
+        self.assertNotIn('Test style', self.tabNames(widget))
+        self.assertIsInstance(widget.stack.mainPanel().widget(), QgsRendererPropertiesDialog)
+        widget.undoButton.click()
+        self.assertEqual(layer.opacity(), 1)
 
     def test_project_selection(self):
         panel = self.createPanel()

@@ -10,8 +10,6 @@ hide-toc: false
 * updated to QGIS 4.2+ API
 * map canvas size now automatically fits to the current widget space for map views
 * updates to Spectral Library Viewer
-* temporal profile viewer exports tempora profiles to GPKG, GeoJSON or CSV
-* added Layer Styling Panel
 * raster layer properties show tab for quick selection of band and pre-defined band combinations
 * spectral indices are now calculated using the spyndex package (Awesome Spectral Indices, Montero 2023)
 

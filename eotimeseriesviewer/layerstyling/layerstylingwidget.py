@@ -8,11 +8,16 @@ from qgis.PyQt.QtWidgets import (QCheckBox, QFormLayout, QHBoxLayout, QLabel, QP
                                  QTabBar, QToolButton, QUndoView, QVBoxLayout, QWidget)
 from qgis.core import (Qgis, QgsApplication, QgsFeatureRenderer, QgsMapLayer, QgsPalLayerSettings, QgsProject,
                        QgsRasterLayer, QgsStyle, QgsVectorLayer, QgsVectorLayerSimpleLabeling)
-from qgis.gui import (QgsFieldExpressionWidget, QgsFontButton, QgsMapCanvas, QgsMapLayerComboBox,
+from qgis.gui import (QgsFieldExpressionWidget, QgsFontButton, QgsGui, QgsMapCanvas, QgsMapLayerComboBox,
+                      QgsMapLayerConfigWidget, QgsMapLayerConfigWidgetContext, QgsMapLayerConfigWidgetFactory,
                       QgsMapLayerStyleManagerWidget, QgsPanelWidget, QgsPanelWidgetStack, QgsPanelWidgetWrapper,
-                      QgsRasterHistogramWidget, QgsRasterTransparencyWidget, QgsRendererPropertiesDialog,
+                      QgsRasterBandComboBox, QgsRasterHistogramWidget, QgsRasterTransparencyWidget,
+                      QgsRendererPropertiesDialog,
                       QgsRendererRasterPropertiesWidget, QgsSymbolWidgetContext)
 
+from eotimeseriesviewer.qgispluginsupport import qps
+from eotimeseriesviewer.qgispluginsupport.qps.layerconfigwidgets.rasterbands import RasterBandConfigWidget
+from eotimeseriesviewer.sensors import SensorMockupDataProvider
 from eotimeseriesviewer.utils import layerStyleString, setLayerStyleString
 
 _Category = QgsMapLayer.StyleCategory
@@ -104,6 +109,8 @@ class LayerStylingWidget(QWidget):
         self._layer = None
         self._canvas = None
         self._fallbackCanvas = None
+        self._registeredFactories: list[QgsMapLayerConfigWidgetFactory] = []
+        self._factoryTabs: list[QgsMapLayerConfigWidgetFactory] = []
         self._editor = None
         self._applying = False
         self._timer = QTimer(self)
@@ -202,6 +209,51 @@ class LayerStylingWidget(QWidget):
     def mapLayer(self) -> QgsMapLayer | None:
         return self._layer
 
+    def registerMapLayerConfigWidgetFactory(self, factory: QgsMapLayerConfigWidgetFactory):
+        """Register an additional styling page for this viewer only."""
+        if not isinstance(factory, QgsMapLayerConfigWidgetFactory):
+            raise TypeError('Expected a QgsMapLayerConfigWidgetFactory')
+        if factory not in self._registeredFactories:
+            self._registeredFactories.append(factory)
+            self.refreshPageFactories()
+
+    def unregisterMapLayerConfigWidgetFactory(self, factory: QgsMapLayerConfigWidgetFactory):
+        if factory in self._registeredFactories:
+            self._registeredFactories.remove(factory)
+            self.refreshPageFactories()
+
+    def refreshPageFactories(self):
+        """Discover compatible pages without discarding edits on an unchanged page."""
+        factories = {}
+        if self._layer is not None:
+            providers = QgsGui.providerGuiRegistry().mapLayerConfigWidgetFactories(self._layer)
+            for factory in [*providers, *qps.mapLayerConfigWidgetFactories(), *self._registeredFactories]:
+                if not sip.isdeleted(factory) and factory.supportsStyleDock() and factory.supportsLayer(self._layer):
+                    factories.setdefault(factory.title(), factory)
+
+        pages = list(factories.values())
+        if pages == self._factoryTabs:
+            return
+        index = self.tabs.currentIndex()
+        active = self._factoryTabs[index - len(_Page)] if index >= len(_Page) else None
+        replacing_editor = active is not None and active not in pages and self._editor is not None
+        if replacing_editor:
+            self._finishLiveEdit()
+        with QSignalBlocker(self.tabs):
+            while self.tabs.count() > len(_Page):
+                self.tabs.removeTab(self.tabs.count() - 1)
+            self._factoryTabs = pages
+            for title, factory in factories.items():
+                icon = factory.icon()
+                tab = self.tabs.addTab(icon, title if factory is active or icon.isNull() else '')
+                self.tabs.setTabToolTip(tab, title)
+                self.tabs.setAccessibleTabName(tab, title)
+            if active is not None:
+                index = len(_Page) + pages.index(active) if active in pages else _Page.Symbology
+                self.tabs.setCurrentIndex(index)
+        if replacing_editor:
+            self._showPage()
+
     def setMapLayer(self, layer: QgsMapLayer | None, canvas: QgsMapCanvas | None = None):
         """Show the layer's editors, using the optional map canvas for extent and picking."""
         if layer is not None and not isinstance(layer, QgsMapLayer):
@@ -214,6 +266,7 @@ class LayerStylingWidget(QWidget):
         canvasChanged = canvas is not self._canvas
         self._canvas = canvas
         if layer is self._layer:
+            self.refreshPageFactories()
             if canvasChanged:
                 self._finishLiveEdit()
                 self._showPage()
@@ -233,6 +286,11 @@ class LayerStylingWidget(QWidget):
         self._layer = layer
         self.placeholder.setVisible(layer is None)
         self.settings.setVisible(layer is not None)
+        # Keep a compatible factory page open when a sensor resolves to a new date's raster.
+        if self.tabs.currentIndex() < len(_Page):
+            with QSignalBlocker(self.tabs):
+                self.tabs.setCurrentIndex(_Page.Symbology)
+        self.refreshPageFactories()
         if layer is None:
             return
         self._updateName()
@@ -252,14 +310,13 @@ class LayerStylingWidget(QWidget):
             self.tabs.setTabVisible(_Page.Transparency, raster)
             self.tabs.setTabVisible(_Page.Histogram, raster and bool(
                 layer.dataProvider().capabilities() & Qgis.RasterInterfaceCapability.Size))
-            self.tabs.setCurrentIndex(_Page.Symbology)
         self._showPage()
 
     def _updateName(self):
         self.layerName.setText(self._layer.name())
 
     def _layerDeleted(self):
-        self._timer.stop()
+        self._clearPage()
         self.setMapLayer(None)
 
     def _styleChanged(self):
@@ -267,7 +324,9 @@ class LayerStylingWidget(QWidget):
             self._showPage()
 
     def _finishLiveEdit(self):
-        if self._timer.isActive() and not sip.isdeleted(self._layer):
+        # The band editor delays its own change signal, sometimes beyond the next canvas refresh.
+        pending_band = isinstance(self._editor, RasterBandConfigWidget) and self._editor.mChangedTimer.isActive()
+        if self.liveUpdate.isChecked() and (self._timer.isActive() or pending_band) and not sip.isdeleted(self._layer):
             self.apply()
 
     def _changePage(self):
@@ -281,6 +340,7 @@ class LayerStylingWidget(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self.refreshPageFactories()
         if self.stack.mainPanel() is None:
             self._showPage()
 
@@ -300,14 +360,15 @@ class LayerStylingWidget(QWidget):
             canvas.setDestinationCrs(layer.crs())
             canvas.setExtent(layer.extent())
 
-        page = _Page(self.tabs.currentIndex())
+        page = self.tabs.currentIndex()
         # Externally supplied spatial layers can also lack a renderer. The native
         # dialog clones it unconditionally when the user changes renderer type.
         if page == _Page.Symbology and isinstance(layer, QgsVectorLayer) and layer.renderer() is None:
             layer.setRenderer(QgsFeatureRenderer.defaultRenderer(layer.geometryType()))
         self._editorTitle = self.tabs.tabToolTip(page)
-        for tab in _Page:
-            self.tabs.setTabText(tab, self._editorTitle if tab == page else '')
+        for tab in range(self.tabs.count()):
+            show_title = tab == page or self.tabs.tabIcon(tab).isNull()
+            self.tabs.setTabText(tab, self.tabs.tabToolTip(tab) if show_title else '')
         editable = page not in (_Page.Styles, _Page.History)
         self.applyButton.setEnabled(editable)
         self.liveUpdate.setEnabled(editable)
@@ -332,6 +393,14 @@ class LayerStylingWidget(QWidget):
             panel = QgsMapLayerStyleManagerWidget(layer, canvas, self.stack)
         elif page == _Page.History:
             panel = QgsPanelWidgetWrapper(QUndoView(layer.undoStackStyles(), self.stack), self.stack)
+        elif page >= len(_Page):
+            factory = self._factoryTabs[page - len(_Page)]
+            panel = factory.createWidget(layer, canvas, True, self.stack)
+            if panel is None:
+                self.applyButton.setEnabled(False)
+                self.liveUpdate.setEnabled(False)
+                return
+            self._editor = panel
         else:
             if page == _Page.Transparency:
                 panel = QgsRasterTransparencyWidget(layer, canvas, self.stack)
@@ -347,11 +416,24 @@ class LayerStylingWidget(QWidget):
                     panel.setRendererWidget(layer.renderer().type(), renderer.currentRenderWidget())
                     panel.setActive(True)
                     panel.widgetChanged.connect(self._edited)
+        panel.setDockMode(True)
+        if page >= len(_Page):
+            context = QgsMapLayerConfigWidgetContext()
+            context.setMapCanvas(canvas)
+            panel.setMapLayerConfigWidgetContext(context)
+            if isinstance(panel, RasterBandConfigWidget) and isinstance(layer.dataProvider(), SensorMockupDataProvider):
+                # The first image can replace the sensor's initial style before the delayed change signal.
+                for combo in panel.findChildren(QgsRasterBandComboBox):
+                    combo.bandChanged.connect(self._proxyBandChanged)
+        if isinstance(self._editor, QgsMapLayerConfigWidget):
             # QgsPanelWidget.widgetChanged was renamed in QGIS 4.4.
             signal = self._editor.changed if hasattr(self._editor, 'changed') else self._editor.widgetChanged
             signal.connect(self._edited)
-        panel.setDockMode(True)
         self.stack.setMainPanel(panel)
+
+    def _proxyBandChanged(self):
+        if self.liveUpdate.isChecked() and self._editor is not None and self._editor.isAncestorOf(self.sender()):
+            self.apply()
 
     def _liveToggled(self, enabled: bool):
         if enabled:
@@ -381,7 +463,8 @@ class LayerStylingWidget(QWidget):
                 layer._eotsvStyleStack = layer.undoStackStyles()
                 layer._eotsvStyleStack.push(_StyleChange(layer, self._editorTitle, self._savedStyle, after))
                 self._savedStyle = after
-                layer.triggerRepaint()
+                if not isinstance(self._editor, QgsMapLayerConfigWidget) or self._editor.shouldTriggerLayerRepaint():
+                    layer.triggerRepaint()
                 if layer.project() is not None:
                     layer.project().setDirty(True)
                 self.styleChanged.emit(layer)

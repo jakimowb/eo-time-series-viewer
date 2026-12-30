@@ -40,8 +40,8 @@ from qgis.core import edit, Qgis, QgsApplication, QgsCoordinateReferenceSystem, 
     QgsPointXY, QgsProcessingContext, QgsProcessingFeedback, QgsProcessingMultiStepFeedback, QgsProcessingRegistry, \
     QgsProcessingUtils, QgsProject, QgsProjectArchive, QgsProviderRegistry, QgsProviderSublayerDetails, \
     QgsRasterLayer, QgsSingleSymbolRenderer, QgsTask, QgsTaskManager, QgsVectorLayer, QgsWkbTypes, QgsZipUtils
-from qgis.gui import QgisInterface, QgsDockWidget, QgsFileWidget, QgsLayerTreeView, QgsMapCanvas, QgsMessageBar, \
-    QgsMessageViewer, QgsStatusBar, QgsTaskManagerWidget
+from qgis.gui import QgisInterface, QgsDockWidget, QgsFileWidget, QgsLayerTreeView, QgsMapCanvas, \
+    QgsMapLayerConfigWidgetFactory, QgsMessageBar, QgsMessageViewer, QgsStatusBar, QgsTaskManagerWidget
 
 import eotimeseriesviewer
 import eotimeseriesviewer.labeling
@@ -1988,6 +1988,12 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
             date = self.mapWidget().currentDate()
 
         self.timeSeries().focusVisibility(extent, date_of_interest=date)
+
+    def registerMapLayerConfigWidgetFactory(self, factory: QgsMapLayerConfigWidgetFactory):
+        self.ui.dockLayerStyling.registerMapLayerConfigWidgetFactory(factory)
+
+    def unregisterMapLayerConfigWidgetFactory(self, factory: QgsMapLayerConfigWidgetFactory):
+        self.ui.dockLayerStyling.unregisterMapLayerConfigWidgetFactory(factory)
 
     def _syncLayerStyling(self):
         # A sensor tree node can resolve to a different raster in each canvas.

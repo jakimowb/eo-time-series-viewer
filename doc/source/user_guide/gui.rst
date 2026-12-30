@@ -203,7 +203,11 @@ updates the images from that sensor in the same map view.
 
 Use *Symbology* to change a vector symbol or a raster's bands and color stretch.
 Vector layers also offer *Labels*. Raster layers offer *Transparency* and,
-when supported by the provider, *Histogram*.
+when supported by the provider, *Histogram*. Use *Raster Band* to change
+individual bands or choose a predefined band combination.
+
+The panel adds tabs for registered styling tools that support the selected
+layer. A tool stays open when you change dates if it supports the next image.
 
 Clear *Live update* to apply edits with the *Apply* button. Use *History* to
 undo or redo edits for the selected layer and *Styles* to manage named styles.

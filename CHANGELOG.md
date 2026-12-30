@@ -5,8 +5,11 @@
 * updated to QGIS 4.2+ API
 * map canvas size now automatically fits to the current widget space for map views
 * updates to Spectral Library Viewer
-* raster layer properties show tab for quick selection of band and pre-defined band combinations
+* raster layer properties show tab for quick selection of band and pre-defined band
+  combinations [#33](https://github.com/jakimowb/eo-time-series-viewer/issues/33)
+* added layer styling panel
 * spectral indices are now calculated using the spyndex package (Awesome Spectral Indices, Montero 2023)
+* fixed a bug that changed the QGIS CRS when first data was loaded into EOTSV
 
 ## EOTSV 2.4 (2026-02-13)
 
