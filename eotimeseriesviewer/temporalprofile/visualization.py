@@ -41,6 +41,7 @@ from qgis.gui import QgsDockWidget, QgsFilterLineEdit
 from eotimeseriesviewer import DIR_UI
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
 from .datetimeplot import DateTimePlotDataItem, DateTimePlotWidget
+from .export import SaveTemporalProfilesDialog
 from .plotsettings import PlotSettingsProxyModel, PlotSettingsTreeModel, PlotSettingsTreeView, \
     PlotSettingsTreeViewDelegate, TPVisGroup
 from .temporalprofile import LoadTemporalProfileTask, TemporalProfileUtils
@@ -690,14 +691,9 @@ class TemporalProfileVisualization(QObject):
         project = self.project()
         PROFILE_CANDIDATES = self.profileCandidates()
 
-        # collects information required to calculate the x and y values for each sensor
-        # using use-defined expressions
-
-        # Lookup for sensor specifications
         SENSOR_SPECS: Dict[str, Dict] = dict()
         SID2MATCH = dict()
-
-        # selectedProfiles = dict()
+        sensor_settings = [view['sensors'] for view in settings['visualizations']]
         layers = []
         for i, vis in enumerate(settings['visualizations']):
             vis: dict
@@ -751,13 +747,11 @@ class TemporalProfileVisualization(QObject):
             selected_fids: List[int] = lyr.selectedFeatureIds()
             if self.showSelectedOnly():
                 request.setFilterFids(selected_fids)
-                selected_fids.clear()
 
             BAND_EXPRESSIONS = dict()
             SENSOR_VISUALS = dict()
             LABEL_EXPRESSION = QgsExpression(vis.get('label', lyr.displayExpression()))
             # s = ""
-            vis_sensors = vis['sensors']
 
             fid_done = set()
             for feature in chain(candidateFeatures, lyr.getFeatures(request)):
@@ -805,31 +799,24 @@ class TemporalProfileVisualization(QObject):
                             SENSOR_SPECS[sid] = TemporalProfileUtils.sensorSpecs(sid)
                             SENSOR_SPECS[sensor.id()] = SENSOR_SPECS[sid]
                             SID2MATCH[sid] = sensor.id()
-                            # we added new sensor node(s)
-                            # -> update the visualization settings for sensors
-                            settings2 = self.settings()
-                            vis_sensors = settings2.get('visualizations')[i]['sensors']
+                            # Adding a sensor creates settings for subsequent views too.
+                            sensor_settings = [view['sensors'] for view in self.settings()['visualizations']]
 
-                        # prepare the band expression
-                        # and visualization properties for the new sid
+                    # Each view prepares its own expressions, even for sensors shared with other views.
+                    if sid not in BAND_EXPRESSIONS:
+                        match_id = SID2MATCH.get(sid, sid)
+                        if match_id not in BAND_EXPRESSIONS:
+                            SID2VIS = {v['sensor_id']: v for v in sensor_settings[i]}
+                            vis_sensor = SID2VIS[match_id]
+                            prepared_expr = None
+                            if vis_sensor['show']:
+                                prepared_expr, error = TemporalProfileUtils.prepareBandExpression(
+                                    vis_sensor['expression'])
+                            BAND_EXPRESSIONS[match_id] = prepared_expr
+                            SENSOR_VISUALS[match_id] = vis_sensor
 
-                        if sid not in BAND_EXPRESSIONS:
-                            match_id = SID2MATCH[sid]
-
-                            if match_id not in BAND_EXPRESSIONS:
-                                SID2VIS = {v['sensor_id']: v for v in vis_sensors}
-                                vis_sensor = SID2VIS[match_id]
-                                if vis_sensor['show']:
-                                    prepared_expr, error = TemporalProfileUtils.prepareBandExpression(
-                                        vis_sensor['expression'])
-                                else:
-                                    # skip values of this sensor
-                                    prepared_expr = None
-                                BAND_EXPRESSIONS[match_id] = prepared_expr
-                                SENSOR_VISUALS[match_id] = vis_sensor
-
-                            BAND_EXPRESSIONS[sid] = BAND_EXPRESSIONS[match_id]
-                            SENSOR_VISUALS[sid] = SENSOR_VISUALS[match_id]
+                        BAND_EXPRESSIONS[sid] = BAND_EXPRESSIONS[match_id]
+                        SENSOR_VISUALS[sid] = SENSOR_VISUALS[match_id]
 
                 # get the x and y values to show
                 try:
@@ -925,6 +912,7 @@ class TemporalProfileVisualization(QObject):
                     # pdi.curve.setAcceptHoverEvents(True)
                     # pdi.setAcceptTouchEvents(True)
                     pdi.mLayerId = lyr.id()
+                    pdi.mVisualizationIndex = i
                     pdi.mFeatureID = feature.id()
                     if is_candidate:
                         pdi.setZValue(999998)
@@ -1018,6 +1006,7 @@ class TemporalProfileDock(QgsDockWidget):
 
         self.mVis = TemporalProfileVisualization(self.mTreeView, self.mPlotWidget)
         self.mVis.candidatesChanged.connect(self.updateActions)
+        self.mVis.mModel.updateLayerRequest.connect(self.updateActions)
         self.mTreeView.selectionModel().selectionChanged.connect(self.updateActions)
 
         self.mVis.loadingProgress.connect(self.setProgress)
@@ -1031,6 +1020,7 @@ class TemporalProfileDock(QgsDockWidget):
         self.actionRemoveVisualization.triggered.connect(self.mVis.removeSelectedVisualizations)
         self.actionAcceptCandidate.triggered.connect(self.mVis.acceptCandidates)
         self.actionDeselect.triggered.connect(self.deselect)
+        self.actionSaveTemporalProfiles.triggered.connect(self.saveTemporalProfiles)
         self.actionPanToSelected.triggered.connect(self.panToSelected)
         self.actionZoomToSelected.triggered.connect(self.zoomToSelected)
         self.actionShowAttributeTable.setEnabled(False)
@@ -1044,15 +1034,29 @@ class TemporalProfileDock(QgsDockWidget):
 
         self.updateActions()
 
+    def saveTemporalProfiles(self):
+        selected = self.mTreeView.selectedProfileVisualizations()
+        sources = []
+        for index, view in enumerate(self.mVis.mModel.visualizations()):
+            layer = view.layer()
+            if isinstance(layer, QgsVectorLayer) and layer.isValid():
+                items = [item for item in self.mPlotWidget.plotItem.dateTimePlotDataItems()
+                         if item.mVisualizationIndex == index and item.mLayerId == layer.id() and item.isVisible()]
+                if not selected or view in selected or any(item.isSelected() for item in items):
+                    sources.append((f'{index + 1}. {layer.name()} ({view.field()})', layer, items))
+        if sources:
+            dialog = SaveTemporalProfilesDialog(sources, self)
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            dialog.open()
+
     def updateActions(self):
 
-        self.mTreeView.selectedLayers()
         self.actionAcceptCandidate.setEnabled(self.mVis.hasCandidates())
         selectedLayers = self.mTreeView.selectedLayers()
 
         has_selected_layers = len(selectedLayers) > 0
         self.actionShowAttributeTable.setEnabled(has_selected_layers)
-        self.actionSaveTemporalProfiles.setEnabled(has_selected_layers)
+        self.actionSaveTemporalProfiles.setEnabled(bool(self.mVis.mModel.layers()))
         b = False
         for lyr in selectedLayers:
             lyr: QgsVectorLayer

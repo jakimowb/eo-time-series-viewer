@@ -256,7 +256,7 @@
     <string>Save Temporal Profiles</string>
    </property>
    <property name="toolTip">
-    <string>Save temporal profiles.</string>
+    <string>Save temporal profiles as GeoPackage, GeoJSON or CSV.</string>
    </property>
   </action>
   <action name="actionAcceptCandidate">

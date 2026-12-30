@@ -1056,26 +1056,24 @@ class PlotSettingsTreeView(QTreeView):
             # if isinstance(item, TPVisSensor):
             #     s = ""
 
-    def selectedLayers(self) -> List[QgsVectorLayer]:
-        """
-        Returns the vector layers related to
-        selected visualization items
-        :return: list of QgsVectorLayers
-        """
-        tp_layers = []
+    def selectedProfileVisualizations(self) -> List[TPVisGroup]:
+        """Return the profile views owning the selected settings rows."""
+        views = []
         for idx in self.selectionModel().selectedRows():
             item = idx.data(Qt.ItemDataRole.UserRole)
-            if item is None:
-                continue
             if isinstance(item, PropertyLabel):
                 item = item.propertyItem()
-            parentItem = item.parent()
-            if isinstance(item, TPVisGroup):
-                tp_layers.append(item.layer())
-            elif isinstance(parentItem, TPVisGroup):
-                tp_layers.append(parentItem.layer())
+            while item is not None and not isinstance(item, TPVisGroup):
+                item = item.parent()
+            if item is not None and item not in views:
+                views.append(item)
+        return views
+
+    def selectedLayers(self) -> List[QgsVectorLayer]:
+        """Return the distinct vector layers of the selected profile views."""
         results = []
-        for lyr in tp_layers:
+        for view in self.selectedProfileVisualizations():
+            lyr = view.layer()
             if isinstance(lyr, QgsVectorLayer) and lyr.isValid() and lyr not in results:
                 results.append(lyr)
         return results

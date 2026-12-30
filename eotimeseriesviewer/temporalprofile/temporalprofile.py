@@ -1,4 +1,5 @@
 import ast
+import csv
 import json
 import logging
 import math
@@ -6,30 +7,39 @@ import os.path
 import re
 import types
 import warnings
+from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 from uuid import uuid4
 
 import numpy as np
 from osgeo import gdal, osr
 from osgeo.ogr import OGRERR_NONE
-from qgis.PyQt.QtCore import pyqtSignal, QAbstractListModel, QMetaType, QModelIndex, QSortFilterProxyModel, Qt
+from qgis.PyQt.QtCore import (pyqtSignal, QAbstractListModel, QDate, QDateTime, QMetaType, QModelIndex,
+                              QSortFilterProxyModel, Qt, QTime)
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QComboBox, QGroupBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform,
-                       QgsEditorWidgetSetup, QgsFeature, QgsField, QgsFieldFormatter, QgsFieldFormatterRegistry,
-                       QgsFields, QgsIconUtils, QgsMapLayer, QgsMapLayerModel, QgsPointXY, QgsProject,
-                       QgsRasterDataProvider, QgsRasterLayer, QgsTask, QgsVectorFileWriter, QgsVectorLayer, NULL)
+                       QgsEditorWidgetSetup, QgsFeature, QgsFeatureRequest, QgsField, QgsFieldFormatter,
+                       QgsFieldFormatterRegistry, QgsFields, QgsIconUtils, QgsJsonExporter, QgsJsonUtils,
+                       QgsMapLayer, QgsMapLayerModel, QgsMapLayerStyle, QgsPointXY, QgsProject,
+                       QgsRasterDataProvider, QgsRasterLayer, QgsTask, QgsVariantUtils, QgsVectorFileWriter,
+                       QgsVectorLayer, NULL)
 from qgis.gui import QgsEditorConfigWidget, QgsEditorWidgetFactory, QgsEditorWidgetRegistry, QgsEditorWidgetWrapper, \
     QgsGui
 
 from eotimeseriesviewer import spectralindices
 from eotimeseriesviewer.dateparser import ImageDateUtils
+from eotimeseriesviewer.qgispluginsupport.qps.speclib.core import is_profile_field as is_spectral_profile_field
 from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import UnitLookup
 from eotimeseriesviewer.sensors import sensorIDFromLayer, create_sensor_id
 from eotimeseriesviewer.tasks import EOTSVTask
 from eotimeseriesviewer.temporalprofile.profilecode import run_profile_code
+
+if TYPE_CHECKING:
+    from .datetimeplot import DateTimePlotDataItem
 
 logger = logging.getLogger(__name__)
 
@@ -696,6 +706,111 @@ class TemporalProfileUtils(object):
             if cls.isProfileField(f):
                 fields.append(f)
         return fields
+
+    @staticmethod
+    def save_profile_layer(layer: QgsVectorLayer, path: Path, feature_ids: Optional[list[int]] = None):
+        """Save all features or an explicit plot selection without changing the layer selection."""
+        suffix = path.suffix.lower()
+        if suffix not in ('.gpkg', '.geojson'):
+            raise ValueError(f'Unsupported temporal profile layer format: {path}')
+        if path.resolve() == Path(layer.source().split('|')[0]).resolve():
+            raise ValueError('Choose a different file to avoid overwriting the source layer.')
+        request = QgsFeatureRequest()
+        if feature_ids is not None:
+            if not feature_ids:
+                raise ValueError('No profiles are selected in the plot.')
+            request.setFilterFids(feature_ids)
+
+        if suffix == '.geojson':
+            # QgsVectorFileWriter cannot write nested QVariantMap profiles to GeoJSON.
+            exporter = QgsJsonExporter(layer, 17)
+            exporter.setUseFieldFormatters(False)
+            with TemporaryDirectory(dir=path.parent) as directory:
+                temporary = Path(directory) / path.name
+                with temporary.open('w', encoding='utf-8') as stream:
+                    stream.write('{"type":"FeatureCollection","features":[')
+                    for index, feature in enumerate(layer.getFeatures(request)):
+                        if index:
+                            stream.write(',')
+                        stream.write(exporter.exportFeature(feature))
+                    stream.write(']}')
+                style_path = temporary.with_suffix('.qml')
+                message, success = layer.saveNamedStyle(str(style_path))
+                if not success:
+                    raise OSError(f'Could not save the profile style for {path}. {message}')
+                temporary.replace(path)
+                style_path.replace(path.with_suffix('.qml'))
+            return
+
+        source = layer if feature_ids is None else layer.materialize(request)
+        options = QgsVectorFileWriter.SaveVectorOptions()
+        options.driverName = 'GPKG'
+        options.layerName = path.stem
+        if path.exists():
+            options.actionOnExistingFile = QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
+        error, message, _, name = QgsVectorFileWriter.writeAsVectorFormatV3(
+            source, str(path), layer.transformContext(), options)
+        if error != QgsVectorFileWriter.WriterError.NoError:
+            raise OSError(f'Could not write {path}. {message}')
+
+        # The default style stores the editor widget that identifies temporal profile fields.
+        output = QgsVectorLayer(f'{path}|layername={name or options.layerName}', layer.name(), 'ogr')
+        if not output.isValid():
+            raise OSError(f'Could not reopen the exported layer in {path}.')
+        style = QgsMapLayerStyle()
+        style.readFromLayer(layer)
+        style.writeToLayer(output)
+        result, message = output.saveStyleToDatabaseV2('profiles', '', True, '')
+        if result != QgsMapLayer.SaveStyleResult.Success:
+            raise OSError(f'Saved the layer in {path} but could not save its style. {message}')
+
+    @staticmethod
+    def _csv_attribute(value):
+        if QgsVariantUtils.isNull(value):
+            return None
+        if isinstance(value, (QDate, QTime, QDateTime)):
+            return value.toString(Qt.DateFormat.ISODateWithMs)
+        if isinstance(value, (dict, list)):
+            return QgsJsonUtils.encodeValue(value)
+        return value
+
+    @classmethod
+    def save_profile_csv(cls, layer: QgsVectorLayer, items: list['DateTimePlotDataItem'], path: Path):
+        """Write one row per plotted feature, using the same timestamps and values as the plot."""
+        plots = {item.mFeatureID: item for item in items}
+        dates = sorted({x for item in plots.values() for x in item.xData})
+        if not dates:
+            raise ValueError('This profile view has no plotted values.')
+        fields = layer.fields()
+        indices = [i for i, field in enumerate(fields)
+                   if not cls.isProfileField(field) and not is_spectral_profile_field(field)]
+        request = QgsFeatureRequest().setFilterFids(list(plots))
+        request.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
+        request.setSubsetOfAttributes(indices)
+        # Replace the destination only after all rows have been written.
+        with TemporaryDirectory(dir=path.parent) as directory:
+            temporary = Path(directory) / path.name
+            with temporary.open('w', encoding='utf-8', newline='') as stream:
+                writer = csv.writer(stream)
+                names = [fields[i].name() for i in indices]
+                writer.writerow(names + [datetime.fromtimestamp(x).isoformat() for x in dates])
+                for feature in layer.getFeatures(request):
+                    item = plots[feature.id()]
+                    values = defaultdict(list)
+                    for x, y in zip(item.xData, item.yData):
+                        values[x].append(float(y))
+                    row = [cls._csv_attribute(feature[i]) for i in indices]
+                    for date in dates:
+                        observations = values.get(date)
+                        if not observations:
+                            row.append(None)
+                        elif len(observations) == 1:
+                            row.append(observations[0])
+                        else:
+                            # Two sensors may have observations at the same instant.
+                            row.append(json.dumps(observations))
+                    writer.writerow(row)
+            temporary.replace(path)
 
     @staticmethod
     def createProfileLayer(path: Union[str, Path] = None) -> QgsVectorLayer:

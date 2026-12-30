@@ -40,6 +40,7 @@ class DateTimePlotDataItem(pg.PlotDataItem):
         super().__init__(*args, **kwds)
         self.mFeatureID = None
         self.mLayerId = None
+        self.mVisualizationIndex: Optional[int] = None
         self.mTemporalProfile: Optional[dict] = None
         self.mObservationIndices: Optional[np.ndarray] = None
         self.mSelectedPoints: List[SpotItem] = []

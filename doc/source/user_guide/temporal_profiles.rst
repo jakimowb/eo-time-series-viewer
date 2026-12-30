@@ -304,7 +304,7 @@ The toolbar allows to access the following actions:
     * - |mActionShowSelectedLayers|
       - Show only profiles whose vector layer feature are selected, for example in the map visualization or the an attribute table.
     * - |mActionFileSaveAs|
-      - Save changes to the vector layer
+      - Save temporal profiles as GeoPackage, GeoJSON or CSV
     * - |mActionPanToSelected|
       - Pan the map visualization to the coordinates of selected temporal profiles
     * - |mActionZoomToSelected|
@@ -313,6 +313,25 @@ The toolbar allows to access the following actions:
       - Deselect selected temporal profiles
     * - |attributes|
       - Open the attribute table to show the vector layer features for temporal profile layer selected in the settings table
+
+Saving temporal profiles
+------------------------
+
+Click |mActionFileSaveAs| :guilabel:`Save Temporal Profiles` and choose the profile view and file format.
+To export a subset, select the curves in the plot first. Hold :kbd:`Ctrl` while clicking to select
+multiple curves. In the dialog, check :guilabel:`Export only profiles selected in the plot`.
+The count applies to the chosen profile view.
+
+Both vector formats save geometry, attributes and complete profiles for all source features
+unless you choose to export only the selection. The viewer continues to use the original layer.
+
+* **GeoPackage** stores the layer and its QGIS style in one file. The layer takes its name from the file.
+* **GeoJSON** stores the profiles as nested JSON objects. Keep the matching ``.qml`` file alongside
+  the GeoJSON so QGIS and the viewer can recognize the profile fields when you reopen the file.
+* **CSV (plotted values)** writes one row per plotted feature. The source attributes appear first,
+  excluding spectral and temporal profile fields. Each subsequent column represents a date and time
+  in chronological order. Values reflect the view's sensor expressions and filters. Missing values
+  leave empty cells. Multiple observations at the same instant appear as a JSON list in one cell.
 
 .. _temporal_profile_visualization_settings:
 
