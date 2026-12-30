@@ -303,7 +303,9 @@ class TestObjects(TObj):
         return data
 
     @staticmethod
-    def generate_seasonal_ndvi_dates(start_year=1986, end_year=1990, count=100) -> Tuple[np.array, np.array]:
+    def generate_seasonal_ndvi_dates(
+        start_year=1986, end_year=1990, count=100
+    ) -> Tuple[np.ndarray, np.ndarray]:
         if False:
             # Generate evenly spaced dates
             start_date = datetime(start_year, 1, 1)

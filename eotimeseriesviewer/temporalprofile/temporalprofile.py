@@ -14,7 +14,7 @@ from uuid import uuid4
 import numpy as np
 from osgeo import gdal, osr
 from osgeo.ogr import OGRERR_NONE
-from qgis.PyQt.QtCore import pyqtSignal, QAbstractListModel, QMetaType, QModelIndex, QSortFilterProxyModel, Qt, QVariant
+from qgis.PyQt.QtCore import pyqtSignal, QAbstractListModel, QMetaType, QModelIndex, QSortFilterProxyModel, Qt
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QComboBox, QGroupBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform,
@@ -90,7 +90,7 @@ class TemporalProfileEditorWidgetWrapper(QgsEditorWidgetWrapper):
         super(TemporalProfileEditorWidgetWrapper, self).__init__(vl, fieldIdx, editor, parent)
         self.mWidget: Optional[QWidget] = None
 
-        self.mLastValue: QVariant = NULL
+        self.mLastValue = NULL
 
     def createWidget(self, parent: QWidget):
         # log('createWidget')

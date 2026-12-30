@@ -194,6 +194,20 @@ A detailed overview on the map visualization options is described in :ref:`here 
 
     Screencast of map visualization
 
+Layer Styling Panel
+===================
+
+Open :menuselection:`View --> Panels --> Layer Styling` and select a layer in a
+map view. The panel follows the active map view and layer. Styling a sensor
+updates the images from that sensor in the same map view.
+
+Use *Symbology* to change a vector symbol or a raster's bands and color stretch.
+Vector layers also offer *Labels*. Raster layers offer *Transparency* and,
+when supported by the provider, *Histogram*.
+
+Clear *Live update* to apply edits with the *Apply* button. Use *History* to
+undo or redo edits for the selected layer and *Styles* to manage named styles.
+
 .. _gui_sensor_panel:
 
 Sensors / Products Panel

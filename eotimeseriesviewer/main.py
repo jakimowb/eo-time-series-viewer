@@ -38,8 +38,8 @@ from qgis.PyQt.QtXml import QDomCDATASection, QDomDocument, QDomElement
 from qgis.core import edit, Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, \
     QgsExpressionContext, QgsFeature, QgsField, QgsFields, QgsFillSymbol, QgsGeometry, QgsMapLayer, QgsMessageOutput, \
     QgsPointXY, QgsProcessingContext, QgsProcessingFeedback, QgsProcessingMultiStepFeedback, QgsProcessingRegistry, \
-    QgsProcessingUtils, QgsProject, QgsProjectArchive, QgsProviderRegistry, QgsRasterLayer, QgsSingleSymbolRenderer, \
-    QgsTask, QgsTaskManager, QgsVectorLayer, QgsWkbTypes, QgsZipUtils
+    QgsProcessingUtils, QgsProject, QgsProjectArchive, QgsProviderRegistry, QgsProviderSublayerDetails, \
+    QgsRasterLayer, QgsSingleSymbolRenderer, QgsTask, QgsTaskManager, QgsVectorLayer, QgsWkbTypes, QgsZipUtils
 from qgis.gui import QgisInterface, QgsDockWidget, QgsFileWidget, QgsLayerTreeView, QgsMapCanvas, QgsMessageBar, \
     QgsMessageViewer, QgsStatusBar, QgsTaskManagerWidget
 
@@ -50,6 +50,7 @@ from eotimeseriesviewer.about import AboutDialogUI
 from eotimeseriesviewer.dateparser import DateTimePrecision
 from eotimeseriesviewer.docks import LabelDockWidget, SpectralLibraryDockWidget
 from eotimeseriesviewer.forceinputs import FindFORCEProductsTask, FORCEProductImportDialog
+from eotimeseriesviewer.layerstyling import LayerStylingPanel
 from eotimeseriesviewer.mapcanvas import MapCanvas
 from eotimeseriesviewer.mapvisualization import MapView, MapViewDock, MapWidget
 from eotimeseriesviewer.processing.processingalgorithms import (CreateEmptyTemporalProfileLayer,
@@ -169,8 +170,10 @@ class EOTimeSeriesViewerUI(QMainWindow):
         self.dockSystemInfo.setVisible(False)
 
         self.dockSensors = self.addDockWidget(area, SensorDockUI(self))
+        self.dockLayerStyling = self.addDockWidget(area, LayerStylingPanel(self))
         self.dockCursorLocation = self.addDockWidget(area, CursorLocationInfoDock(self))
 
+        self.tabifyDockWidget(self.dockSensors, self.dockLayerStyling)
         self.tabifyDockWidget(self.dockSensors, self.dockCursorLocation)
         self.tabifyDockWidget(self.dockSensors, self.dockSystemInfo)
         self.tabifyDockWidget(self.dockSensors, self.dockTaskManager)
@@ -494,6 +497,13 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
             lambda crs, pt, canvas=mw: self.setCurrentLocation(SpatialPoint(crs, pt),
                                                                mapCanvas=mw.currentMapCanvas()))
         mw.sigCurrentLayerChanged.connect(self.updateCurrentLayerActions)
+        mw.sigCurrentLayerChanged.connect(self._syncLayerStyling)
+        mw.sigMapViewActivated.connect(self._syncLayerStyling)
+        mw.sigMapViewsChanged.connect(self._syncLayerStyling)
+        mw.sigMapsPerMapViewChanged.connect(self._syncLayerStyling)
+        mw.sigVisibleDatesChanged.connect(self._syncLayerStyling)
+        mw.sigCanvasLayersChanged.connect(self._syncLayerStyling)
+        self._syncLayerStyling()
         # mw.sigCurrentDateChanged.connect(self.sigCurrentDateChanged)
         mw.sigCurrentDateChanged.connect(tswidget.setCurrentDate)
         mw.sigFilesDropped.connect(self.addTimeSeriesImages)
@@ -1109,6 +1119,7 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         self._stopTasks()
 
         self.disconnectProject()
+        self.ui.dockLayerStyling.setMapLayer(None)
 
         self.mapWidget().close()
 
@@ -1981,6 +1992,10 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
 
         self.timeSeries().focusVisibility(extent, date_of_interest=date)
 
+    def _syncLayerStyling(self):
+        # A sensor tree node can resolve to a different raster in each canvas.
+        self.ui.dockLayerStyling.setMapLayer(self.currentLayer(), self.mapWidget().currentMapCanvas())
+
     def updateCurrentLayerActions(self, *args):
         """
         Enables/disables actions and buttons that relate to the current layer and its current state
@@ -2250,9 +2265,15 @@ class EOTimeSeriesViewer(QgisInterface, QObject):
         if not isinstance(files, list):
             files = [files]
         if files:
-
+            # As in QGIS Desktop, create the geometry's default renderer before
+            # loading any partial QML style (e.g. a file containing only forms).
+            options = QgsProviderSublayerDetails.LayerOptions(self.project().transformContext())
+            options.loadDefaultStyle = False
             for f in files:
-                vectorLayers.extend(subLayers(f))
+                for layer in subLayers(f, options=options):
+                    if layer is not None and layer.isValid():
+                        layer.loadDefaultStyle()
+                        vectorLayers.append(layer)
 
             if len(vectorLayers) > 0:
                 self.addMapLayers(vectorLayers)

@@ -820,7 +820,8 @@ class MapView(QFrame):
         sid = sensorIDFromLayer(masterLayer)
 
         if isinstance(sid, str):
-
+            # Keep edits made in the styling panel before the first image has loaded.
+            masterLayer.setCustomProperty(SensorInstrument.PROPERTY_KEY_STYLE_INITIALIZED, True)
             styleXml = layerStyleString(masterLayer,
                                         categories=STYLE_CATEGORIES)
             for lyr in self.sensorLayers(sid):
@@ -1409,6 +1410,7 @@ class MapWidget(QFrame):
     sigMapViewAdded = pyqtSignal(MapView)
     sigMapViewRemoved = pyqtSignal(MapView)
     sigCurrentLayerChanged = pyqtSignal(QgsMapLayer)
+    sigCanvasLayersChanged = pyqtSignal()
     sigMapViewActivated = pyqtSignal(MapView)
     sigMapViewMoved = pyqtSignal(MapView, int)
     sigDateRangeChanged = pyqtSignal(object, object)
@@ -2686,6 +2688,7 @@ QSlider::add-page {{
         return mapCanvas
 
     def _connectCanvasSignals(self, mapCanvas: MapCanvas):
+        mapCanvas.layersChanged.connect(self.sigCanvasLayersChanged)
         mapCanvas.sigSpatialExtentChanged.connect(self.setSpatialExtent)
         # mapCanvas.sigDestinationCrsChanged.connect(self.setCrs)
         mapCanvas.sigCrosshairPositionChanged.connect(self.onCrosshairPositionChanged)
@@ -2694,6 +2697,7 @@ QSlider::add-page {{
             lambda crs, pt, c=mapCanvas: self.onCanvasLocationRequest(c, crs, pt))
 
     def _disconnectCanvasSignals(self, mapCanvas: MapCanvas):
+        mapCanvas.layersChanged.disconnect(self.sigCanvasLayersChanged)
         mapCanvas.sigSpatialExtentChanged.disconnect(self.setSpatialExtent)
         # mapCanvas.sigDestinationCrsChanged.disconnect(self.setCrs)
         mapCanvas.sigCrosshairPositionChanged.disconnect(self.onCrosshairPositionChanged)
