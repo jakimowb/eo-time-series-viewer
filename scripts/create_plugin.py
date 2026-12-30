@@ -129,6 +129,7 @@ def create_plugin(include_testdata: bool = False,
     MD.mIcon = 'eotimeseriesviewer/icon.png'
     MD.mHomepage = eotimeseriesviewer.HOMEPAGE
     MD.mAbout = config.get('eotsv:metadata', 'about').splitlines()
+    MD.mHasProcessingProvider = True
     MD.mTracker = eotimeseriesviewer.ISSUE_TRACKER
     MD.mRepository = config.get('eotsv:metadata', 'repository')
     MD.mQgisMinimumVersion = config.get('eotsv:metadata', 'qgis_min_version')
@@ -179,8 +180,9 @@ def create_plugin(include_testdata: bool = False,
     with open(DIR_REPO / 'eotimeseriesviewer' / '__init__.py', encoding='utf-8') as f:
         lines = f.read()
 
-    lines = re.sub(r'(__version__\W*=\W*)([^\n]+)', r'__version__ = "{}"\n'.format(VERSION), lines)
-    lines = re.sub(r'(__version_sha__\W*=\W*)([^\n]+)', r'__version_sha__ = "{}"\n'.format(VERSION_SHA), lines)
+    lines = re.sub(r'(__version__\W*=\W*)([^\n]+)', r'__version__ = "{}" \n'.format(VERSION), lines)
+    lines = re.sub(r'(__version_sha__\W*=\W*)([^\n]+)',
+                   r'__version_sha__ = "{}" # pragma: allowlist secret\n'.format(VERSION_SHA), lines)
     with open(PLUGIN_DIR / 'eotimeseriesviewer' / '__init__.py', 'w') as f:
         f.write(lines)
 
