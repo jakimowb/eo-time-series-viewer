@@ -2,7 +2,7 @@ import enum
 import os
 import re
 import shutil
-import subprocess
+# import subprocess
 import warnings
 from os import walk
 from pathlib import Path
@@ -14,6 +14,11 @@ import qgis.PyQt.QtGui
 import qgis.PyQt.QtWidgets
 import qgis.core
 import qgis.gui
+from qgis.PyQt.QtGui import QImage, QPainter
+from qgis.PyQt.QtSvg import QSvgRenderer
+from qgis.testing import start_app
+
+start_app()
 
 DIR_REPO = Path(__file__).parents[2]
 DIR_SOURCE = DIR_REPO / 'doc/source'
@@ -50,7 +55,8 @@ def inkscapeBin() -> Path:
     if path:
         path = Path(path)
 
-    assert path.is_file(), f'Could not find inkscape executable. Set {ENV_INKSCAPE_BIN}=<path to inkscape binary>'
+    if not path.is_file():
+        raise FileNotFoundError(f'Could not find inkscape executable. Set {ENV_INKSCAPE_BIN}=<path to inkscape binary>')
     return path
 
 
@@ -58,6 +64,24 @@ class SourceType(enum.Flag):
     Icon = enum.auto()
     Link = enum.auto()
     Raw = enum.auto()
+
+
+def svg_to_png(svg_path, png_path):
+    """Convert SVG file to PNG"""
+
+    # Get the native size of the SVG from the renderer
+    renderer = QSvgRenderer(str(svg_path))
+    default_size = renderer.defaultSize()
+    width = default_size.width()
+    height = default_size.height()
+
+    # Create image with SVG's native size
+    image = QImage(width, height, QImage.Format.Format_ARGB32)
+    image.fill(0)  # Transparent background
+    painter = QPainter(image)
+    renderer.render(painter)
+    image.save(str(png_path), "PNG")
+    painter.end()
 
 
 class Substitute(object):
@@ -87,7 +111,8 @@ class SubstituteCollection(object):
     def __init__(self,
                  source_root: Union[Path, str],
                  dir_rst_icons: Union[Path, str, None] = None):
-        assert source_root.is_dir()
+        if not source_root.is_dir():
+            raise NotADirectoryError(f'Not a directory: {source_root}')
 
         self.mIconSize: int = 28
 
@@ -96,10 +121,12 @@ class SubstituteCollection(object):
         self.mPathInkscapeBin: Optional[Path] = None
 
         if dir_rst_icons:
-            assert isSubDir(self.mSourceRoot, dir_rst_icons)
+            if not isSubDir(self.mSourceRoot, dir_rst_icons):
+                raise NotADirectoryError(f'Not a directory: {dir_rst_icons}')
         else:
             dir_rst_icons = source_root / 'icons'
-        assert dir_rst_icons.is_dir()
+        if not dir_rst_icons.is_dir():
+            raise NotADirectoryError(f'Not a directory: {dir_rst_icons}')
         self.dir_rst_icons: Path = Path(dir_rst_icons)
 
         self.mSubstitutes: Dict[str, Substitute] = dict()
@@ -115,18 +142,23 @@ class SubstituteCollection(object):
         self.addSubstitute(sub)
 
     def addSubstitute(self, substitute: Substitute):
-        assert isinstance(substitute, Substitute)
+        if not isinstance(substitute, Substitute):
+            raise TypeError(f'Expected Substitute, got {type(substitute)}')
         if substitute.name in self.mSubstitutes:
             warnings.warn(f'Definition {substitute} already exists: {self[substitute.name]}')
         else:
             self.mSubstitutes[substitute.name] = substitute
 
     def readIcons(self, source: Path, extensions: List[str] = ['svg', 'png']) -> List[str]:
-        assert source.is_dir()
+        if not source.is_dir():
+            raise NotADirectoryError(f'Not a directory: {source}')
         errors = []
         for ext in extensions:
             for p in find_by_ext(source, ext):
-                assert p.is_file()
+                if not p.is_file():
+                    errors.append(f'File not found: {p}')
+                    continue
+
                 name = p.stem
                 if name in self:
                     errors.append(
@@ -145,7 +177,8 @@ class SubstituteCollection(object):
 
     def addManualDefinitions(self, source: Path):
         source = Path(source)
-        assert source.is_file()
+        if not source.is_file():
+            raise FileNotFoundError(f'File not found: {source}')
 
         with open(source, 'r', encoding='utf8') as f:
             lines = f.readlines()
@@ -170,8 +203,10 @@ class SubstituteCollection(object):
 
     def updateRST(self, path_rst: Union[str, Path], relative_paths: bool = False):
         path_rst = Path(path_rst)
-        assert path_rst.is_file()
-        assert path_rst.name.endswith('.rst')
+        if not path_rst.is_file():
+            raise FileNotFoundError(f'File not found: {path_rst}')
+        if not path_rst.name.endswith('.rst'):
+            raise ValueError(f'Invalid file extension: {path_rst}')
 
         with open(path_rst, 'r', encoding='utf8') as f:
             lines = f.read().strip()
@@ -220,12 +255,6 @@ class SubstituteCollection(object):
         for s in self.mSubstitutes.values():
             print(self.toRST(s))
 
-    def inkscapeBin(self) -> Path:
-
-        if self.mPathInkscapeBin is None:
-            self.mPathInkscapeBin = inkscapeBin()
-        return self.mPathInkscapeBin
-
     def toRST(self,
               sub: Substitute,
               copy_icon: bool = False,
@@ -250,11 +279,15 @@ class SubstituteCollection(object):
         elif sub.stype == SourceType.Icon:
             # .. |classinfo_remove| image:: icons/classinfo_remove.png
             #    :width: 28px
-            assert isinstance(sub.icon_path, Path)
+            if not isinstance(sub.icon_path, Path):
+                raise ValueError(f'Invalid icon path: {sub.icon_path}')
             if sub.icon_path.is_absolute():
-                assert sub.icon_path.is_file()
+                if not sub.icon_path.is_file():
+                    raise FileNotFoundError(f'Absolute icon path is not a file: {sub.icon_path}')
             else:
-                assert (self.mSourceRoot / sub.icon_path).is_file()
+                abs_path = self.mSourceRoot / sub.icon_path
+                if not abs_path.is_file():
+                    raise FileNotFoundError(f'Relative icon path is not a file: {sub.icon_path}')
 
             if not isSubDir(self.mSourceRoot, sub.icon_path):
                 if copy_icon:
@@ -262,15 +295,16 @@ class SubstituteCollection(object):
                     path_png = DIR_ICONS / f'{path_src.stem}.png'
                     if path_src.name.endswith('.svg'):
                         print(f'Convert {path_src}\n\tto {path_png}')
-                        cmd = [
-                            #  'inkscape',
-                            f'{self.inkscapeBin()}',
-                            '--export-type=png',
-                            '--export-area-page',
-                            f'--export-filename={path_png}',
-                            f'{path_src}'
-                        ]
-                        subprocess.run(cmd, check=True)
+                        # cmd = [
+                        #     #  'inkscape',
+                        #     f'{self.inkscapeBin()}',
+                        #     '--export-type=png',
+                        #     '--export-area-page',
+                        #     f'--export-filename={path_png}',
+                        #     f'{path_src}'
+                        # ]
+                        # subprocess.run(cmd, check=True)
+                        svg_to_png(path_src, path_png)
                     elif path_src.name.endswith('.png'):
                         print(f'Copy {path_src}\n\tto {path_png}')
                         shutil.copy(path_src, path_png)

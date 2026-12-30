@@ -20,7 +20,8 @@ class AlgorithmHelp(object):
         if alg not in cls.JSON:
             alg = alg.lower()
 
-        assert isinstance(alg, str)
+        if not isinstance(alg, str):
+            raise TypeError(f'Expected alg to be str, got {type(alg).__name__}')
         return alg
 
     @classmethod

@@ -60,7 +60,7 @@ class PythonCodeEditorTestCases(EOTSVTestCase):
 
         w.setExpression('foo"')
         b, err = w.isValidExpression()
-        s = ""
+        # s = ""
         self.assertTrue(b is False and isinstance(err, str))
 
         w.setExpression('foo')

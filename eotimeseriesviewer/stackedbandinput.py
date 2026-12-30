@@ -25,10 +25,9 @@ import re
 import uuid
 from collections import OrderedDict
 from pathlib import Path
-from xml.etree import ElementTree
 from typing import List, Optional
-from xml.etree.ElementTree import Element
 
+from defusedxml import ElementTree
 from osgeo import gdal
 import numpy as np
 from qgis.gui import QgisInterface, QgsFileWidget, QgsFilterLineEdit
@@ -46,7 +45,8 @@ from eotimeseriesviewer.dateparser import extractDateTimeGroup
 
 
 def datesFromDataset(dataset: gdal.Dataset) -> list:
-    assert isinstance(dataset, gdal.Dataset)
+    if not isinstance(dataset, gdal.Dataset):
+        raise TypeError(f'Expected dataset to be gdal.Dataset, got {type(dataset).__name__}')
     nb = dataset.RasterCount
 
     def checkDates(dateList):
@@ -72,7 +72,8 @@ def datesFromDataset(dataset: gdal.Dataset) -> list:
     # 1. Check Metadata
     for domain in dataset.GetMetadataDomainList():
         domainData = dataset.GetMetadata_Dict(domain)
-        assert isinstance(domainData, dict)
+        if not isinstance(domainData, dict):
+            raise TypeError(f'Expected domainData to be dict, got {type(domainData).__name__}')
 
         for key, values in domainData.items():
             for regex in searchedKeysDataSet:
@@ -94,7 +95,8 @@ def datesFromDataset(dataset: gdal.Dataset) -> list:
     bandDates = []
     for b in range(nb):
         band = dataset.GetRasterBand(b + 1)
-        assert isinstance(band, gdal.Band)
+        if not isinstance(band, gdal.Band):
+            raise TypeError(f'Expected band to be gdal.Band, got {type(band).__name__}')
         bandDate = None
         for domain in band.GetMetadataDomainList():
 
@@ -107,7 +109,8 @@ def datesFromDataset(dataset: gdal.Dataset) -> list:
                         candidates.append(k)
 
             for key in candidates:
-                assert isinstance(key, str)
+                if not isinstance(key, str):
+                    raise TypeError(f'Expected key to be str, got {type(key).__name__}')
                 DTG = extractDateTimeGroup(md[key])
                 if isinstance(DTG, np.datetime64):
                     bandDate = DTG
@@ -142,7 +145,8 @@ class InputStackInfo(object):
             dataset = ds
             del ds
 
-        assert isinstance(dataset, gdal.Dataset)
+        if not isinstance(dataset, gdal.Dataset):
+            raise TypeError(f'Expected dataset to be gdal.Dataset, got {type(dataset).__name__}')
 
         self.mMetadataDomains = dataset.GetMetadataDomainList()
         self.mMetaData = OrderedDict()
@@ -172,7 +176,8 @@ class InputStackInfo(object):
 
         for b in range(self.nb):
             band = dataset.GetRasterBand(b + 1)
-            assert isinstance(band, gdal.Band)
+            if not isinstance(band, gdal.Band):
+                raise TypeError(f'Expected band to be gdal.Band, got {type(band).__name__}')
             self.bandnames.append(band.GetDescription())
             self.nodatavalues.append(band.GetNoDataValue())
 
@@ -202,13 +207,16 @@ class OutputVRTDescription(object):
 
     def __init__(self, path: str, date: np.datetime64):
         super(OutputVRTDescription, self).__init__()
-        assert isinstance(path, str)
-        assert isinstance(date, np.datetime64)
+        if not isinstance(path, str):
+            raise TypeError(f'Expected path to be str, got {type(path).__name__}')
+        if not isinstance(date, np.datetime64):
+            raise TypeError(f'Expected date to be np.datetime64, got {type(date).__name__}')
         self.mPath = path
         self.mDate = date
 
     def setPath(self, path: str):
-        assert isinstance(path, str)
+        if not isinstance(path, str):
+            raise TypeError(f'Expected path to be str, got {type(path).__name__}')
         self.mPath = path
 
     def isValid(self) -> bool:
@@ -267,7 +275,8 @@ class InputStackTableModel(QAbstractTableModel):
         datesTotal = set()
         datesInCommon = None
         for i, f in enumerate(self.mStackImages):
-            assert isinstance(f, InputStackInfo)
+            if not isinstance(f, InputStackInfo):
+                raise TypeError(f'Expected f to be InputStackInfo, got {type(f).__name__}')
 
             dates = f.dates()
             if datesInCommon is None:
@@ -282,9 +291,9 @@ class InputStackTableModel(QAbstractTableModel):
     def flags(self, index):
         if index.isValid():
             columnName = self.columnName(index)
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             if columnName in [self.cn_name, self.cn_wl]:  # allow check state
-                flags = flags | Qt.ItemIsEditable
+                flags = flags | Qt.ItemFlag.ItemIsEditable
 
             return flags
             # return item.qt_flags(index.column())
@@ -293,13 +302,13 @@ class InputStackTableModel(QAbstractTableModel):
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal:
+        if orientation == Qt.Orientation.Horizontal:
             cname = self.mColumnNames[col]
-            if role == Qt.DisplayRole:
+            if role == Qt.ItemDataRole.DisplayRole:
                 return cname
-            elif role == Qt.ToolTipRole:
+            elif role == Qt.ItemDataRole.ToolTipRole:
                 return self.mColumnTooltips.get(cname)
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col + 1
         return None
 
@@ -327,7 +336,8 @@ class InputStackTableModel(QAbstractTableModel):
 
             self.beginInsertRows(QModelIndex(), i, i + len(infos) - 1)
             for j, info in enumerate(infos):
-                assert isinstance(info, InputStackInfo)
+                if not isinstance(info, InputStackInfo):
+                    raise TypeError(f'Expected info to be InputStackInfo, got {type(info).__name__}')
                 if len(info.outputBandName) == 0:
                     info.outputBandName = 'Band {}'.format(i + j + 1)
                 self.mStackImages.insert(i + j, info)
@@ -336,10 +346,12 @@ class InputStackTableModel(QAbstractTableModel):
     def removeSources(self, stackInfos: list):
 
         for stackInfo in stackInfos:
-            assert stackInfo in self.mStackImages
+            if stackInfo not in self.mStackImages:
+                raise ValueError('Stack image is missing')
 
         for stackInfo in stackInfos:
-            assert isinstance(stackInfo, InputStackInfo)
+            if not isinstance(stackInfo, InputStackInfo):
+                raise TypeError(f'Expected stackInfo to be InputStackInfo, got {type(stackInfo).__name__}')
 
             idx = self.info2index(stackInfo)
 
@@ -348,15 +360,17 @@ class InputStackTableModel(QAbstractTableModel):
             self.endRemoveRows()
 
     def isValid(self):
-        l = len(self.mStackImages)
-        if l == 0:
+        count = len(self.mStackImages)
+        if count == 0:
             return False
         ref = self.mStackImages[0]
-        assert isinstance(ref, InputStackInfo)
+        if not isinstance(ref, InputStackInfo):
+            raise TypeError(f'Expected ref to be InputStackInfo, got {type(ref).__name__}')
 
         # all input stacks need to have the same characteristic
         for stackInfo in self.mStackImages[1:]:
-            assert isinstance(stackInfo, InputStackInfo)
+            if not isinstance(stackInfo, InputStackInfo):
+                raise TypeError(f'Expected stackInfo to be InputStackInfo, got {type(stackInfo).__name__}')
             if not ref.dates() == stackInfo.dates():
                 return False
             if not ref.structure() == stackInfo.structure():
@@ -375,17 +389,18 @@ class InputStackTableModel(QAbstractTableModel):
             return None
 
         info: InputStackInfo = self.mStackImages[index.row()]
-        assert isinstance(info, InputStackInfo)
+        if not isinstance(info, InputStackInfo):
+            raise TypeError(f'Expected info to be InputStackInfo, got {type(info).__name__}')
         cname = self.columnName(index)
 
-        if role in [Qt.DisplayRole, Qt.ToolTipRole]:
+        if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole]:
             if cname == self.cn_source:
                 return info.path
             if cname == self.cn_dates:
                 dates = info.dates()
-                if role == Qt.DisplayRole:
+                if role == Qt.ItemDataRole.DisplayRole:
                     return len(dates)
-                if role == Qt.ToolTipRole:
+                if role == Qt.ItemDataRole.ToolTipRole:
                     if len(dates) == 0:
                         return 'No dates identified. Can not use this image as input'
                     else:
@@ -409,7 +424,7 @@ class InputStackTableModel(QAbstractTableModel):
             elif cname == self.cn_name:
                 return info.outputBandName
 
-        if role == Qt.EditRole:
+        if role == Qt.ItemDataRole.EditRole:
             if cname == self.cn_wl:
                 if '' in info.mMetaData.keys():
                     return info.mMetaData[''].get('wavelength')
@@ -419,7 +434,7 @@ class InputStackTableModel(QAbstractTableModel):
             elif cname == self.cn_name:
                 return info.outputBandName
 
-        if role == Qt.BackgroundColorRole:
+        if role == Qt.ItemDataRole.BackgroundRole:
             if cname in [self.cn_name, self.cn_wl]:
                 return QColor('yellow')
 
@@ -434,7 +449,7 @@ class InputStackTableModel(QAbstractTableModel):
         cname = self.columnName(index)
 
         changed = False
-        if role == Qt.EditRole:
+        if role == Qt.ItemDataRole.EditRole:
             if cname == self.cn_name:
                 if isinstance(value, str) and len(value) > 0:
                     info.outputBandName = value
@@ -471,12 +486,12 @@ class OutputImageModel(QAbstractTableModel):
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal:
-            if role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal:
+            if role == Qt.ItemDataRole.DisplayRole:
                 return self.mColumnNames[col]
-            elif role == Qt.ToolTipRole:
+            elif role == Qt.ItemDataRole.ToolTipRole:
                 return self.mColumnTooltips[col]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col + 1
         return None
 
@@ -501,11 +516,12 @@ class OutputImageModel(QAbstractTableModel):
         if dates is None or len(dates) == 0:
             return
         for s in listOfInputStacks:
-            assert isinstance(s, InputStackInfo)
+            if not isinstance(s, InputStackInfo):
+                raise TypeError(f'Expected s to be InputStackInfo, got {type(s).__name__}')
         dates = sorted(dates)
 
         listOfInputStacks = [s for s in listOfInputStacks if len(s) > 0]
-        numberOfOutputVRTBands = len(listOfInputStacks)
+        # numberOfOutputVRTBands = len(listOfInputStacks)
         self.masterVRT_DateLookup.clear()
         self.masterVRT_InputStacks = listOfInputStacks
         self.masterVRT_SourceBandTemplates.clear()
@@ -527,7 +543,8 @@ class OutputImageModel(QAbstractTableModel):
         VRT = VRTRaster()
         wavelength = []
         for stackIndex, stack in enumerate(listOfInputStacks):
-            assert isinstance(stack, InputStackInfo)
+            if not isinstance(stack, InputStackInfo):
+                raise TypeError(f'Expected stack to be InputStackInfo, got {type(stack).__name__}')
             vrtBand = VRTRasterBand()
             vrtBand.setName(stack.outputBandName)
             vrtSrc = VRTRasterInputSourceBand(stack.path, 0)
@@ -545,8 +562,10 @@ class OutputImageModel(QAbstractTableModel):
 
         for stackIndex, stack in enumerate(listOfInputStacks):
             band = dsVRT.GetRasterBand(stackIndex + 1)
-            assert isinstance(band, gdal.Band)
-            assert isinstance(stack, InputStackInfo)
+            if not isinstance(band, gdal.Band):
+                raise TypeError(f'Expected band to be gdal.Band, got {type(band).__name__}')
+            if not isinstance(stack, InputStackInfo):
+                raise TypeError(f'Expected stack to be InputStackInfo, got {type(stack).__name__}')
             if isinstance(stack.colorTable, gdal.ColorTable) and stack.colorTable.GetCount() > 0:
                 band.SetColorTable(stack.colorTable.Clone())
             if stack.classNames:
@@ -564,19 +583,21 @@ class OutputImageModel(QAbstractTableModel):
         eTree = ElementTree.fromstring(masterVRT_XML)
         for iBand, elemBand in enumerate(eTree.findall('VRTRasterBand')):
             sourceElements = elemBand.findall('ComplexSource') + elemBand.findall('SimpleSource')
-            assert len(sourceElements) == 1
+            if len(sourceElements) != 1:
+                raise ValueError('Expected one source element')
 
             elem = copy.deepcopy(sourceElements[0])
 
             if to_abs_paths:
-                nodeSource = elem.find('SourceFilename')
+                # nodeSource = elem.find('SourceFilename')
                 s = ""
 
             self.masterVRT_SourceBandTemplates[iBand] = elem
             elemBand.remove(sourceElements[0])
 
         for date in dates:
-            assert isinstance(date, np.datetime64)
+            if not isinstance(date, np.datetime64):
+                raise TypeError(f'Expected date to be np.datetime64, got {type(date).__name__}')
             path = self.createVRTUri(date)
             outputDescription = OutputVRTDescription(path, date)
             outputVRTs.append(outputDescription)
@@ -603,7 +624,8 @@ class OutputImageModel(QAbstractTableModel):
         lr = self.createIndex(self.rowCount() - 1, self.cPath)
 
         for outputVRT in self:
-            assert isinstance(outputVRT, OutputVRTDescription)
+            if not isinstance(outputVRT, OutputVRTDescription):
+                raise TypeError(f'Expected outputVRT to be OutputVRTDescription, got {type(outputVRT).__name__}')
             outputVRT.setPath(self.createVRTUri(outputVRT.mDate))
         self.dataChanged.emit(ul, lr)
 
@@ -642,12 +664,12 @@ class OutputImageModel(QAbstractTableModel):
 
         col = index.column()
         vrt: OutputVRTDescription = self.index2vrt(index)
-        if role in [Qt.DisplayRole, Qt.ToolTipRole]:
+        if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole]:
             if col == self.cPath:
                 return vrt.mPath
             if col == self.cDate:
                 return str(vrt.mDate)
-        if role == Qt.ForegroundRole and col == self.cPath:
+        if role == Qt.ItemDataRole.ForegroundRole and col == self.cPath:
             if not vrt.isValid():
                 return QColor('red')
 
@@ -685,7 +707,7 @@ class OutputImageModel(QAbstractTableModel):
 
             stackSourceXMLTemplate = copy.deepcopy(self.masterVRT_SourceBandTemplates[stackIndex])
 
-            node: Element = stackSourceXMLTemplate.find('SourceFilename')
+            node = stackSourceXMLTemplate.find('SourceFilename')
             if node.attrib['relativeToVRT'] == '1':
                 pathSrc = Path(f'/vsimem/{node.text}')
             else:
@@ -697,7 +719,7 @@ class OutputImageModel(QAbstractTableModel):
             else:
                 node.attrib['relativeToVRT'] = '0'
                 node.text = pathSrc.as_posix()
-            s = ""
+            # s = ""
 
             stackSourceXMLTemplate.find('SourceBand').text = str(stackBandIndex + 1)
             xmlVRTBands[stackIndex].append(stackSourceXMLTemplate)
@@ -716,7 +738,7 @@ class StackedBandInputDialog(QDialog):
         loadUi(DIR_UI / 'stackedinputdatadialog.ui', self)
 
         self.setWindowTitle('Stacked Time Series Data Input')
-        self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
         self.mWrittenFiles = []
 
         self.tableModelInputStacks = InputStackTableModel()
@@ -732,7 +754,7 @@ class StackedBandInputDialog(QDialog):
         self.tableModelOutputImages.rowsRemoved.connect(self.updateOutputInfo)
         self.tableModelOutputImages.dataChanged.connect(self.updateOutputInfo)
         self.tableViewOutputImages.setModel(self.tableModelOutputImages)
-        self.tableViewOutputImages.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.tableViewOutputImages.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
 
         self.buttonGroupDateMode.buttonClicked.connect(self.updateOutputs)
         self.buttonGroupOutputLocation.buttonClicked.connect(self.updateOutputs)
@@ -741,16 +763,18 @@ class StackedBandInputDialog(QDialog):
         self.tbFilePrefix.textChanged.connect(self.tableModelOutputImages.setOutputPrefix)
         self.tbFilePrefix.setText('img')
 
-        self.fileWidgetOutputDir.setStorageMode(QgsFileWidget.GetDirectory)
+        self.fileWidgetOutputDir.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
         self.fileWidgetOutputDir.fileChanged.connect(self.updateOutputs)
 
         sm = self.tableViewSourceStacks.selectionModel()
-        assert isinstance(sm, QItemSelectionModel)
+        if not isinstance(sm, QItemSelectionModel):
+            raise TypeError(f'Expected sm to be QItemSelectionModel, got {type(sm).__name__}')
         sm.selectionChanged.connect(self.onSourceStackSelectionChanged)
         self.onSourceStackSelectionChanged([], [])
 
         sm = self.tableViewOutputImages.selectionModel()
-        assert isinstance(sm, QItemSelectionModel)
+        if not isinstance(sm, QItemSelectionModel):
+            raise TypeError(f'Expected sm to be QItemSelectionModel, got {type(sm).__name__}')
         sm.selectionChanged.connect(self.onOutputImageSelectionChanged)
 
         self.initActions()
@@ -807,7 +831,7 @@ class StackedBandInputDialog(QDialog):
         if n > 0:
             nb = len(self.tableModelOutputImages.masterVRT_InputStacks)
             info = '{} output images with {} bands to {}'.format(n, nb, self.tableModelOutputImages.mOutputDir)
-        self.buttonBox.button(QDialogButtonBox.Save).setEnabled(n > 0)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Save).setEnabled(n > 0)
         self.tbInfoOutputImages.setText(info)
 
     def initActions(self):
@@ -821,8 +845,8 @@ class StackedBandInputDialog(QDialog):
         self.btnAddSourceStack.setDefaultAction(self.actionAddSourceStack)
         self.btnRemoveSourceStack.setDefaultAction(self.actionRemoveSourceStack)
 
-        self.buttonBox.button(QDialogButtonBox.Save).clicked.connect(self.accept)
-        self.buttonBox.button(QDialogButtonBox.Cancel).clicked.connect(self.close)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Save).clicked.connect(self.accept)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Cancel).clicked.connect(self.close)
 
     def onAddSource(self, *args):
         """
@@ -853,7 +877,8 @@ class StackedBandInputDialog(QDialog):
         :param args:
         """
         model = self.tableViewSourceStacks.selectionModel()
-        assert isinstance(model, QItemSelectionModel)
+        if not isinstance(model, QItemSelectionModel):
+            raise TypeError(f'Expected model to be QItemSelectionModel, got {type(model).__name__}')
 
         infos = [self.tableModelInputStacks.index2info(idx) for idx in model.selectedRows()]
         self.tableModelInputStacks.removeSources(infos)
@@ -871,12 +896,13 @@ class StackedBandInputDialog(QDialog):
             idx = selected.indexes()[0]
 
             vrtOutput = self.tableModelOutputImages.index2vrt(idx)
-            assert isinstance(vrtOutput, OutputVRTDescription)
+            if not isinstance(vrtOutput, OutputVRTDescription):
+                raise TypeError(f'Expected vrtOutput to be OutputVRTDescription, got {type(vrtOutput).__name__}')
             xml = self.tableModelOutputImages.vrtXML(vrtOutput)
             self.tbXMLPreview.setPlainText(xml)
         else:
             self.tbXMLPreview.setPlainText(None)
-            s = ""
+            # s = ""
 
     def saveImages(self) -> List[str]:
         """
@@ -893,7 +919,8 @@ class StackedBandInputDialog(QDialog):
 
         t0 = datetime.datetime.now()
         for i, outVRT in enumerate(self.tableModelOutputImages):
-            assert isinstance(outVRT, OutputVRTDescription)
+            if not isinstance(outVRT, OutputVRTDescription):
+                raise TypeError(f'Expected outVRT to be OutputVRTDescription, got {type(outVRT).__name__}')
             xml = self.tableModelOutputImages.vrtXML(outVRT)
 
             if outVRT.mPath.startswith('/vsimem/'):

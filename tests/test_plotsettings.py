@@ -2,15 +2,16 @@ import gc
 import json
 import random
 import unittest
+from unittest.mock import patch
 from typing import List
 
 import numpy as np
+from pyqtgraph import PlotCurveItem
 
-from eotimeseriesviewer import initResources
+from eotimeseriesviewer import initResources, spectralindices
 from eotimeseriesviewer.dateparser import ImageDateUtils
 from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import AttributeTableWidget
 from eotimeseriesviewer.qgispluginsupport.qps.plotstyling.plotstyling import PlotStyle
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotCurveItem
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialPoint
 from eotimeseriesviewer.qgispluginsupport.qps.vectorlayertools import VectorLayerTools
 from eotimeseriesviewer.sensors import SensorInstrument
@@ -26,7 +27,6 @@ from qgis.PyQt.QtGui import QAction, QIcon, QPen, QStandardItemModel, QColor
 from qgis.PyQt.QtWidgets import QApplication
 from qgis.PyQt.QtWidgets import QHBoxLayout, QMenu, QPushButton, QSplitter, QTreeView, QVBoxLayout, QWidget
 from qgis.core import QgsApplication, QgsProject, QgsVectorLayer
-from qgis.gui import QgsMapCanvas
 
 start_app()
 initResources()
@@ -59,14 +59,14 @@ class PlotSettingsTests(EOTSVTestCase):
         l0 = QHBoxLayout()
         l0.addWidget(btnAddVis)
 
-        l = QHBoxLayout()
-        l.addWidget(view)
-        l.addWidget(widget)
-        l.addWidget(sensorDock)
+        layout = QHBoxLayout()
+        layout.addWidget(view)
+        layout.addWidget(widget)
+        layout.addWidget(sensorDock)
 
         v = QVBoxLayout()
         v.addLayout(l0)
-        v.addLayout(l)
+        v.addLayout(layout)
 
         w = QWidget()
         w.setLayout(v)
@@ -80,6 +80,16 @@ class PlotSettingsTests(EOTSVTestCase):
         value2 = json.loads(text)
 
         self.assertEqual(value, value2)
+
+    @patch.object(spectralindices, 'has_spyndex', False)
+    def test_bandIndexMenu_without_spyndex(self):
+        parent = QMenu()
+        view = PlotSettingsTreeView()
+        menu = view.addSpectralIndexMenu(parent, [PythonCodeItem('Band')])
+        message, = menu.actions()
+        self.assertFalse(message.isEnabled())
+        self.assertIn('spyndex', message.text())
+        self.assertIn('pip install spyndex', message.toolTip())
 
     def test_bandIndexMenu(self):
 
@@ -96,7 +106,7 @@ class PlotSettingsTests(EOTSVTestCase):
                 index = a.data()
                 a.trigger()
                 self.assertEqual(item.mPythonExpression, index)
-            s = ""
+            # s = ""
             print(a.text())
         self.showGui(m)
 
@@ -154,7 +164,7 @@ class PlotSettingsTests(EOTSVTestCase):
         dock.setTimeSeries(ts)
         dock.setProject(project)
 
-        canvas = QgsMapCanvas()
+        # canvas = QgsMapCanvas()
 
         cntPan = 0
         cntZoom = 0
@@ -186,22 +196,22 @@ class PlotSettingsTests(EOTSVTestCase):
         dock.setVectorLayerTools(lyrTools)
         dock.layerAttributeTableRequest.connect(onAttributeTableRequest)
         fids = lyr.allFeatureIds()
-        fid = random.choice(fids)
+        fid = random.choice(fids)  # nosec B311 # Test data, no security impact
 
         aPan: QAction = dock.actionPanToSelected
         aZoom: QAction = dock.actionZoomToSelected
 
-        assert dock.mVis.layers() == [lyr]
+        self.assertEqual(dock.mVis.layers(), [lyr])
 
         self.assertFalse(aPan.isEnabled())
         self.assertFalse(aZoom.isEnabled())
 
         lyr.selectByIds([fid])
-        assert dock.mVis.selectLayer(lyr)
+        self.assertTrue(dock.mVis.selectLayer(lyr))
 
         dock.mVis.flushSignals()
-        assert lyr.selectedFeatureCount() == 1
-        assert dock.mVis.layers() == [lyr]
+        self.assertEqual(lyr.selectedFeatureCount(), 1)
+        self.assertEqual(dock.mVis.layers(), [lyr])
 
         self.assertTrue(aPan.isEnabled())
         self.assertTrue(aZoom.isEnabled())
@@ -339,8 +349,8 @@ class PlotSettingsTests(EOTSVTestCase):
 
         def onAddRandomProfile():
             ext = ts.maxSpatialExtent()
-            x = random.uniform(ext.xMinimum(), ext.xMaximum())
-            y = random.uniform(ext.yMinimum(), ext.yMaximum())
+            x = random.uniform(ext.xMinimum(), ext.xMaximum())  # nosec B311 # Test data, no security impact
+            y = random.uniform(ext.yMinimum(), ext.yMaximum())  # nosec B311 # Test data, no security impact
             pt = SpatialPoint(ext.crs(), x, y)
             dock.loadTemporalProfile(pt, run_async=False)
 
@@ -352,7 +362,7 @@ class PlotSettingsTests(EOTSVTestCase):
         dock.mVis.removeAllLayerConnections()
 
         # combine dock and panel with a splitter
-        splitter = QSplitter(Qt.Horizontal)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(dock)
         splitter.addWidget(panel)
 

@@ -1,3 +1,5 @@
+import ast
+import csv
 import json
 import logging
 import math
@@ -5,30 +7,39 @@ import os.path
 import re
 import types
 import warnings
+from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from tempfile import TemporaryDirectory
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 from uuid import uuid4
 
 import numpy as np
 from osgeo import gdal, osr
 from osgeo.ogr import OGRERR_NONE
-
-from eotimeseriesviewer.dateparser import ImageDateUtils
-from eotimeseriesviewer.qgispluginsupport.qps.qgisenums import QMETATYPE_QSTRING, QMETATYPE_QVARIANTMAP
-from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import UnitLookup
-from eotimeseriesviewer.sensors import sensorIDFromLayer, create_sensor_id
-from eotimeseriesviewer.spectralindices import spectral_index_acronyms, spectral_indices
-from eotimeseriesviewer.tasks import EOTSVTask
-from qgis.PyQt.QtCore import NULL, pyqtSignal, QAbstractListModel, QModelIndex, QSortFilterProxyModel, Qt, QVariant
+from qgis.PyQt.QtCore import (pyqtSignal, QAbstractListModel, QDate, QDateTime, QMetaType, QModelIndex,
+                              QSortFilterProxyModel, Qt, QTime)
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QComboBox, QGroupBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
-from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsEditorWidgetSetup, \
-    QgsFeature, QgsField, QgsFieldFormatter, QgsFieldFormatterRegistry, QgsFields, QgsIconUtils, QgsMapLayer, \
-    QgsMapLayerModel, QgsPointXY, QgsProject, QgsRasterDataProvider, QgsRasterLayer, QgsTask, QgsVectorFileWriter, \
-    QgsVectorLayer
+from qgis.core import (Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform,
+                       QgsEditorWidgetSetup, QgsFeature, QgsFeatureRequest, QgsField, QgsFieldFormatter,
+                       QgsFieldFormatterRegistry, QgsFields, QgsIconUtils, QgsJsonExporter, QgsJsonUtils,
+                       QgsMapLayer, QgsMapLayerModel, QgsMapLayerStyle, QgsPointXY, QgsProject,
+                       QgsRasterDataProvider, QgsRasterLayer, QgsTask, QgsVariantUtils, QgsVectorFileWriter,
+                       QgsVectorLayer, NULL)
 from qgis.gui import QgsEditorConfigWidget, QgsEditorWidgetFactory, QgsEditorWidgetRegistry, QgsEditorWidgetWrapper, \
     QgsGui
+
+from eotimeseriesviewer import spectralindices
+from eotimeseriesviewer.dateparser import ImageDateUtils
+from eotimeseriesviewer.qgispluginsupport.qps.speclib.core import is_profile_field as is_spectral_profile_field
+from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import UnitLookup
+from eotimeseriesviewer.sensors import sensorIDFromLayer, create_sensor_id
+from eotimeseriesviewer.tasks import EOTSVTask
+from eotimeseriesviewer.temporalprofile.profilecode import run_profile_code
+
+if TYPE_CHECKING:
+    from .datetimeplot import DateTimePlotDataItem
 
 logger = logging.getLogger(__name__)
 
@@ -46,9 +57,9 @@ logger = logging.getLogger(__name__)
 
 TPF_EDITOR_WIDGET_KEY = 'Temporal Profile'
 TPF_COMMENT = 'Temporal profile data'
-TPF_TYPE = QMETATYPE_QVARIANTMAP
+TPF_TYPE = QMetaType.Type.QVariantMap
 TPF_TYPENAME = 'JSON'
-TPF_SUBTYPE = 10
+TPF_SUBTYPE = QMetaType.Type.QString
 TPL_NAME = 'Temporal Profile Layer'
 
 
@@ -89,7 +100,7 @@ class TemporalProfileEditorWidgetWrapper(QgsEditorWidgetWrapper):
         super(TemporalProfileEditorWidgetWrapper, self).__init__(vl, fieldIdx, editor, parent)
         self.mWidget: Optional[QWidget] = None
 
-        self.mLastValue: QVariant = QVariant()
+        self.mLastValue = NULL
 
     def createWidget(self, parent: QWidget):
         # log('createWidget')
@@ -194,9 +205,8 @@ class TemporalProfileEditorWidgetFactory(QgsEditorWidgetFactory):
             ewReg.registerWidget(TPF_EDITOR_WIDGET_KEY, cls._INSTANCE_WF)
 
     def __init__(self, name: str):
-
-        super(TemporalProfileEditorWidgetFactory, self).__init__(name)
-
+        icon = QIcon(':/eotimeseriesviewer/icons/mIconTemporalProfile.svg')
+        super(TemporalProfileEditorWidgetFactory, self).__init__(name, icon=icon)
         self.mConfigurations = {}
 
     def configWidget(self, layer: QgsVectorLayer, fieldIdx: int, parent=QWidget) -> TemporalProfileEditorConfigWidget:
@@ -250,6 +260,9 @@ class TemporalProfileEditorWidgetFactory(QgsEditorWidgetFactory):
         # print('Save config')
         # print(config)
 
+    def icon(self) -> QIcon:
+        return QIcon(':/eotimeseriesviewer/icons/mIconTemporalProfile.svg')
+
     def readConfig(self, key: tuple):
         """
         :param key: tuple (str, int), as created with .configKey(layer, fieldIdx)
@@ -279,10 +292,11 @@ class TemporalProfileEditorWidgetFactory(QgsEditorWidgetFactory):
         """
         # log(' fieldScore()')
         field = vl.fields().at(fieldIdx)
-        assert isinstance(field, QgsField)
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
         if TemporalProfileUtils.isProfileField(field):
             return 20
-        elif field.type() in [QMETATYPE_QVARIANTMAP, QMETATYPE_QSTRING]:
+        elif field.type() in [QMetaType.Type.QVariantMap, QMetaType.Type.QString]:
             return 5
         else:
             return 0
@@ -352,23 +366,16 @@ class TemporalProfileUtils(object):
 
     @classmethod
     def prepareBandExpression(cls, user_code: str) -> Tuple[Optional[types.CodeType], Optional[str]]:
-        """
-        Prepares the band expression code for execution in the applySensorExpression method.
-        :param user_code: str with the band expression code specified by the user
-        :return: compiled code to be used with exec(), error message
-        """
-        code = ['import numpy as np',
-                'from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileUtils',
-                'b = lambda expr: TemporalProfileUtils.bandOrIndex(expr, band_values, sensor_specs)',
-                f'y = {user_code}'
-                ]
-        error = None
-        compiled_code = None
+        """Compile a single Python expression for a trusted sensor profile."""
+        if not isinstance(user_code, str):
+            return None, 'Expected a Python expression as text'
         try:
-            compiled_code = compile('\n'.join(code), f'<band expression: "{code}">', 'exec')
-        except Exception as ex:
-            error = str(ex)
-        return compiled_code, error
+            expression = ast.parse(user_code.strip(), mode='eval')
+            assignment = ast.Assign(targets=[ast.Name(id='y', ctx=ast.Store())], value=expression.body)
+            module = ast.Module(body=[assignment], type_ignores=[])
+            return compile(ast.fix_missing_locations(module), '<band expression>', 'exec'), None
+        except (SyntaxError, ValueError, TypeError) as ex:
+            return None, str(ex)
 
     @classmethod
     def sensorSpecs(cls, sid: str) -> dict:
@@ -379,7 +386,7 @@ class TemporalProfileUtils(object):
             'sid' = sensor id
             'band_lookup' = dict to map wavelenght to bands
         """
-        SI_ACRONYMS = spectral_index_acronyms()
+        SI_ACRONYMS = spectralindices.spectral_index_acronyms()
 
         band_lookup = dict()
         specs = json.loads(sid)
@@ -408,8 +415,7 @@ class TemporalProfileUtils(object):
                          tpData: Dict[str, Any],
                          feature: QgsFeature,
                          sensor_expressions: Dict[str, Any],
-                         sensor_specs: Optional[Dict[str, Any]] = None) \
-            -> dict:
+                         sensor_specs: Optional[Dict[str, Any]] = None) -> dict:
         """
         Applies the sensor expressions to the temporal profile data and returns the results
         in a dictionary, i.e. timestamps, y-values, and sensor indices
@@ -447,14 +453,15 @@ class TemporalProfileUtils(object):
                 try:
                     if isinstance(expr, str):
                         expr, err = cls.prepareBandExpression(expr)
-                        assert expr, err
-                    else:
-                        assert isinstance(expr,
-                                          types.CodeType), f'expression is not a code pre-compiled object:\n\t{sid}={expr}'
+                        if expr is None:
+                            raise ValueError(err)
                     s_band_values = np.asarray([all_band_values[j] for j in is_sensor])
                     s_obs_dates = x[is_sensor]
                     specs = sensor_specs.get(sid, cls.sensorSpecs(sid))
-                    _globals = {'sensor_specs': specs,
+                    _globals = {'np': np,
+                                'TemporalProfileUtils': cls,
+                                'b': lambda expr: cls.bandOrIndex(expr, s_band_values, specs),
+                                'sensor_specs': specs,
                                 'band_values': s_band_values,
                                 'dates': s_obs_dates,
                                 'feature': feature}
@@ -464,10 +471,7 @@ class TemporalProfileUtils(object):
                                 _globals[k] = s_band_values[:, band_index]
                             else:
                                 warnings.warn(f'Variable {k} is already defined.')
-                    exec(expr, _globals)
-                    s_y = _globals['y']
-
-                    y[is_sensor] = s_y
+                    y[is_sensor] = run_profile_code(expr, _globals)['y']
                 except Exception as ex:
                     errors.append(f'{ex}')
                     y[is_sensor] = np.nan
@@ -507,50 +511,42 @@ class TemporalProfileUtils(object):
         """
         n, nb = bandData.shape
         band_lookup: dict[str, int] = sensor_specs.get('band_lookup', {})
-        index_descriptions = spectral_indices()
-
-        acronyms = spectral_index_acronyms()
-        constants = acronyms['constants']
-        band_identifier = acronyms['band_identifier']
-
         if isinstance(expr, str) and re.match(r'^\d+$', expr):
             expr = int(expr)
 
         if isinstance(expr, int):
-            assert 0 < expr <= nb, f'Invalid band number: {expr}'
+            if not 0 < expr <= nb:
+                raise AssertionError(f'Invalid band number: {expr}')
             # return the n-th band
             return bandData[:, expr - 1]
         elif isinstance(expr, str):
-            if expr in band_lookup:
+            if band_lookup.get(expr) is not None:
                 return bandData[:, band_lookup[expr]]
-            elif expr in index_descriptions:
-                index_info: dict = index_descriptions[expr]
-                required_bands = index_info['bands']
-                formula = index_info['formula']
-                # get spectral index values
+            if not spectralindices.has_spyndex:
+                raise ModuleNotFoundError(spectralindices.SPYNDEX_MESSAGE)
 
-                params = {}
-                for b in required_bands:
-                    if b in constants:
-                        params[b] = constants[b]['value']
-                    elif b in band_lookup:
-                        params[b] = bandData[:, band_lookup[b]]
-                    else:
-                        return np.ones(n) * np.nan
+            index = spectralindices.SPYNDEX_INDICES.get(expr)
+            if index is None:
+                return np.full(n, np.nan)
 
-                return eval(formula, {}, params)
-            else:
-                return np.ones(n) * np.nan
-                # s = ""
-                # raise ValueError(f'Unknown band name / spectral index: {expr}')
+            constants = spectralindices.SpectralIndexConstantModel.instance().asMap()
+            params = {}
+            for name in index.bands:
+                if name in constants:
+                    params[name] = constants[name]['value']
+                elif band_lookup.get(name) is not None:
+                    params[name] = bandData[:, band_lookup[name]]
+                else:
+                    return np.full(n, np.nan)
 
-        s = ""
+            return index.compute(params=params)
 
     @classmethod
     def isProfileField(cls, field: QgsField) -> bool:
 
-        return (isinstance(field,
-                           QgsField) and field.type() == TPF_TYPE and field.editorWidgetSetup().type() == TPF_EDITOR_WIDGET_KEY)
+        if not isinstance(field, QgsField) or field.type() != TPF_TYPE:
+            return False
+        return field.editorWidgetSetup().type() == TPF_EDITOR_WIDGET_KEY
 
     @classmethod
     def isProfileDict(cls, d: dict) -> bool:
@@ -573,9 +569,10 @@ class TemporalProfileUtils(object):
     @classmethod
     def verifyProfile(cls, profileDict: dict) -> Tuple[bool, Optional[str]]:
 
-        n = len(profileDict[TemporalProfileUtils.Date])
+        # n = len(profileDict[TemporalProfileUtils.Date])
         sensorIds = profileDict[TemporalProfileUtils.SensorIDs]
-        assert isinstance(sensorIds, list)
+        if not isinstance(sensorIds, list):
+            raise TypeError(f'Expected sensorIds to be list, got {type(sensorIds).__name__}')
         nSensors = len(sensorIds)
 
         optionalSource = TemporalProfileUtils.Source in profileDict
@@ -585,19 +582,24 @@ class TemporalProfileUtils(object):
             sensor_profiles = [profile for profile, j in zip(profileDict[TemporalProfileUtils.Values],
                                                              profileDict[TemporalProfileUtils.Sensor]) if i == j]
             for p in sensor_profiles:
-                assert len(p) == sensor_specs['nb']
+                if len(p) != sensor_specs['nb']:
+                    raise ValueError('Profile and sensor band counts differ')
 
         for i, (date, sensor, values) in enumerate(zip(profileDict[TemporalProfileUtils.Date],
                                                        profileDict[TemporalProfileUtils.Sensor],
                                                        profileDict[TemporalProfileUtils.Values])):
             try:
-                assert isinstance(date, str)
+                if not isinstance(date, str):
+                    raise TypeError(f'Expected date to be str, got {type(date).__name__}')
                 dtg = datetime.fromisoformat(date)
-                assert dtg is not None
-                assert 0 <= sensor < nSensors
+                if dtg is None:
+                    raise ValueError('Missing observation date')
+                if not 0 <= sensor < nSensors:
+                    raise IndexError('Sensor index out of range')
                 if optionalSource:
                     src = profileDict[TemporalProfileUtils.Source][i]
-                    assert isinstance(src, str), f'profile source {src} is not string'
+                    if not isinstance(src, str):
+                        raise AssertionError(f'profile source {src} is not string')
 
             except Exception as ex:
                 return False, f'Item {i + 1}: {ex}\n{date},{sensor},{values}'
@@ -639,14 +641,15 @@ class TemporalProfileUtils(object):
         return data
 
     @classmethod
-    def createProfileField(cls, name: str, field_type=QMETATYPE_QVARIANTMAP) -> QgsField:
+    def createProfileField(cls, name: str, field_type=QMetaType.Type.QVariantMap) -> QgsField:
         """
         Creates a QgsField for temporal profiles
         :param name: field name (e.g. 'profile')
         :return: QgsField
         """
-        assert field_type in [QMETATYPE_QVARIANTMAP, QMETATYPE_QSTRING]
-        field = QgsField(name, type=QMETATYPE_QVARIANTMAP, typeName=TPF_TYPENAME, subType=TPF_SUBTYPE)
+        if field_type not in [QMetaType.Type.QVariantMap, QMetaType.Type.QString]:
+            raise ValueError('Unsupported profile field type')
+        field = QgsField(name, type=QMetaType.Type.QVariantMap, typeName=TPF_TYPENAME, subType=TPF_SUBTYPE)
         field.setEditorWidgetSetup(cls.widgetSetup())
         field.setComment(TPF_COMMENT)
         return field
@@ -660,7 +663,8 @@ class TemporalProfileUtils(object):
 
         if isinstance(source, (str, Path)):
             lyr = QgsVectorLayer(Path(source).as_posix())
-            assert lyr.isValid()
+            if not lyr.isValid():
+                raise ValueError('Invalid layer')
             return TemporalProfileUtils.temporalProfileFields(lyr.fields())
 
         elif isinstance(source, (QgsVectorLayer, QgsFeature)):
@@ -686,7 +690,7 @@ class TemporalProfileUtils(object):
         if isinstance(layers, QgsProject):
             layers = layers.mapLayers().values()
 
-        return [l for l in layers if cls.isProfileLayer(l)]
+        return [layer for layer in layers if cls.isProfileLayer(layer)]
 
     @classmethod
     def profileFields(cls, layer: QgsVectorLayer) -> QgsFields:
@@ -695,12 +699,118 @@ class TemporalProfileUtils(object):
         :param layer: QgaVectorLayer
         :return: QgsFields
         """
-        assert isinstance(layer, QgsVectorLayer)
+        if not isinstance(layer, QgsVectorLayer):
+            raise TypeError(f'Expected layer to be QgsVectorLayer, got {type(layer).__name__}')
         fields = QgsFields()
         for f in layer.fields():
             if cls.isProfileField(f):
                 fields.append(f)
         return fields
+
+    @staticmethod
+    def save_profile_layer(layer: QgsVectorLayer, path: Path, feature_ids: Optional[list[int]] = None):
+        """Save all features or an explicit plot selection without changing the layer selection."""
+        suffix = path.suffix.lower()
+        if suffix not in ('.gpkg', '.geojson'):
+            raise ValueError(f'Unsupported temporal profile layer format: {path}')
+        if path.resolve() == Path(layer.source().split('|')[0]).resolve():
+            raise ValueError('Choose a different file to avoid overwriting the source layer.')
+        request = QgsFeatureRequest()
+        if feature_ids is not None:
+            if not feature_ids:
+                raise ValueError('No profiles are selected in the plot.')
+            request.setFilterFids(feature_ids)
+
+        if suffix == '.geojson':
+            # QgsVectorFileWriter cannot write nested QVariantMap profiles to GeoJSON.
+            exporter = QgsJsonExporter(layer, 17)
+            exporter.setUseFieldFormatters(False)
+            with TemporaryDirectory(dir=path.parent) as directory:
+                temporary = Path(directory) / path.name
+                with temporary.open('w', encoding='utf-8') as stream:
+                    stream.write('{"type":"FeatureCollection","features":[')
+                    for index, feature in enumerate(layer.getFeatures(request)):
+                        if index:
+                            stream.write(',')
+                        stream.write(exporter.exportFeature(feature))
+                    stream.write(']}')
+                style_path = temporary.with_suffix('.qml')
+                message, success = layer.saveNamedStyle(str(style_path))
+                if not success:
+                    raise OSError(f'Could not save the profile style for {path}. {message}')
+                temporary.replace(path)
+                style_path.replace(path.with_suffix('.qml'))
+            return
+
+        source = layer if feature_ids is None else layer.materialize(request)
+        options = QgsVectorFileWriter.SaveVectorOptions()
+        options.driverName = 'GPKG'
+        options.layerName = path.stem
+        if path.exists():
+            options.actionOnExistingFile = QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer
+        error, message, _, name = QgsVectorFileWriter.writeAsVectorFormatV3(
+            source, str(path), layer.transformContext(), options)
+        if error != QgsVectorFileWriter.WriterError.NoError:
+            raise OSError(f'Could not write {path}. {message}')
+
+        # The default style stores the editor widget that identifies temporal profile fields.
+        output = QgsVectorLayer(f'{path}|layername={name or options.layerName}', layer.name(), 'ogr')
+        if not output.isValid():
+            raise OSError(f'Could not reopen the exported layer in {path}.')
+        style = QgsMapLayerStyle()
+        style.readFromLayer(layer)
+        style.writeToLayer(output)
+        result, message = output.saveStyleToDatabaseV2('profiles', '', True, '')
+        if result != QgsMapLayer.SaveStyleResult.Success:
+            raise OSError(f'Saved the layer in {path} but could not save its style. {message}')
+
+    @staticmethod
+    def _csv_attribute(value):
+        if QgsVariantUtils.isNull(value):
+            return None
+        if isinstance(value, (QDate, QTime, QDateTime)):
+            return value.toString(Qt.DateFormat.ISODateWithMs)
+        if isinstance(value, (dict, list)):
+            return QgsJsonUtils.encodeValue(value)
+        return value
+
+    @classmethod
+    def save_profile_csv(cls, layer: QgsVectorLayer, items: list['DateTimePlotDataItem'], path: Path):
+        """Write one row per plotted feature, using the same timestamps and values as the plot."""
+        plots = {item.mFeatureID: item for item in items}
+        dates = sorted({x for item in plots.values() for x in item.xData})
+        if not dates:
+            raise ValueError('This profile view has no plotted values.')
+        fields = layer.fields()
+        indices = [i for i, field in enumerate(fields)
+                   if not cls.isProfileField(field) and not is_spectral_profile_field(field)]
+        request = QgsFeatureRequest().setFilterFids(list(plots))
+        request.setFlags(Qgis.FeatureRequestFlag.NoGeometry)
+        request.setSubsetOfAttributes(indices)
+        # Replace the destination only after all rows have been written.
+        with TemporaryDirectory(dir=path.parent) as directory:
+            temporary = Path(directory) / path.name
+            with temporary.open('w', encoding='utf-8', newline='') as stream:
+                writer = csv.writer(stream)
+                names = [fields[i].name() for i in indices]
+                writer.writerow(names + [datetime.fromtimestamp(x).isoformat() for x in dates])
+                for feature in layer.getFeatures(request):
+                    item = plots[feature.id()]
+                    values = defaultdict(list)
+                    for x, y in zip(item.xData, item.yData):
+                        values[x].append(float(y))
+                    row = [cls._csv_attribute(feature[i]) for i in indices]
+                    for date in dates:
+                        observations = values.get(date)
+                        if not observations:
+                            row.append(None)
+                        elif len(observations) == 1:
+                            row.append(observations[0])
+                        else:
+                            # Two sensors may have observations at the same instant.
+                            row.append(json.dumps(observations))
+                    writer.writerow(row)
+            temporary.replace(path)
 
     @staticmethod
     def createProfileLayer(path: Union[str, Path] = None) -> QgsVectorLayer:
@@ -714,7 +824,7 @@ class TemporalProfileUtils(object):
 
         fields = QgsFields()
         fields.append(TemporalProfileUtils.createProfileField('profile'))
-        fields.append(QgsField(name='notes', type=QMETATYPE_QSTRING))
+        fields.append(QgsField(name='notes', type=QMetaType.Type.QString))
 
         wkbType = Qgis.WkbType.Point
         crs = QgsCoordinateReferenceSystem('EPSG:4326')
@@ -722,12 +832,15 @@ class TemporalProfileUtils(object):
 
         driver = QgsVectorFileWriter.driverForExtension(os.path.splitext(path.name)[1])
         dmd = QgsVectorFileWriter.MetaData()
-        assert QgsVectorFileWriter.driverMetadata(driver, dmd)
+        if not QgsVectorFileWriter.driverMetadata(driver, dmd):
+            raise RuntimeError('Failed to read vector driver metadata')
 
         f1: QgsField = fields['profile']
         f2: QgsField = QgsField(f1)
-        assert TemporalProfileUtils.isProfileField(f1), f'{f1}: {f1.comment()}'
-        assert TemporalProfileUtils.isProfileField(f2), f'{f2}: {f2.comment()}'
+        if not TemporalProfileUtils.isProfileField(f1):
+            raise AssertionError(f'{f1}: {f1.comment()}')
+        if not TemporalProfileUtils.isProfileField(f2):
+            raise AssertionError(f'{f2}: {f2.comment()}')
 
         options = QgsVectorFileWriter.SaveVectorOptions()
         options.driverName = driver
@@ -735,19 +848,21 @@ class TemporalProfileUtils(object):
         options.actionOnExistingFile = QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile
 
         writer = QgsVectorFileWriter.create(path.as_posix(), fields, wkbType, crs, transformContext, options)
-        assert QgsVectorFileWriter.WriterError.NoError == writer.hasError(), \
-            f'Error creating {path}:\n{writer.errorMessage()}'
+        if writer.hasError() != QgsVectorFileWriter.WriterError.NoError:
+            raise AssertionError(f'Error creating {path}:\n{writer.errorMessage()}')
 
         writer.flushBuffer()
 
         del writer
 
         lyr = QgsVectorLayer(path.as_posix())
-        assert lyr.isValid()
+        if not lyr.isValid():
+            raise ValueError('Invalid layer')
         idx = lyr.fields().lookupField('profile')
         lyr.setEditorWidgetSetup(idx, QgsEditorWidgetSetup(TPF_EDITOR_WIDGET_KEY, {}))
         field: QgsField = lyr.fields()['profile']
-        assert TemporalProfileUtils.isProfileField(field), f'{field}:{field.comment()}'
+        if not TemporalProfileUtils.isProfileField(field):
+            raise AssertionError(f'{field}:{field.comment()}')
         lyr.setName(TPL_NAME)
         return lyr
 
@@ -758,7 +873,8 @@ class LoadTemporalProfileSubTask(QgsTask):
     def __init__(self, sources, points, crs, *args, api: str = 'gdal', **kwds):
         super().__init__(*args, **kwds)
 
-        assert api in ['gdal', 'qgis']
+        if api not in ['gdal', 'qgis']:
+            raise ValueError('Unknown profile API')
 
         self.sources = [str(s) for s in sources]
         self.points = [QgsPointXY(p) for p in points]
@@ -778,7 +894,8 @@ class LoadTemporalProfileSubTask(QgsTask):
         error = None
         try:
             ds: gdal.Dataset = gdal.Open(source)
-            assert isinstance(ds, gdal.Dataset), f'Unable to open {source} as gdal.Dataset'
+            if not isinstance(ds, gdal.Dataset):
+                raise AssertionError(f'Unable to open {source} as gdal.Dataset')
 
             no_data_values = [ds.GetRasterBand(b + 1).GetNoDataValue() for b in range(ds.RasterCount)]
             # sid, dtg = self.mdCache[src]
@@ -802,7 +919,7 @@ class LoadTemporalProfileSubTask(QgsTask):
 
             transformer = gdal.Transformer(ds, None, [])
 
-            s = ""
+            # s = ""
 
             results = {
                 TemporalProfileUtils.Source: source,
@@ -850,7 +967,8 @@ class LoadTemporalProfileSubTask(QgsTask):
         try:
             options = QgsRasterLayer.LayerOptions(loadDefaultStyle=False)
             lyr = QgsRasterLayer(source, options=options)
-            assert isinstance(lyr, QgsRasterLayer), 'not a raster layer'
+            if not isinstance(lyr, QgsRasterLayer):
+                raise AssertionError('not a raster layer')
             src = lyr.source()
 
             if not lyr.isValid():
@@ -864,7 +982,7 @@ class LoadTemporalProfileSubTask(QgsTask):
             dtg = ImageDateUtils.dateTimeFromLayer(lyr)
             if not dtg:
                 return None, f'Unable to load date-time from {lyr}'
-            dtg = dtg.toString(Qt.ISODate)
+            dtg = dtg.toString(Qt.DateFormat.ISODate)
             # self.mdCache[lyr.source()] = (sid, dtg)
 
             if lyr.crs() == crs:
@@ -873,7 +991,8 @@ class LoadTemporalProfileSubTask(QgsTask):
                 trans = QgsCoordinateTransform()
                 trans.setSourceCrs(crs)
                 trans.setDestinationCrs(lyr.crs())
-                assert trans.isValid()
+                if not trans.isValid():
+                    raise ValueError('Invalid coordinate transform')
                 pts = [trans.transform(pt) for pt in points]
 
             results = {
@@ -891,7 +1010,8 @@ class LoadTemporalProfileSubTask(QgsTask):
                     if any(v):
                         profile_values = v
                     else:
-                        s = ""
+                        # s = ""
+                        pass
                 results[TemporalProfileUtils.Values].append(profile_values)
             del lyr
         except Exception as ex:
@@ -910,14 +1030,15 @@ class LoadTemporalProfileSubTask(QgsTask):
             wkt = crs.toWkt(Qgis.CrsWktVariant.PreferredGdal)
             srs = osr.SpatialReference()
             srs.ImportFromWkt(wkt)
-            assert srs.Validate() == OGRERR_NONE
+            if srs.Validate() != OGRERR_NONE:
+                raise ValueError('Invalid spatial reference')
             if crs.axisOrdering()[0] == Qgis.CrsAxisDirection.North:
                 pts = [(p.y(), p.x()) for p in self.points]
             else:
                 pts = [(p.x(), p.y()) for p in self.points]
 
-            loader = lambda src, *args, _points=pts, _srs=srs: (
-                self.loadFromSourceGDAL(src, _points, _srs))
+            def loader(src, *args, _points=pts, _srs=srs):
+                return self.loadFromSourceGDAL(src, _points, _srs)
 
         elif self.api == 'qgis':
 
@@ -963,8 +1084,10 @@ class LoadTemporalProfileTask(EOTSVTask):
                  n_threads: int = 4,
                  *args, **kwds):
         super().__init__(*args, **kwds)
-        assert n_threads >= 0
-        assert loader in ['gdal', 'qgis']
+        if n_threads < 0:
+            raise ValueError('Thread count cannot be negative')
+        if loader not in ['gdal', 'qgis']:
+            raise ValueError('Unknown profile loader')
         self.mInfo = info.copy() if isinstance(info, dict) else None
         self.mSources: List[str] = [Path(s).as_posix() for s in sources]
         self.mPoints = [QgsPointXY(p) for p in points]
@@ -1012,7 +1135,7 @@ class LoadTemporalProfileTask(EOTSVTask):
             for tp in temporal_profiles:
                 tp[TemporalProfileUtils.Source] = []
 
-        n_total = len(self.mSources)
+        # n_total = len(self.mSources)
 
         errors = []
         if self.isCanceled():
@@ -1063,7 +1186,9 @@ class LoadTemporalProfileTask(EOTSVTask):
             tp[TemporalProfileUtils.Sensor] = sensors
             tp[TemporalProfileUtils.SensorIDs] = sensor_ids
 
-            assert TemporalProfileUtils.verifyProfile(tp)
+            valid, error = TemporalProfileUtils.verifyProfile(tp)
+            if not valid:
+                raise AssertionError(error)
 
         # keep only profile dictionaries for which we have at least one values
         self.mProfiles = temporal_profiles
@@ -1088,7 +1213,8 @@ class TemporalProfileLayerFieldModel(QAbstractListModel):
         self.mProject = QgsProject.instance()
 
     def setProject(self, project: QgsProject):
-        assert isinstance(project, QgsProject)
+        if not isinstance(project, QgsProject):
+            raise TypeError(f'Expected project to be QgsProject, got {type(project).__name__}')
         self.mProject = project
         self.update_model()
 
@@ -1111,11 +1237,11 @@ class TemporalProfileLayerFieldModel(QAbstractListModel):
     def rowCount(self, parent=QModelIndex()):
         return len(self.mItems)
 
-    def data(self, index: QModelIndex, role=Qt.DisplayRole):
+    def data(self, index: QModelIndex, role=Qt.ItemDataRole.DisplayRole):
         if not index.isValid():
-            return QVariant()
+            return NULL
 
-        c = index.column()
+        # c = index.column()
         item = self.mItems[index.row()]
         layerId, fieldName = item
 
@@ -1124,24 +1250,24 @@ class TemporalProfileLayerFieldModel(QAbstractListModel):
             return None
 
         field: QgsField = layer.fields()[fieldName]
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             # Display "Layer Name - Field Name"
             return f'{layer.name()}: "{fieldName}"'
-        elif role == Qt.ToolTipRole:
+        elif role == Qt.ItemDataRole.ToolTipRole:
             # Tooltip: Layer Name, Layer ID, Field Name, Field Type
             return (f"Layer: {layer.name()}<br>"
                     f"ID: {layer.id().strip()})<br>"
                     f'Source: {layer.source()}<br>'
                     f'Field: "{field.name()}" {field.displayType(True)}')
-        elif role == Qt.DecorationRole:
+        elif role == Qt.ItemDataRole.DecorationRole:
             return QgsIconUtils.iconForLayer(layer)
-        elif role == Qt.UserRole:
+        elif role == Qt.ItemDataRole.UserRole:
             # Return the field name
             return layer, field
-        elif role == Qt.UserRole + 1:
+        elif role == Qt.ItemDataRole.UserRole + 1:
             # Return the layer
             return layer
-        elif role == Qt.UserRole + 2:
+        elif role == Qt.ItemDataRole.UserRole + 2:
             # Return the QgsField object
             return field
         return None
@@ -1149,9 +1275,9 @@ class TemporalProfileLayerFieldModel(QAbstractListModel):
     def roleNames(self):
         """Define custom roles for the model."""
         roles = super().roleNames()
-        roles[Qt.UserRole] = b"layer_field"
-        roles[Qt.UserRole + 1] = b"layer"
-        roles[Qt.UserRole + 2] = b"field"
+        roles[Qt.ItemDataRole.UserRole] = b"layer_field"
+        roles[Qt.ItemDataRole.UserRole + 1] = b"layer"
+        roles[Qt.ItemDataRole.UserRole + 2] = b"field"
         return roles
 
 
@@ -1182,7 +1308,7 @@ class TemporalProfileLayerFieldComboBox(QComboBox):
         if self.currentIndex() < 0:
             return None, None
         else:
-            return self.currentData(Qt.UserRole)
+            return self.currentData(Qt.ItemDataRole.UserRole)
 
     def setLayerField(self, layer: Union[QgsVectorLayer, str], field: Union[QgsField, str]) -> bool:
         if isinstance(layer, QgsMapLayer):
@@ -1192,7 +1318,7 @@ class TemporalProfileLayerFieldComboBox(QComboBox):
             field = field.name()
 
         for i in range(self.count()):
-            lyr, fn = self.itemData(i, Qt.UserRole)
+            lyr, fn = self.itemData(i, Qt.ItemDataRole.UserRole)
             lyr = lyr.id()
             fn = fn.name()
             if lyr == layer and fn == field:

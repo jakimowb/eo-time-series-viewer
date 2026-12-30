@@ -5,7 +5,7 @@ import multiprocessing
 import os
 import random
 import shutil
-import subprocess
+import subprocess  # nosec B404
 import sys
 import unittest
 import warnings
@@ -57,7 +57,8 @@ class TestGDALProfileLoading(TestCase):
             sid = sensor_ids[sensor[i]]
             self.assertEqual(len(profile), sid['nb'], msg=f'expected {sid["nb"]} bands, got {len(profile)}')
             d = date[i]
-            d_iso = datetime.datetime.fromisoformat(d)
+            # d_iso = datetime.datetime.fromisoformat(d)
+            datetime.datetime.fromisoformat(d)
 
     def assertIsProfileLayer(self, source,
                              field: str = 'profiles',
@@ -118,7 +119,7 @@ class TestGDALProfileLoading(TestCase):
         p = Path(DIR_REPO) / root / Path(*folders)
 
         if len(p.as_posix()) > max_length:
-            p2 = Path(DIR_REPO) / root / hashlib.md5(p.as_posix().encode()).hexdigest()
+            p2 = Path(DIR_REPO) / root / hashlib.md5(p.as_posix().encode(), usedforsecurity=False).hexdigest()
             info = [f'Path exceeds max_length ({max_length}: {p}).',
                     f'Use MD5 hash instead: {p2}']
             warnings.warn('\n'.join(info), stacklevel=2)
@@ -143,14 +144,14 @@ class TestGDALProfileLoading(TestCase):
                                         output_vector=path_vector_out,
                                         output_field=output_field)
 
-        assert isinstance(ds2, gdal.Dataset)
+        self.assertIsInstance(ds2, gdal.Dataset)
         del ds2
-        assert isinstance(tps, dict)
+        self.assertIsInstance(tps, dict)
 
         ds2 = ogr.Open(str(path_vector_out))
 
         lyr2 = ds2.GetLayer(0)
-        assert isinstance(lyr2, ogr.Layer)
+        self.assertIsInstance(lyr2, ogr.Layer)
         # assert lyr2.GetFeatureCount() == lyr.GetFeatureCount()
 
         field_names = [f.GetName() for f in lyr2.schema]
@@ -166,7 +167,7 @@ class TestGDALProfileLoading(TestCase):
             if isinstance(dataLyr, str):
                 dataLyr = json.loads(dataLyr)
 
-            assert dataLyr == dataTps
+            self.assertEqual(dataLyr, dataTps)
             n2 += 1
         self.assertEqual(n2, lyr.GetFeatureCount())
         self.assertIsProfileLayer(path_vector_out, field='my_profiles42')
@@ -184,8 +185,8 @@ class TestGDALProfileLoading(TestCase):
 
         test_outputs = self.createTestOutputDirectory()
         path_vector_out = test_outputs / 'test_vector_parallel.geojson'
-        ref = ogr.Open(path_vector)
-        lyr = ref.GetLayer(0)
+        # ref = ogr.Open(path_vector)
+        # lyr = ref.GetLayer(0)
 
         ds_out, profiles = create_profile_layer(
             rasters=str(dir_rasters),
@@ -229,7 +230,7 @@ class TestGDALProfileLoading(TestCase):
             profiles = item.get('profiles')
             self.assertIsInstance(profiles, dict)
             for fid, profile in profiles.items():
-                assert fid in pts
+                self.assertIn(fid, pts)
                 self.assertIsInstance(profile, list)
                 self.assertEqual(len(profile), ds_raster.RasterCount)
 
@@ -245,7 +246,7 @@ class TestGDALProfileLoading(TestCase):
         for a in args:
             cmd.extend(str(a).split())
 
-        result = subprocess.run(
+        result = subprocess.run(  # nosec B603 # input is trusted here
             cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -258,7 +259,7 @@ class TestGDALProfileLoading(TestCase):
             print("STDOUT:\n", result.stdout)
             print("STDERR:\n", err)
 
-        assert result.returncode == 0, err + f'\ngdal: {gdal.VersionInfo("RELEASE_NAME")}'
+        self.assertEqual(result.returncode, 0, err + f'\ngdal: {gdal.VersionInfo("RELEASE_NAME")}')
 
     @unittest.skipIf(not FORCE_CUBE.is_dir(), 'FORCE_CUBE undefined / not a directory')
     def test_read_cli_force(self):
@@ -296,18 +297,18 @@ class TestGDALProfileLoading(TestCase):
                 is_inside = i < n_in
 
                 if is_inside:
-                    x = random.uniform(minx, maxx)
-                    y = random.uniform(miny, maxy)
+                    x = random.uniform(minx, maxx)  # nosec B311 # Test data, no security impact
+                    y = random.uniform(miny, maxy)  # nosec B311 # Test data, no security impact
                 else:
                     # create point outside
-                    if random.choice([True, False]):
-                        x = maxx + random.uniform(0.0001, 0.5 * w)
+                    if random.choice([True, False]):  # nosec B311 # Test data, no security impact
+                        x = maxx + random.uniform(0.0001, 0.5 * w)  # nosec B311 # Test data, no security impact
                     else:
-                        x = minx - random.uniform(0.0001, 0.5 * w)
-                    if random.choice([True, False]):
-                        y = maxy + random.uniform(0.0001, 0.5 * h)
+                        x = minx - random.uniform(0.0001, 0.5 * w)  # nosec B311 # Test data, no security impact
+                    if random.choice([True, False]):  # nosec B311 # Test data, no security impact
+                        y = maxy + random.uniform(0.0001, 0.5 * h)  # nosec B311 # Test data, no security impact
                     else:
-                        y = miny - random.uniform(0.0001, 0.5 * h)
+                        y = miny - random.uniform(0.0001, 0.5 * h)  # nosec B311 # Test data, no security impact
 
                 feat = ogr.Feature(lyr.GetLayerDefn())
                 geom = ogr.Geometry(ogr.wkbPoint)
@@ -329,9 +330,9 @@ class TestGDALProfileLoading(TestCase):
 
         from qgis.core import QgsVectorLayer
         lyr = QgsVectorLayer(str(path_vector))
-        assert 'myfield' in lyr.fields().names()
-        assert lyr.featureCount() == n_pts
-        assert lyr.fields()['myfield'].editorWidgetSetup().type() == 'Temporal Profile'
+        self.assertIn('myfield', lyr.fields().names())
+        self.assertEqual(lyr.featureCount(), n_pts)
+        self.assertEqual(lyr.fields()['myfield'].editorWidgetSetup().type(), 'Temporal Profile')
 
     def test_read_cli(self):
 
@@ -375,7 +376,8 @@ class TestGDALProfileLoading(TestCase):
 
         self.assertIsInstance(dtg, datetime.datetime)
 
-        sid = creator.wavelengths(ds)
+        # sid = creator.wavelengths(ds)
+        creator.wavelengths(ds)
 
         dir_images = DIR_REPO / 'eotimeseriesviewer/qgispluginsupport/qpstestdata/wavelength'
 

@@ -6,25 +6,25 @@ from datetime import datetime
 from typing import Any, Callable, Dict, Generator, Iterable, List, Optional, Tuple, Union
 
 import numpy as np
+import pyqtgraph as pg
+from pyqtgraph import PlotDataItem, ScatterPlotItem, SpotItem
+from pyqtgraph.GraphicsScene.mouseEvents import HoverEvent, \
+    MouseClickEvent
+from pyqtgraph.graphicsItems.ViewBox.ViewBoxMenu import ViewBoxMenu
+from qgis.PyQt.QtCore import pyqtSignal, QDateTime, QMimeData, QPointF, Qt
+from qgis.PyQt.QtGui import QAction, QClipboard, QColor
+from qgis.PyQt.QtGui import QPainter, QPen
+from qgis.PyQt.QtWidgets import QDateTimeEdit, QFrame, QGraphicsItem, QGridLayout, QMenu, QRadioButton, QWidget, \
+    QWidgetAction
+from qgis.core import QgsApplication, QgsVectorLayer
 
 from eotimeseriesviewer.dateparser import ImageDateUtils
 from eotimeseriesviewer.derivedplotdataitems.dpdicontroller import DPDIControllerModel
 from eotimeseriesviewer.labeling.quicklabeling import addQuickLabelMenu
 from eotimeseriesviewer.qgispluginsupport.qps.plotstyling.plotstyling import PlotStyle
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph import pyqtgraph as pg
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotDataItem, ScatterPlotItem, SpotItem
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph.GraphicsScene.mouseEvents import HoverEvent, \
-    MouseClickEvent
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph.graphicsItems.ViewBox.ViewBoxMenu import ViewBoxMenu
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialPoint
 from eotimeseriesviewer.temporalprofile.plotitems import MapDateRangeItem
 from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileUtils
-from qgis.PyQt.QtCore import pyqtSignal, QDateTime, QMimeData, QPointF, Qt
-from qgis.PyQt.QtGui import QAction, QClipboard, QColor
-from qgis.PyQt.QtGui import QPen
-from qgis.PyQt.QtWidgets import QDateTimeEdit, QFrame, QGraphicsItem, QGridLayout, QMenu, QRadioButton, QWidget, \
-    QWidgetAction
-from qgis.core import QgsApplication, QgsVectorLayer
 
 
 class DateTimePlotDataItem(pg.PlotDataItem):
@@ -40,23 +40,26 @@ class DateTimePlotDataItem(pg.PlotDataItem):
         super().__init__(*args, **kwds)
         self.mFeatureID = None
         self.mLayerId = None
+        self.mVisualizationIndex: Optional[int] = None
         self.mTemporalProfile: Optional[dict] = None
         self.mObservationIndices: Optional[np.ndarray] = None
         self.mSelectedPoints: List[SpotItem] = []
-        self.setFlag(QGraphicsItem.ItemIsSelectable, True)
+        self.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsSelectable, True)
         self.mIsSelected: bool = False
         self.mDefaultStyle = PlotStyle.fromPlotDataItem(self)
         self.mSelectedStyle: Union[None, PlotStyle, Callable] = self.default_selection_style_function
 
     def setSelectedStyle(self, style: Union[None, PlotStyle, Callable]):
-        assert isinstance(style, PlotStyle) or callable(style)
+        if not isinstance(style, PlotStyle) and not callable(style):
+            raise TypeError('Expected a plot style or callable')
         self.mSelectedStyle = style
 
     def isSelected(self) -> bool:
         return self.mIsSelected
 
     def setSelected(self, selected: bool):
-        assert isinstance(selected, bool)
+        if not isinstance(selected, bool):
+            raise TypeError(f'Expected selected to be bool, got {type(selected).__name__}')
         was_selected = self.isSelected()
         self.mIsSelected = selected
 
@@ -159,8 +162,10 @@ class DateTimePlotItem(pg.PlotItem):
                 self.removeItem(d)
 
     def setSelectionTolerance(self, margin: int):
-        assert isinstance(margin, int)
-        assert margin >= 0
+        if not isinstance(margin, int):
+            raise TypeError(f'Expected margin to be int, got {type(margin).__name__}')
+        if not margin >= 0:
+            raise ValueError('Margin cannot be negative')
         self.mSelectionTolerance = margin
         for item in self.items:
             if item.curveClickable():
@@ -190,9 +195,9 @@ class DateTimeViewBox(pg.ViewBox):
 
         # define the widget to set X-Axis options
         frame = QFrame()
-        l = QGridLayout()
+        layout = QGridLayout()
 
-        frame.setLayout(l)
+        frame.setLayout(layout)
         # l.addWidget(self, QWidget, int, int, alignment: Qt.Alignment = 0): not enough arguments
         self.rbXManualRange = QRadioButton('Manual')
         self.dateEditX0 = QDateTimeEdit()
@@ -210,21 +215,21 @@ class DateTimeViewBox(pg.ViewBox):
         self.rbXAutoRange.setChecked(True)
         self.rbXAutoRange.toggled.connect(self.updateXRange)
 
-        l.addWidget(self.rbXManualRange, 0, 0)
-        l.addWidget(self.dateEditX0, 0, 1)
-        l.addWidget(self.dateEditX1, 0, 2)
-        l.addWidget(self.rbXAutoRange, 1, 0)
+        layout.addWidget(self.rbXManualRange, 0, 0)
+        layout.addWidget(self.dateEditX0, 0, 1)
+        layout.addWidget(self.dateEditX1, 0, 2)
+        layout.addWidget(self.rbXAutoRange, 1, 0)
 
-        l.setContentsMargins(1, 1, 1, 1)
-        l.setSpacing(1)
-        frame.setMinimumSize(l.sizeHint())
+        layout.setContentsMargins(1, 1, 1, 1)
+        layout.setSpacing(1)
+        frame.setMinimumSize(layout.sizeHint())
         wa = QWidgetAction(menuXAxis)
         wa.setDefaultWidget(frame)
         menuXAxis.addAction(wa)
         self.mMenuXAxis = menuXAxis
 
         # self.mActionMoveToDate = self.menu.addAction(f'Move to {self.mCurrentDate.toString(Qt.ISODate)}')
-        self.mActionMoveToDate = QAction(f'Move to {self.mCurrentDate.toString(Qt.ISODate)}')
+        self.mActionMoveToDate = QAction(f'Move to {self.mCurrentDate.toString(Qt.DateFormat.ISODate)}')
         self.mActionMoveToDate.triggered.connect(lambda *args: self.moveToDate.emit(self.mCurrentDate, 'center'))
 
         # self.mActionMoveToProfile = self.menu.addAction('Move to profile location')
@@ -263,7 +268,8 @@ class DateTimeViewBox(pg.ViewBox):
     sigXAxisUnitChanged = pyqtSignal(str)
 
     def setXAxisUnit(self, unit):
-        assert unit in ['date', 'doy']
+        if unit not in ['date', 'doy']:
+            raise ValueError('Unknown date unit')
         old = self.mXAxisUnit
         self.mXAxisUnit = unit
         if old != self.mXAxisUnit:
@@ -289,11 +295,12 @@ class DateTimeViewBox(pg.ViewBox):
             self.setXRange(t0, t1)
 
     def updateCurrentDate(self, dtg: QDateTime):
-        assert isinstance(dtg, QDateTime)
+        if not isinstance(dtg, QDateTime):
+            raise TypeError(f'Expected dtg to be QDateTime, got {type(dtg).__name__}')
         self.mCurrentDate = dtg
         # print(f'# Update actionMovetoDate: {dtg.toString(Qt.ISODate)}')
         self.mActionMoveToDate.setData(dtg)
-        self.mActionMoveToDate.setText(f'Move maps to {dtg.toString(Qt.ISODate)}')
+        self.mActionMoveToDate.setText(f'Move maps to {dtg.toString(Qt.DateFormat.ISODate)}')
 
     def raiseContextMenu(self, ev):
 
@@ -307,7 +314,7 @@ class DateTimeViewBox(pg.ViewBox):
         menu = self.getMenu(ev)
 
         self.scene().addParentContextMenus(self, menu, ev)
-        menu.exec_(ev.screenPos().toPoint())
+        menu.exec(ev.screenPos().toPoint())
 
 
 def copyProfiles(pdis: List[DateTimePlotDataItem], mode: str):
@@ -317,7 +324,8 @@ def copyProfiles(pdis: List[DateTimePlotDataItem], mode: str):
     :param mode:
     :return:
     """
-    assert mode in ['csv', 'json', 'tp_json']
+    if mode not in ['csv', 'json', 'tp_json']:
+        raise ValueError('Unknown profile export format')
 
     text = None
     if mode == 'tp_json':
@@ -339,7 +347,7 @@ def copyProfiles(pdis: List[DateTimePlotDataItem], mode: str):
         text = json.dumps(data, ensure_ascii=False, indent=4)
 
     elif mode == 'csv':
-        cols = 1 + len(pdis)
+        # cols = 1 + len(pdis)
 
         all_dates = set()
         obs_dicts = []
@@ -378,7 +386,7 @@ def copyProfiles(pdis: List[DateTimePlotDataItem], mode: str):
         text = mem.getvalue()
         mem.close()
 
-        s = ""
+        # s = ""
         pass
     else:
         raise NotImplementedError()
@@ -457,7 +465,8 @@ class DateTimePlotWidget(pg.PlotWidget):
         pi.addItem(self.mCrosshairLineH, ignoreBounds=True)
         pi.addItem(self.mMapDateRangeItem, ignoreBounds=True)
 
-        assert isinstance(self.scene(), pg.GraphicsScene)
+        if not isinstance(self.scene(), pg.GraphicsScene):
+            raise TypeError('Expected self.scene() to be pg.GraphicsScene')
         self.mSignalProxyMouseMoved = pg.SignalProxy(self.scene().sigMouseMoved, rateLimit=60, slot=self.onMouseMoved2D)
         self.mHoveredPositions: Dict[str, List[Tuple[DateTimePlotDataItem, SpotItem]]] = dict()
         self.mClickedPositions: Dict[Tuple, Tuple[DateTimePlotDataItem, int]] = dict()
@@ -474,7 +483,7 @@ class DateTimePlotWidget(pg.PlotWidget):
         self.plotItem.getViewBox().autoRange()
 
     def onPointsHovered(self, item: ScatterPlotItem, points: List[SpotItem], event: HoverEvent, **kwarg):
-        s = ""
+        # s = ""
         # print(item)
         # print(event)
         # info = f'{event.enter} {event.exit} {len(points)}'
@@ -537,7 +546,7 @@ class DateTimePlotWidget(pg.PlotWidget):
         if isinstance(parent, DateTimePlotDataItem):
             parent: DateTimePlotDataItem
             # print(parent)
-            if bool(event.modifiers() & Qt.ControlModifier):
+            if bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier):
                 parent.addSelectedPoints(array)
             else:
                 parent.setSelectedPoints(array)
@@ -546,7 +555,7 @@ class DateTimePlotWidget(pg.PlotWidget):
                 for spotItem in array:
                     spotItem: SpotItem
                     k = (id(parent), spotItem.index())
-                    if bool(event.modifiers() & Qt.ControlModifier):
+                    if bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier):
                         if k in self.mClickedPositions:
                             self.mClickedPositions.pop(k)
                         else:
@@ -598,7 +607,7 @@ class DateTimePlotWidget(pg.PlotWidget):
             lyr = item.mLayer()
             if isinstance(lyr, QgsVectorLayer) and lyr not in hovered_layers:
                 hovered_layers.append(lyr)
-            s = ""
+            # s = ""
         cmodel = self.plotItem.mPlotDataControllerModel
         cmodel.populateContextMenu(menu)
 
@@ -625,7 +634,7 @@ class DateTimePlotWidget(pg.PlotWidget):
 
         parentItem = item.parentItem()
         if isinstance(parentItem, DateTimePlotDataItem):
-            is_ctrl = bool(QgsApplication.instance().keyboardModifiers() & Qt.ControlModifier)
+            is_ctrl = bool(QgsApplication.instance().keyboardModifiers() & Qt.KeyboardModifier.ControlModifier)
             if is_ctrl:
                 parentItem.setSelected(not parentItem.isSelected())
             else:
@@ -647,11 +656,12 @@ class DateTimePlotWidget(pg.PlotWidget):
         plotItem = self.getPlotItem()
 
         vb = plotItem.vb
-        assert isinstance(vb, DateTimeViewBox)
+        if not isinstance(vb, DateTimeViewBox):
+            raise TypeError(f'Expected vb to be DateTimeViewBox, got {type(vb).__name__}')
         if plotItem.sceneBoundingRect().contains(pos) and self.underMouse():
             mousePoint = vb.mapSceneToView(pos)
             x = mousePoint.x()
-            y = mousePoint.y()
+            # y = mousePoint.y()
 
             if x < 0:
                 self.hideInfoItems()
@@ -708,8 +718,8 @@ class DateTimeAxis(pg.DateAxisItem):
 
     def drawPicture(self, p, axisSpec, tickSpecs, textSpecs):
 
-        p.setRenderHint(p.Antialiasing, False)
-        p.setRenderHint(p.TextAntialiasing, True)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
 
         # draw long line along axis
         pen, p1, p2 = axisSpec

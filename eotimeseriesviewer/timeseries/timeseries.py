@@ -28,15 +28,6 @@ from typing import Any, Iterator, List, Optional, Set, Union, Dict, Tuple, Gener
 
 import numpy as np
 from osgeo import gdal
-
-from eotimeseriesviewer import messageLog
-from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
-from eotimeseriesviewer.qgispluginsupport.qps.utils import relativePath, SpatialExtent
-from eotimeseriesviewer.sensors import sensorIDtoProperties, SensorInstrument, SensorMatching, sensorIDfromMap
-from eotimeseriesviewer.settings.settings import EOTSVSettingsManager
-from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSource
-from eotimeseriesviewer.timeseries.tasks import TimeSeriesFindOverlapTask, TimeSeriesLoadingTask
-from eotimeseriesviewer.utils import findNearestDateIndex
 from qgis.PyQt.QtCore import pyqtSignal, QAbstractItemModel, QDateTime, QModelIndex, Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QTreeView
@@ -44,6 +35,16 @@ from qgis.PyQt.QtXml import QDomDocument
 from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsDateTimeRange, \
     QgsRasterLayer, QgsRectangle, QgsTask, QgsProcessingFeedback, QgsProcessingMultiStepFeedback, \
     QgsTaskManager, QgsProviderSublayerDetails, QgsSpatialIndex
+from qgis.core import QgsAbstractFeatureIterator, QgsFeature, QgsFeatureIterator, QgsFeatureRequest, QgsProject
+
+from eotimeseriesviewer import messageLog
+from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
+from eotimeseriesviewer.qgispluginsupport.qps.utils import relativePath, SpatialExtent
+from eotimeseriesviewer.sensors import sensorIDtoProperties, SensorInstrument, SensorMatching, sensorIDfromMap
+from eotimeseriesviewer.settings.settings import EOTSVSettingsManager
+from eotimeseriesviewer.timeseries.source import SourceLoadingContext, TimeSeriesDate, TimeSeriesSource
+from eotimeseriesviewer.timeseries.tasks import TimeSeriesFindOverlapTask, TimeSeriesLoadingTask
+from eotimeseriesviewer.utils import findNearestDateIndex
 
 logger = logging.getLogger(__name__)
 gdal.SetConfigOption('VRT_SHARED_SOURCE', '0')  # !important. really. do not change this.
@@ -63,11 +64,14 @@ LUT_WAVELENGTH_UNITS[r'decimeters'] = r'dm'
 
 def transformGeometry(geom, crsSrc, crsDst, trans=None):
     if trans is None:
-        assert isinstance(crsSrc, QgsCoordinateReferenceSystem)
-        assert isinstance(crsDst, QgsCoordinateReferenceSystem)
+        if not isinstance(crsSrc, QgsCoordinateReferenceSystem):
+            raise TypeError(f'Expected crsSrc to be QgsCoordinateReferenceSystem, got {type(crsSrc).__name__}')
+        if not isinstance(crsDst, QgsCoordinateReferenceSystem):
+            raise TypeError(f'Expected crsDst to be QgsCoordinateReferenceSystem, got {type(crsDst).__name__}')
         return transformGeometry(geom, None, None, trans=QgsCoordinateTransform(crsSrc, crsDst))
     else:
-        assert isinstance(trans, QgsCoordinateTransform)
+        if not isinstance(trans, QgsCoordinateTransform):
+            raise TypeError(f'Expected trans to be QgsCoordinateTransform, got {type(trans).__name__}')
         return trans.transform(geom)
 
 
@@ -86,8 +90,10 @@ METRIC_EXPONENTS['kilometers'] = METRIC_EXPONENTS['km']
 
 
 def convertMetricUnit(value, u1, u2):
-    assert u1 in METRIC_EXPONENTS.keys()
-    assert u2 in METRIC_EXPONENTS.keys()
+    if u1 not in METRIC_EXPONENTS:
+        raise ValueError('Unknown source unit')
+    if u2 not in METRIC_EXPONENTS:
+        raise ValueError('Unknown target unit')
 
     e1 = METRIC_EXPONENTS[u1]
     e2 = METRIC_EXPONENTS[u2]
@@ -107,10 +113,36 @@ def getDS(pathOrDataset) -> Optional[gdal.Dataset]:
         return pathOrDataset
     elif isinstance(pathOrDataset, str):
         ds = gdal.Open(pathOrDataset)
-        assert isinstance(ds, gdal.Dataset)
+        if not isinstance(ds, gdal.Dataset):
+            raise TypeError(f'Expected ds to be gdal.Dataset, got {type(ds).__name__}')
         return ds
     else:
         return None
+
+
+class _SourceFeatureIterator(QgsAbstractFeatureIterator):
+    """Stream source footprints into the QGIS bulk-loading R-tree constructor."""
+
+    def __init__(self, sources):
+        super().__init__(QgsFeatureRequest())
+        self.sources = sources
+        self.rewind()
+
+    def rewind(self) -> bool:
+        self.iterator = iter(self.sources)
+        return True
+
+    def close(self) -> bool:
+        self.iterator = iter(())
+        return True
+
+    def fetchFeature(self, feature: QgsFeature) -> bool:
+        source = next(self.iterator, None)
+        if source is None:
+            return False
+        feature.setId(hash(source))
+        feature.setGeometry(source.geometry())
+        return True
 
 
 class TimeSeries(QAbstractItemModel):
@@ -148,19 +180,21 @@ class TimeSeries(QAbstractItemModel):
         super(TimeSeries, self).__init__(parent=parent)
 
         self.mTSDs: Dict[Tuple[QDateTime, SensorInstrument], TimeSeriesDate] = {}
+        self._dateRows: List[TimeSeriesDate] = []
         self.mTSS: Dict[str, TimeSeriesSource] = {}
         self.mTSS2TSD: Dict[str, TimeSeriesDate] = {}
         self.mTSS2Sensor: Dict[str, SensorInstrument] = {}
         self.mSensors: List[SensorInstrument] = []
 
-        # self.mTSDs: List[TimeSeriesDate] = list()
+        # Different source IDs can resolve to the same instrument under the matching flags.
+        self.mSensorCache: Dict[str, SensorInstrument] = {}
 
         self.mShape = None
         self.mTreeView: Optional[QTreeView] = None
         self.mDateTimePrecision = DateTimePrecision.Day
         self.mSensorMatchingFlags = SensorMatching.PX_DIMS
 
-        self.mSpatialIndex: QgsSpatialIndex = QgsSpatialIndex()
+        self._spatialIndex: Optional[QgsSpatialIndex] = None
 
         self.mVisibleDates: Set[TimeSeriesDate] = set()
 
@@ -198,7 +232,8 @@ class TimeSeries(QAbstractItemModel):
         :type date_of_interest:
         :param ext: SpatialExtent
         """
-        assert isinstance(ext, SpatialExtent)
+        if not isinstance(ext, SpatialExtent):
+            raise TypeError(f'Expected ext to be SpatialExtent, got {type(ext).__name__}')
 
         sources = list(self.sources())
 
@@ -240,7 +275,7 @@ class TimeSeries(QAbstractItemModel):
             # idx1 = self.index(rowMax, 0)
             idx0 = self.index(0, 0)
             idx1 = self.index(len(self.mTSDs) - 1, 0)
-            self.dataChanged.emit(idx0, idx1, [Qt.CheckStateRole])
+            self.dataChanged.emit(idx0, idx1, [Qt.ItemDataRole.CheckStateRole])
 
     def setVisibleDates(self, tsds: list):
         """
@@ -249,39 +284,40 @@ class TimeSeries(QAbstractItemModel):
         """
         self.mVisibleDates.clear()
         self.mVisibleDates.update(tsds)
+        if self.rowCount() == 0:
+            return
 
         idx1 = self.index(0, 0)
         idx2 = self.index(self.rowCount() - 1, self.columnCount() - 1)
         # force reset of background color
-        self.dataChanged.emit(idx1, idx2, [Qt.BackgroundColorRole])
+        self.dataChanged.emit(idx1, idx2, [Qt.ItemDataRole.BackgroundRole])
 
     def findMatchingSensor(self, sensorID: Union[str, tuple, dict]) -> Optional[SensorInstrument]:
         if isinstance(sensorID, str):
+            cached = self.mSensorCache.get(sensorID)
+            if cached is not None:
+                return cached
             nb, px_size_x, px_size_y, dt, wl, wlu, name = sensorIDtoProperties(sensorID)
-
         elif isinstance(sensorID, tuple):
-            assert len(sensorID) == 7
+            if len(sensorID) != 7:
+                raise ValueError('Expected seven sensor ID components')
             nb, px_size_x, px_size_y, dt, wl, wlu, name = sensorID
         else:
             raise NotImplementedError()
 
-        PX_DIMS = (nb, px_size_y, px_size_x, dt)
-        for sensor in self.sensors():
-            PX_DIMS2 = (sensor.nb, sensor.px_size_y, sensor.px_size_x, sensor.dataType)
-
-            samePxDims = PX_DIMS == PX_DIMS2
-            sameName = sensor.mNameOriginal == name
-            sameWL = wlu == sensor.wlu and np.array_equal(wl, sensor.wl)
-
-            if bool(self.mSensorMatchingFlags & SensorMatching.PX_DIMS) and not samePxDims:
+        flags = self.mSensorMatchingFlags
+        dimensions = (nb, px_size_x, px_size_y, dt)
+        for sensor in self.mSensors:
+            if flags & SensorMatching.PX_DIMS:
+                if dimensions != (sensor.nb, sensor.px_size_x, sensor.px_size_y, sensor.dataType):
+                    continue
+            if flags & SensorMatching.NAME and sensor.mNameOriginal != name:
+                continue
+            if flags & SensorMatching.WL and (wlu != sensor.wlu or not np.array_equal(wl, sensor.wl)):
                 continue
 
-            if bool(self.mSensorMatchingFlags & SensorMatching.NAME) and not sameName:
-                continue
-
-            if bool(self.mSensorMatchingFlags & SensorMatching.WL) and not sameWL:
-                continue
-
+            if isinstance(sensorID, str):
+                self.mSensorCache[sensorID] = sensor
             return sensor
 
         return None
@@ -292,7 +328,8 @@ class TimeSeries(QAbstractItemModel):
         :param sensor_id: str, sensor id
         :return: SensorInstrument
         """
-        assert isinstance(sensor_id, str)
+        if not isinstance(sensor_id, str):
+            raise TypeError(f'Expected sensor_id to be str, got {type(sensor_id).__name__}')
 
         nb, px_size_x, px_size_y, dt, wl, wlu, name = sensorIDtoProperties(sensor_id)
 
@@ -334,7 +371,7 @@ class TimeSeries(QAbstractItemModel):
         path = Path(path)
         refDir = Path(path).parent
         images = []
-        masks = []
+        # masks = []
 
         errors = dict()
 
@@ -358,6 +395,7 @@ class TimeSeries(QAbstractItemModel):
                 # convert JSON str keys ('0') to int (0)
                 sensors = {int(k): v for k, v in sensors.items()}
 
+                context = SourceLoadingContext(QgsProject.instance().transformContext())
                 for source in data.get('sources', []):
 
                     path = Path(source['source'])
@@ -367,7 +405,7 @@ class TimeSeries(QAbstractItemModel):
                     i_sensor = source.get('sensor', None)
                     sid = sensors.get(i_sensor, None)
                     try:
-                        tss = TimeSeriesSource.fromMap(source, sid=sid)
+                        tss = TimeSeriesSource.fromMap(source, sid=sid, context=context)
                         if isinstance(tss, TimeSeriesSource):
                             images.append(tss)
                     except Exception as ex:
@@ -391,9 +429,11 @@ class TimeSeries(QAbstractItemModel):
         """
         if isinstance(path, str):
             path = Path(path)
-        assert isinstance(path, Path)
+        if not isinstance(path, Path):
+            raise TypeError(f'Expected path to be Path, got {type(path).__name__}')
 
-        assert path.suffix in ['.csv', '.txt', '.json']
+        if path.suffix not in ['.csv', '.txt', '.json']:
+            raise ValueError('Unsupported time series file extension')
 
         to_write = None
 
@@ -402,7 +442,8 @@ class TimeSeries(QAbstractItemModel):
             lines.append('#Time series definition file: {}'.format(np.datetime64('now').astype(str)))
             lines.append('#<image path>')
             for TSD in self:
-                assert isinstance(TSD, TimeSeriesDate)
+                if not isinstance(TSD, TimeSeriesDate):
+                    raise TypeError(f'Expected TSD to be TimeSeriesDate, got {type(TSD).__name__}')
                 for TSS in TSD:
                     uri = TSS.source()
                     if relative_path:
@@ -444,7 +485,8 @@ class TimeSeries(QAbstractItemModel):
         """
         extent = None
         for i, tsd in enumerate(self.mTSDs.values()):
-            assert isinstance(tsd, TimeSeriesDate)
+            if not isinstance(tsd, TimeSeriesDate):
+                raise TypeError(f'Expected tsd to be TimeSeriesDate, got {type(tsd).__name__}')
             ext = tsd.spatialExtent(crs=crs)
             if isinstance(extent, SpatialExtent):
                 extent = extent.combineExtentWith(ext)
@@ -457,80 +499,76 @@ class TimeSeries(QAbstractItemModel):
         """
         Sets the visibility of a list of TimeSeriesSources
         """
-        for i, tsd in enumerate(sources):
+        for tsd in sources:
             if isinstance(tsd, TimeSeriesDate):
                 for tss in tsd:
                     tss.setIsVisible(b)
+                parent = self.tsdToIdx(tsd)
+                if parent.isValid() and len(tsd):
+                    self.dataChanged.emit(self.index(0, 0, parent), self.index(len(tsd) - 1, 0, parent),
+                                          [Qt.ItemDataRole.CheckStateRole])
             elif isinstance(tsd, TimeSeriesSource):
                 tsd.setIsVisible(b)
             elif isinstance(tsd, str):
                 if s := self.mTSS.get(tsd):
                     s.setIsVisible(b)
-            # idx0 = self.tsdToIdx(tsd)
-            # idx1 = self.tsdToIdx(tsd)
 
         idx0 = self.index(0, 0)
         idx1 = self.index(self.rowCount() - 1, 0)
-        self.dataChanged.emit(idx0, idx1, [Qt.CheckStateRole])
+        self.dataChanged.emit(idx0, idx1, [Qt.ItemDataRole.CheckStateRole])
 
         self.sigVisibilityChanged.emit()
 
     def hideTSDs(self, tsds):
         self.setSourceVisibility(tsds, False)
 
+    def spatialIndex(self) -> QgsSpatialIndex:
+        """Bulk load on first query, then maintain the index as sources change."""
+        if self._spatialIndex is None:
+            iterator = _SourceFeatureIterator(self.mTSS.values())
+            self._spatialIndex = QgsSpatialIndex(QgsFeatureIterator(iterator))
+        return self._spatialIndex
+
+    def sourceCount(self) -> int:
+        return len(self.mTSS)
+
+    def _rebuildDateRows(self):
+        self._dateRows = list(self.mTSDs.values())
+        for row, date in enumerate(self._dateRows):
+            date.mRow = row
+
     def removeTSDs(self, tsds: List[TimeSeriesDate]):
-        """
-        Removes a list of TimeSeriesDates
-        :param tsds: [list-of-TimeSeriesDate]
-        """
-        removed = list()
-        toRemove = set()
-        for t in tsds:
-            if isinstance(t, TimeSeriesDate):
-                toRemove.add(t)
-            if isinstance(t, TimeSeriesSource):
-                toRemove.add(t.timeSeriesDate())
+        """Remove dates in descending row order so earlier row numbers stay valid."""
+        rows = {}
+        for item in tsds:
+            date = item.timeSeriesDate() if isinstance(item, TimeSeriesSource) else item
+            if isinstance(date, TimeSeriesDate) and date.mTimeSeries is self:
+                key = (date.dtg(), date.sensor())
+                if self.mTSDs.get(key) is date:
+                    rows[date.mRow] = key
+        if not rows:
+            return
 
         removed = []
-
-        TO_REMOVE = dict()
-
-        all_tsds = list(self.mTSDs.values())
-        all_dtg_sensors = list(self.mTSDs.keys())
-        for tsd in toRemove:
-            if tsd in all_tsds:
-                row = all_tsds.index(tsd)
-                TO_REMOVE[row] = (all_dtg_sensors[row], tsd)
-
-        if len(TO_REMOVE) > 20:
+        reset = len(rows) > 20
+        if reset:
             self.beginResetModel()
-            for row, (k, tsd) in TO_REMOVE.items():
-                for tss in tsd.sources():
-                    uri = tss.source()
-                    self.mTSS.pop(uri)
-                    self.mTSS2TSD.pop(uri)
-                    self.mTSS2Sensor.pop(uri)
-                self.mTSDs.pop(k)
-                removed.append(tsd)
-
+        for row in sorted(rows, reverse=True):
+            if not reset:
+                self.beginRemoveRows(self.mRootIndex, row, row)
+            date = self.mTSDs.pop(rows[row])
+            for source in date:
+                self._unregisterSource(source.source())
+            removed.append(date)
+            if not reset:
+                self._rebuildDateRows()
+                self.endRemoveRows()
+        if reset:
+            self._rebuildDateRows()
             self.endResetModel()
 
-        else:
-            for row, (k, tsd) in TO_REMOVE.items():
-                self.beginRemoveRows(self.mRootIndex, row, row)
-
-                for tss in tsd.sources():
-                    uri = tss.source()
-                    self.mTSS.pop(uri)
-                    self.mTSS2TSD.pop(uri)
-                    self.mTSS2Sensor.pop(uri)
-                self.mTSDs.pop(k)
-                removed.append(tsd)
-                self.endRemoveRows()
-
-        if len(removed) > 0:
-            self.checkSensorList()
-            self.sigTimeSeriesDatesRemoved.emit(removed)
+        self.checkSensorList()
+        self.sigTimeSeriesDatesRemoved.emit(removed)
 
     def sources(self,
                 copy: Optional[bool] = False,
@@ -582,17 +620,23 @@ class TimeSeries(QAbstractItemModel):
         self.mTSS2TSD.clear()
         self.mTSS2Sensor.clear()
         self.mTSDs.clear()
+        self._dateRows.clear()
+        self._spatialIndex = None
         self.mSensors.clear()
+        self.mSensorCache.clear()
 
     def clear(self):
         """
         Removes all data sources from the TimeSeries (which will be empty after calling this routine).
         """
         allTSDs = list(self.mTSDs.values())
+        all_sensors = list(self.mSensors)
         self.beginResetModel()
         self._clear()
         self.endResetModel()
         self.sigTimeSeriesDatesRemoved.emit(allTSDs)
+        for s in all_sensors:
+            self.sigSensorRemoved.emit(s)
 
     def addSensors(self, sensors: Union[SensorInstrument, List[SensorInstrument]]) -> List[SensorInstrument]:
         """
@@ -603,11 +647,13 @@ class TimeSeries(QAbstractItemModel):
             sensors = [sensors]
         added_sensors = []
         for sensor in sensors:
-            assert isinstance(sensor, SensorInstrument)
+            if not isinstance(sensor, SensorInstrument):
+                raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
 
             if sensor not in self.mSensors:
                 self._connectSensor(sensor)
                 self.mSensors.append(sensor)
+                self.mSensorCache.clear()
                 self.sigSensorAdded.emit(sensor)
                 added_sensors.append(sensor)
         return added_sensors
@@ -623,7 +669,7 @@ class TimeSeries(QAbstractItemModel):
             idx1 = self.index(self.rowCount() - 1, self.cSensor)
             self.dataChanged.emit(idx0, idx1)
             self.sigSensorNameChanged.emit(sensor)
-        s = ""
+        # s = ""
 
     def checkSensorList(self):
         """
@@ -634,15 +680,18 @@ class TimeSeries(QAbstractItemModel):
         for sensor in to_remove:
             self.removeSensor(sensor)
 
+    def _unregisterSource(self, uri: str):
+        source = self.mTSS.pop(uri)
+        self.mTSS2Sensor.pop(uri)
+        self.mTSS2TSD.pop(uri)
+        if self._spatialIndex is not None:
+            self._spatialIndex.deleteFeature(source.feature())
+
     def _removeTSS(self, uri: Union[str, TimeSeriesSource]):
         if isinstance(uri, TimeSeriesSource):
             uri = uri.source()
-
-        tss = self.mTSS.pop(uri)
-        if isinstance(tss, TimeSeriesSource):
-            self.mTSS2Sensor.pop(uri)
-            tsd = self.mTSS2TSD.pop(uri)
-            tsd.removeSource(tss)
+        self.mTSS2TSD[uri].removeSource(self.mTSS[uri])
+        self._unregisterSource(uri)
 
     def _removeEmptyTSDs(self) -> List[TimeSeriesDate]:
         to_remove = []
@@ -652,6 +701,7 @@ class TimeSeries(QAbstractItemModel):
                 to_remove.append(k)
         for k in to_remove:
             removed_tsds.append(self.mTSDs.pop(k))
+        self._rebuildDateRows()
         return removed_tsds
 
     def removeSensor(self, sensor: SensorInstrument) -> Optional[SensorInstrument]:
@@ -660,18 +710,20 @@ class TimeSeries(QAbstractItemModel):
         :param sensor: SensorInstrument
         :return: SensorInstrument or none, if sensor was not defined in the TimeSeries
         """
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         if sensor in self.mSensors:
             uri_to_remove = [uri for uri, s in self.mTSS2Sensor.items() if sensor == s]
-            self.beginResetModel()
-
-            for uri in uri_to_remove:
-                self._removeTSS(uri)
-            removed_tsds = self._removeEmptyTSDs()
-            self.endResetModel()
+            if uri_to_remove:
+                self.beginResetModel()
+                for uri in uri_to_remove:
+                    self._removeTSS(uri)
+                removed_tsds = self._removeEmptyTSDs()
             self.mSensors.remove(sensor)
-
-            self.sigTimeSeriesDatesRemoved.emit(removed_tsds)
+            self.mSensorCache.clear()
+            if uri_to_remove:
+                self.endResetModel()
+                self.sigTimeSeriesDatesRemoved.emit(removed_tsds)
             self.sigSensorRemoved.emit(sensor)
 
             return sensor
@@ -712,7 +764,11 @@ class TimeSeries(QAbstractItemModel):
         if len(ts_sources) > 0:
             self.addSources(ts_sources)
 
-        if len(source_paths) > 0:
+        if source_paths:
+            source_paths = [path for path in dict.fromkeys(source_paths) if path not in self.mTSS]
+            if not source_paths:
+                self.sigLoadingTaskFinished.emit()
+                return
             if n_threads is None:
                 settings = EOTSVSettingsManager.settings()
                 n_threads = settings.qgsTaskFileReadingThreads
@@ -728,7 +784,8 @@ class TimeSeries(QAbstractItemModel):
 
             if runAsync:
                 tm: QgsTaskManager = QgsApplication.taskManager()
-                assert isinstance(tm, QgsTaskManager)
+                if not isinstance(tm, QgsTaskManager):
+                    raise TypeError(f'Expected tm to be QgsTaskManager, got {type(tm).__name__}')
                 tm.addTask(qgsTask)
             else:
                 qgsTask.run_serial()
@@ -748,7 +805,7 @@ class TimeSeries(QAbstractItemModel):
                 for (s, ex) in task.mInvalidSources:
                     info.append('Path="{}"\nError="{}"'.format(str(s), str(ex).replace('\n', ' ')))
                 info = '\n'.join(info)
-                messageLog(info, Qgis.Critical)
+                messageLog(info, Qgis.MessageLevel.Critical)
 
             self.sigLoadingTaskFinished.emit()
 
@@ -761,64 +818,83 @@ class TimeSeries(QAbstractItemModel):
         self.onRemoveTask(task)
 
     def addSources(self, tss: Union[TimeSeriesSource, List[TimeSeriesSource]]):
-        """
-        :param tss:
-        :return: TimeSeriesDate (if new created)
-        """
+        """Insert new sources in acquisition order, keeping the first source for each URI."""
         if isinstance(tss, TimeSeriesSource):
             tss = [tss]
-        else:
-            assert isinstance(tss, list)
+        elif not isinstance(tss, list):
+            raise TypeError(f'Expected tss to be list, got {type(tss).__name__}')
 
-        tss = [TimeSeriesSource.fromMap(d) if isinstance(d, dict) else d for d in tss]
+        pending = {}
+        context = None
+        for source in tss:
+            if isinstance(source, dict):
+                if context is None:
+                    context = SourceLoadingContext(QgsProject.instance().transformContext())
+                source = TimeSeriesSource.fromMap(source, context=context)
+            if not isinstance(source, TimeSeriesSource):
+                raise TypeError(f'Expected source to be TimeSeriesSource, got {type(source).__name__}')
+            uri = source.source()
+            if uri not in self.mTSS:
+                pending.setdefault(uri, source)
+        if not pending:
+            return
 
-        tss = sorted(set(tss))
-
-        new_uri2tss = dict()
-        new_tss2tsd = dict()
-        new_tss2sensor = dict()
-        # new_dateSensor2tsd = dict()
-        new_tsds = list()
-        self.beginResetModel()
-
-        for t in tss:
-            assert isinstance(t, TimeSeriesSource)
-            uri = t.source()
-            if uri in self.mTSS:
-                continue
-
-            new_uri2tss[uri] = t
-            dtr = ImageDateUtils.dateRange(t.dtg(), self.mDateTimePrecision)
-            sid = t.sid()
+        # Populate new dates off-model. Existing dates require child row notifications.
+        new_dates = {}
+        additions = {}
+        for source in sorted(pending.values(), key=TimeSeriesSource.dtg):
+            dtr = ImageDateUtils.dateRange(source.dtg(), self.mDateTimePrecision)
+            sid = source.sid()
             sensor = self.findMatchingSensor(sid)
-            if not isinstance(sensor, SensorInstrument):
+            if sensor is None:
                 sensor = SensorInstrument(sid)
                 self.addSensors(sensor)
+                self.mSensorCache[sid] = sensor
 
-            new_tss2sensor[uri] = sensor
+            key = (dtr.begin(), sensor)
+            if key in self.mTSDs:
+                additions.setdefault(key, []).append(source)
+                continue
+            date = new_dates.get(key)
+            if date is None:
+                date = TimeSeriesDate(dtr, sensor)
+                date.mTimeSeries = self
+                new_dates[key] = date
+            date._appendSource(source)
 
-            # do we already have an TSD for this drt and sensor?
-            k = (dtr.begin(), sensor)
-            tsd = self.mTSDs.get(k)
-            if tsd is None:
-                tsd = TimeSeriesDate(dtr, sensor)
-                tsd.mTimeSeries = self
-                self.mTSDs[k] = tsd
-                new_tss2tsd[uri] = tsd
-                new_tsds.append(tsd)
-                # new_dateSensor2tsd[k] = tsd
-            tsd.addSources(t)
-            self.mTSS.update({uri: t})
-            self.mSpatialIndex.addFeature(t.feature())
+        for key, sources in additions.items():
+            date = self.mTSDs[key]
+            parent = self.tsdToIdx(date)
+            first = len(date)
+            self.beginInsertRows(parent, first, first + len(sources) - 1)
+            for source in sources:
+                date._appendSource(source)
+            self._registerSources(date, sources)
+            self.endInsertRows()
+            self.dataChanged.emit(parent, self.index(parent.row(), self.cImages),
+                                  [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole,
+                                   Qt.ItemDataRole.CheckStateRole])
 
-        self.mTSS2TSD.update(new_tss2tsd)
-        self.mTSS2Sensor.update(new_tss2sensor)
-        #  self.mTSDs.update(new_dateSensor2tsd)
+        if new_dates:
+            first = len(self)
+            self.beginInsertRows(self.mRootIndex, first, first + len(new_dates) - 1)
+            self.mTSDs.update(new_dates)
+            for date in new_dates.values():
+                date.mRow = len(self._dateRows)
+                self._dateRows.append(date)
+                self._registerSources(date, date.sources())
+            self.endInsertRows()
+            self.sigTimeSeriesDatesAdded.emit(list(new_dates.values()))
 
-        self.endResetModel()
-
-        if len(new_tsds) > 0:
-            self.sigTimeSeriesDatesAdded.emit(new_tsds)
+    def _registerSources(self, date: TimeSeriesDate, sources: List[TimeSeriesSource]):
+        sensor = date.sensor()
+        for source in sources:
+            uri = source.source()
+            self.mTSS[uri] = source
+            self.mTSS2TSD[uri] = date
+            self.mTSS2Sensor[uri] = sensor
+        if self._spatialIndex is not None:
+            self._spatialIndex.addFeatures([source.feature() for source in sources])
 
     def dateTimePrecision(self) -> DateTimePrecision:
         return self.mDateTimePrecision
@@ -829,8 +905,9 @@ class TimeSeries(QAbstractItemModel):
         :param mode: TimeSeriesViewer:DateTimePrecision
         :return:
         """
-        assert isinstance(mode, DateTimePrecision)
-        all_sources = list(self.mTSS.values())
+        if not isinstance(mode, DateTimePrecision):
+            raise TypeError(f'Expected mode to be DateTimePrecision, got {type(mode).__name__}')
+        # all_sources = list(self.mTSS.values())
         self.beginResetModel()
         self._clear()
         self.mDateTimePrecision = mode
@@ -846,9 +923,13 @@ class TimeSeries(QAbstractItemModel):
         :param flags:
         :return:
         """
-        assert isinstance(flags, SensorMatching)
-        assert bool(flags & SensorMatching.PX_DIMS), 'SensorMatching flags PX_DIMS needs to be set'
-        self.mSensorMatchingFlags = flags
+        if not isinstance(flags, SensorMatching):
+            raise TypeError(f'Expected flags to be SensorMatching, got {type(flags).__name__}')
+        if not bool(flags & SensorMatching.PX_DIMS):
+            raise AssertionError('SensorMatching flags PX_DIMS needs to be set')
+        if self.mSensorMatchingFlags != flags:
+            self.mSensorMatchingFlags = flags
+            self.mSensorCache.clear()
 
     def sourceUris(self) -> List[str]:
         """
@@ -857,7 +938,8 @@ class TimeSeries(QAbstractItemModel):
         """
         uris = []
         for tsd in self:
-            assert isinstance(tsd, TimeSeriesDate)
+            if not isinstance(tsd, TimeSeriesDate):
+                raise TypeError(f'Expected tsd to be TimeSeriesDate, got {type(tsd).__name__}')
             uris.extend(tsd.sourceUris())
         return uris
 
@@ -868,7 +950,7 @@ class TimeSeries(QAbstractItemModel):
         return iter(self.tsds())
 
     def __getitem__(self, slice):
-        return self.tsds()[slice]
+        return self._dateRows[slice]
 
     # def __delitem__(self, slice):
     #    self.removeTSDs(slice)
@@ -883,12 +965,13 @@ class TimeSeries(QAbstractItemModel):
         return '\n'.join(info)
 
     def headerData(self, section, orientation, role):
-        assert isinstance(section, int)
+        if not isinstance(section, int):
+            raise TypeError(f'Expected section to be int, got {type(section).__name__}')
 
-        if orientation == Qt.Horizontal:
-            if role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal:
+            if role == Qt.ItemDataRole.DisplayRole:
                 return self.mColumnNames.get(section, str(section))
-            if role == Qt.ToolTipRole:
+            if role == Qt.ItemDataRole.ToolTipRole:
                 return self.mColumnToolTip.get(section, str(section))
         return None
 
@@ -902,18 +985,11 @@ class TimeSeries(QAbstractItemModel):
             return QModelIndex()
 
         node = index.internalPointer()
-        tsd = None
-        tss = None
-
-        if isinstance(node, TimeSeriesDate):
-            return self.mRootIndex
-
-        elif isinstance(node, TimeSeriesSource):
-            tss = node
-            tsd = node.timeSeriesDate()
-            return self.createIndex(self.tsds().index(tsd), 0, tsd)
-        else:
-            return QModelIndex()
+        if isinstance(node, TimeSeriesSource):
+            date = self.mTSS2TSD.get(node.source())
+            if date is not None:
+                return self.tsdToIdx(date)
+        return self.mRootIndex
 
     def rowCount(self, index: QModelIndex = None) -> int:
         """
@@ -928,12 +1004,8 @@ class TimeSeries(QAbstractItemModel):
             return len(self)
 
         node = index.internalPointer()
-        if isinstance(node, TimeSeriesDate):
+        if index.column() == 0 and isinstance(node, TimeSeriesDate):
             return len(node)
-
-        if isinstance(node, TimeSeriesSource):
-            return 0
-
         return 0
 
     def columnCount(self, index: QModelIndex = None) -> int:
@@ -960,17 +1032,15 @@ class TimeSeries(QAbstractItemModel):
         if parent is None:
             parent = self.mRootIndex
         else:
-            assert isinstance(parent, QModelIndex)
+            if not isinstance(parent, QModelIndex):
+                raise TypeError(f'Expected parent to be QModelIndex, got {type(parent).__name__}')
 
+        if not self.hasIndex(row, column, parent):
+            return QModelIndex()
         if parent == self.mRootIndex:
             return self.createIndex(row, column, self[row])
 
-        elif parent.parent() == self.mRootIndex:
-            # TSS node
-            tsd = self.tsdFromIdx(parent)
-            return self.createIndex(row, column, tsd[row])
-
-        return QModelIndex()
+        return self.createIndex(row, column, parent.internalPointer()[row])
 
     def tsdToIdx(self, tsd: TimeSeriesDate) -> QModelIndex:
         """
@@ -978,8 +1048,9 @@ class TimeSeries(QAbstractItemModel):
         :param tsd: TimeSeriesDate
         :return: QModelIndex
         """
-        row = self.tsds().index(tsd)
-        return self.index(row, 0)
+        if tsd.mTimeSeries is self and 0 <= tsd.mRow < len(self) and self[tsd.mRow] is tsd:
+            return self.createIndex(tsd.mRow, 0, tsd)
+        return QModelIndex()
 
     def tsdFromIdx(self, index: QModelIndex) -> Optional[TimeSeriesDate]:
         """
@@ -1008,7 +1079,7 @@ class TimeSeries(QAbstractItemModel):
         :rtype:
         """
 
-        return sorted([tsd for tsd in self.tsds() if not tsd.checkState() == Qt.Unchecked])
+        return sorted([tsd for tsd in self.tsds() if not tsd.checkState() == Qt.CheckState.Unchecked])
 
     def asMap(self) -> dict:
 
@@ -1050,6 +1121,7 @@ class TimeSeries(QAbstractItemModel):
 
         errors = set()
 
+        context = SourceLoadingContext(QgsProject.instance().transformContext())
         for d in data.get('sources', []):
             sid = d.get(TimeSeriesSource.MKeySensor)
             if isinstance(sid, int):
@@ -1063,8 +1135,8 @@ class TimeSeries(QAbstractItemModel):
 
             tss = None
             try:
-                tss = TimeSeriesSource.fromMap(d, sid=sid)
-                s = ""
+                tss = TimeSeriesSource.fromMap(d, sid=sid, context=context)
+                # s = ""
             except Exception as ex1:
                 errors.add(str(ex1))
 
@@ -1094,13 +1166,14 @@ class TimeSeries(QAbstractItemModel):
         for tss in self.sources():
             tss.setIsVisible(uri_vis.get(tss.source(), tss.isVisible()))
 
-    def data(self, index: QModelIndex, role: Qt.DisplayRole):
+    def data(self, index: QModelIndex, role: Qt.ItemDataRole.DisplayRole):
         """
         :param index: QModelIndex
         :param role: Qt.ItemRole
         :return: object
         """
-        assert isinstance(index, QModelIndex)
+        if not isinstance(index, QModelIndex):
+            raise TypeError(f'Expected index to be QModelIndex, got {type(index).__name__}')
         if not index.isValid():
             return None
 
@@ -1116,16 +1189,16 @@ class TimeSeries(QAbstractItemModel):
         if tsd is None and tss is None:
             return None
 
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             return node
 
         c = index.column()
 
         if isinstance(node, TimeSeriesSource):
-            if role == Qt.DisplayRole:
+            if role == Qt.ItemDataRole.DisplayRole:
                 if c == self.cDate:
-                    dateStr = tss.dtg().toString(Qt.ISODate)
-                    if role == Qt.DisplayRole:
+                    dateStr = tss.dtg().toString(Qt.DateFormat.ISODate)
+                    if role == Qt.ItemDataRole.DisplayRole:
                         return ImageDateUtils.shortISODateString(dateStr)
                     else:
                         return dateStr
@@ -1142,36 +1215,36 @@ class TimeSeries(QAbstractItemModel):
                 if c == self.cSensor:
                     return tsd.sensor().name()
 
-            if role == Qt.ToolTipRole:
+            if role == Qt.ItemDataRole.ToolTipRole:
                 tt = []
 
                 if c == self.cDate:
-                    dateStr = tss.dtg().toString(Qt.ISODate)
-                    if role == Qt.DisplayRole:
+                    dateStr = tss.dtg().toString(Qt.DateFormat.ISODate)
+                    if role == Qt.ItemDataRole.DisplayRole:
                         dateStr = ImageDateUtils.shortISODateString(dateStr)
                     tt.append(dateStr)
                 if c == self.cCRS:
                     tt.append(tss.crs().description())
                 else:
-                    tt.append(self.data(index, role=Qt.DisplayRole))
+                    tt.append(self.data(index, role=Qt.ItemDataRole.DisplayRole))
                 if tss.isMissing():
                     tt.append(f'<span style="color:red">Cannot open: "{tss.source()}"</span>')
                 return '<br>'.join([str(t) for t in tt])
 
-            if role == Qt.CheckStateRole and c == 0:
-                return Qt.Checked if node.isVisible() else Qt.Unchecked
+            if role == Qt.ItemDataRole.CheckStateRole and c == 0:
+                return Qt.CheckState.Checked if node.isVisible() else Qt.CheckState.Unchecked
 
-            if role == Qt.DecorationRole and c == 0:
+            if role == Qt.ItemDataRole.DecorationRole and c == 0:
                 return None
 
-            if role == Qt.BackgroundRole and tsd in self.mVisibleDates:
+            if role == Qt.ItemDataRole.BackgroundRole and tsd in self.mVisibleDates:
                 return QColor('yellow')
 
-            if role == Qt.ForegroundRole and tss.isMissing():
+            if role == Qt.ItemDataRole.ForegroundRole and tss.isMissing():
                 return QColor('red')
 
         if isinstance(node, TimeSeriesDate):
-            if role in [Qt.DisplayRole, Qt.ToolTipRole]:
+            if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole]:
                 if c == self.cSensor:
                     return tsd.sensor().name()
                 if c == self.cImages:
@@ -1179,17 +1252,17 @@ class TimeSeries(QAbstractItemModel):
                 if c == self.cDate:
                     return ImageDateUtils.dateString(tsd.dtg(), self.dateTimePrecision())
 
-            if role == Qt.CheckStateRole and index.column() == 0:
+            if role == Qt.ItemDataRole.CheckStateRole and index.column() == 0:
                 return node.checkState()
 
-            if role == Qt.BackgroundRole and tsd in self.mVisibleDates:
+            if role == Qt.ItemDataRole.BackgroundRole and tsd in self.mVisibleDates:
                 return QColor('yellow')
 
         return None
 
     def dateRangeString(self, dateTimeRange: QgsDateTimeRange):
 
-        return dateTimeRange.begin().toString(Qt.ISODate)
+        return dateTimeRange.begin().toString(Qt.DateFormat.ISODate)
 
     def setData(self, index: QModelIndex, value: Any, role: int):
 
@@ -1200,9 +1273,9 @@ class TimeSeries(QAbstractItemModel):
         bVisibilityChanged = False
         node = index.internalPointer()
         if isinstance(node, TimeSeriesDate):
-            if role == Qt.CheckStateRole and index.column() == 0:
+            if role == Qt.ItemDataRole.CheckStateRole and index.column() == 0:
                 # update all TSS
-                tssVisible = value == Qt.Checked
+                tssVisible = value == Qt.CheckState.Checked
 
                 n = len(node)
                 if n > 0:
@@ -1215,9 +1288,9 @@ class TimeSeries(QAbstractItemModel):
                 result = bVisibilityChanged = True
 
         if isinstance(node, TimeSeriesSource):
-            if role == Qt.CheckStateRole and index.column() == 0:
+            if role == Qt.ItemDataRole.CheckStateRole and index.column() == 0:
                 b = node.isVisible()
-                node.setIsVisible(value == Qt.Checked)
+                node.setIsVisible(value == Qt.CheckState.Checked)
                 result = bVisibilityChanged = b != node.isVisible()
 
                 if bVisibilityChanged:
@@ -1242,8 +1315,12 @@ class TimeSeries(QAbstractItemModel):
                     return tssCandidate
         return None
 
-    def findDate(self, date: Union[str, QDateTime, datetime.datetime, TimeSeriesDate, TimeSeriesSource]) \
-            -> Optional[TimeSeriesDate]:
+    def findDate(
+        self,
+        date: Union[
+            str, QDateTime, datetime.datetime, TimeSeriesDate, TimeSeriesSource
+        ]
+    ) -> Optional[TimeSeriesDate]:
         """
         Returns the TimeSeriesDate closest to the date input argument
         :param date: QDateTime | str | TimeSeriesDate | datetime.datetime
@@ -1256,18 +1333,20 @@ class TimeSeries(QAbstractItemModel):
         return tsds[i]
 
     def flags(self, index):
-        assert isinstance(index, QModelIndex)
+        if not isinstance(index, QModelIndex):
+            raise TypeError(f'Expected index to be QModelIndex, got {type(index).__name__}')
         if not index.isValid():
-            return Qt.NoItemFlags
+            return Qt.ItemFlag.NoItemFlags
 
-        flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+        flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
         if index.column() == 0:
-            flags = flags | Qt.ItemIsUserCheckable
+            flags = flags | Qt.ItemFlag.ItemIsUserCheckable
         return flags
 
 
 def getSpatialPropertiesFromDataset(ds):
-    assert isinstance(ds, gdal.Dataset)
+    if not isinstance(ds, gdal.Dataset):
+        raise TypeError(f'Expected ds to be gdal.Dataset, got {type(ds).__name__}')
 
     nb = ds.RasterCount
     nl = ds.RasterYSize
@@ -1302,7 +1381,8 @@ def extractWavelengthsFromGDALMetaData(ds: gdal.Dataset) -> (list, str):
     wl = []
     for b in range(ds.RasterCount):
         band = ds.GetRasterBand(b + 1)
-        assert isinstance(band, gdal.Band)
+        if not isinstance(band, gdal.Band):
+            raise TypeError(f'Expected band to be gdal.Band, got {type(band).__name__}')
         domains = band.GetMetadataDomainList()
         if not isinstance(domains, list):
             continue
@@ -1370,7 +1450,8 @@ def extractWavelengthsFromDIMAPXML(ds: gdal.Dataset, dom: QDomDocument) -> (list
     :return: (list of wavelengths, str wavelength unit)
     """
     # DIMAP XML metadata?
-    assert isinstance(dom, QDomDocument)
+    if not isinstance(dom, QDomDocument):
+        raise TypeError(f'Expected dom to be QDomDocument, got {type(dom).__name__}')
     nodes = dom.elementsByTagName('Band_Spectral_Range')
     if nodes.count() > 0:
         candidates = []
@@ -1406,7 +1487,7 @@ def extractWavelengths(ds):
             return extractWavelengths(gdal.Open(uri))
         else:
 
-            md = [l.split('=') for l in str(ds.metadata()).splitlines() if 'wavelength' in l.lower()]
+            md = [line.split('=') for line in str(ds.metadata()).splitlines() if 'wavelength' in line.lower()]
 
             wl = wlu = None
             for kv in md:
@@ -1432,8 +1513,9 @@ def extractWavelengths(ds):
     elif isinstance(ds, gdal.Dataset):
 
         def testWavelLengthInfo(wl, wlu) -> bool:
-            return isinstance(wl, list) and len(wl) == ds.RasterCount and isinstance(wlu,
-                                                                                     str) and wlu in LUT_WAVELENGTH_UNITS.keys()
+            if not isinstance(wl, list) or len(wl) != ds.RasterCount:
+                return False
+            return isinstance(wlu, str) and wlu in LUT_WAVELENGTH_UNITS
 
         # try band-specific metadata
         wl, wlu = extractWavelengthsFromGDALMetaData(ds)

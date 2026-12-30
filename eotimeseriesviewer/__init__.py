@@ -22,7 +22,6 @@ import inspect
 import os
 from pathlib import Path
 
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotDataItem
 from qgis.PyQt.QtGui import QIcon
 from qgis.core import Qgis, QgsApplication
 
@@ -36,7 +35,7 @@ LOG_MESSAGE_TAG = TITLE
 HOMEPAGE = 'https://eo-time-series-viewer.readthedocs.io'
 DOCUMENTATION = 'http://eo-time-series-viewer.readthedocs.io/en/latest/'
 ISSUE_TRACKER = 'https://github.com/jakimowb/eo-time-series-viewer/issues'
-DEPENDENCIES = ['numpy', 'osgeo.gdal']
+DEPENDENCIES = ['defusedxml', 'numpy', 'osgeo.gdal']
 
 DEBUG: bool = str(os.environ.get('DEBUG', '1')).lower() in ['true', '1', 'yes']
 
@@ -51,9 +50,8 @@ PATH_CHANGELOG = DIR_REPO / 'CHANGELOG.md'
 PATH_CONTRIBUTORS = DIR_REPO / 'CONTRIBUTORS.md'
 PATH_ABOUT = DIR_REPO / 'ABOUT.md'
 
-DIR_QGIS_IMAGES = DIR_REPO / ''
-DIR_QGIS_RESOURCES = DIR_REPO / 'qgisresources'
-URL_QGIS_RESOURCES = r'https://box.hu-berlin.de/f/6949ab1099044018a5e4/?dl=1'
+
+# DIR_QGIS_IMAGES = DIR_REPO / ''
 
 
 def debugLog(msg: str = '', skip_prefix: bool = False):
@@ -77,10 +75,10 @@ def debugLog(msg: str = '', skip_prefix: bool = False):
             prefix = f'{stack_class}.{FOI.function}: {os.path.basename(FOI.filename)}:{FOI.lineno}:'
 
         msg = f'DEBUG::{prefix}{msg}'
-        QgsApplication.messageLog().logMessage(msg, tag=LOG_MESSAGE_TAG, level=Qgis.Info)
+        QgsApplication.messageLog().logMessage(msg, tag=LOG_MESSAGE_TAG, level=Qgis.MessageLevel.Info)
 
 
-def messageLog(msg, level=Qgis.Info):
+def messageLog(msg, level=Qgis.MessageLevel.Info):
     """
     Writes a log message to the QGIS EO TimeSeriesViewer log
     :param msg: log message string

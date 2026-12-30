@@ -2,11 +2,12 @@ import enum
 import json
 import math
 import re
-from typing import Optional, Union
+from typing import Iterable, Optional, Union
 
 import numpy as np
 from osgeo import gdal
 
+from eotimeseriesviewer.dateparser import datasetMetadata
 from eotimeseriesviewer.qgispluginsupport.qps.qgsrasterlayerproperties import QgsRasterLayerSpectralProperties
 from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import UnitLookup
 from eotimeseriesviewer.qgispluginsupport.qps.utils import LUT_WAVELENGTH
@@ -29,16 +30,19 @@ for dt in Qgis.DataType:
         GDAL_TO_QGIS_DATATYPES[GDAL_DATATYPES[dt.name]] = dt
 
 
-def create_sensor_id(source: Union[QgsRasterLayer, gdal.Dataset]) -> Optional[str]:
+def create_sensor_id(source: Union[QgsRasterLayer, gdal.Dataset], *,
+                     metadata: Optional[Iterable[tuple[str, str]]] = None) -> Optional[str]:
     """
     Creates a unique sensor id
     :param source:
     :return: str
     """
-    assert isinstance(source, (QgsRasterLayer, gdal.Dataset))
+    if not isinstance(source, (QgsRasterLayer, gdal.Dataset)):
+        raise TypeError(f'Expected source to be QgsRasterLayer or gdal.Dataset, got {type(source).__name__}')
 
     if isinstance(source, QgsRasterLayer):
-        assert source.isValid()
+        if not source.isValid():
+            raise ValueError('Invalid raster source')
 
         nb = source.bandCount()
         dp: QgsRasterDataProvider = source.dataProvider()
@@ -63,8 +67,9 @@ def create_sensor_id(source: Union[QgsRasterLayer, gdal.Dataset]) -> Optional[st
         px_size_y = math.hypot(gt[4], gt[5])
 
         dt = GDAL_TO_QGIS_DATATYPES.get(source.GetRasterBand(1).DataType, None)
-        assert isinstance(dt, Qgis.DataType)
-        name = sensorName(source)
+        if not isinstance(dt, Qgis.DataType):
+            raise TypeError(f'Expected dt to be Qgis.DataType, got {type(dt).__name__}')
+        name = sensorName(source, metadata=metadata)
         wl = wlu = None
         spectralProperties = QgsRasterLayerSpectralProperties.fromGDALDataset(source)
         if spectralProperties:
@@ -104,24 +109,36 @@ def sensorID(nb: int,
     :param wlu: str, wavelength unit
     :return: str
     """
-    assert dt in GDAL_DATATYPES.values()
-    assert isinstance(dt, (int, Qgis.DataType))
-    assert isinstance(nb, int) and nb > 0
-    assert isinstance(px_size_x, (int, float)) and px_size_x > 0
-    assert isinstance(px_size_y, (int, float)) and px_size_y > 0
+    if not isinstance(dt, (int, Qgis.DataType)):
+        raise TypeError(f'Expected dt to be int or Qgis.DataType, got {type(dt).__name__}')
+    if dt not in GDAL_DATATYPES.values():
+        raise ValueError('Unsupported GDAL data type')
+    if not isinstance(nb, int):
+        raise TypeError(f'Expected nb to be int, got {type(nb).__name__}')
+    if nb <= 0:
+        raise ValueError('Band count must be a positive integer')
+    if not isinstance(px_size_x, (int, float)):
+        raise TypeError(f'Expected px_size_x to be int or float, got {type(px_size_x).__name__}')
+    if not px_size_x > 0:
+        raise ValueError('Pixel width must be positive')
+    if not isinstance(px_size_y, (int, float)):
+        raise TypeError(f'Expected px_size_y to be int or float, got {type(px_size_y).__name__}')
+    if not px_size_y > 0:
+        raise ValueError('Pixel height must be positive')
 
-    if wl is not None:
-        assert isinstance(wl, list)
-        assert len(wl) == nb
+    if wl is not None and not isinstance(wl, list):
+        raise TypeError(f'Expected wl to be list, got {type(wl).__name__}')
+        if len(wl) != nb:
+            raise ValueError('Expected one wavelength per band')
 
         if all([w is None for w in wl]):
             wl = None
 
-    if wlu is not None:
-        assert isinstance(wlu, str)
+    if wlu is not None and not isinstance(wlu, str):
+        raise TypeError(f'Expected wlu to be str, got {type(wlu).__name__}')
 
-    if name is not None:
-        assert isinstance(name, str)
+    if name is not None and not isinstance(name, str):
+        raise TypeError(f'Expected name to be str, got {type(name).__name__}')
 
     jsonDict = {'nb': nb,
                 'px_size_x': float(px_size_x),
@@ -142,7 +159,8 @@ def sensorIDtoProperties(idString: str) -> tuple:
     """
 
     jsonDict = json.loads(idString)
-    assert isinstance(jsonDict, dict)
+    if not isinstance(jsonDict, dict):
+        raise TypeError(f'Expected jsonDict to be dict, got {type(jsonDict).__name__}')
     # must haves
     nb = jsonDict.get('nb')
     px_size_x = jsonDict.get('px_size_x')
@@ -154,16 +172,24 @@ def sensorIDtoProperties(idString: str) -> tuple:
     wlu = jsonDict.get('wlu', None)
     name = jsonDict.get('name', None)
 
-    assert isinstance(dt, Qgis.DataType)
-    assert isinstance(nb, int)
-    assert isinstance(px_size_x, (int, float)) and px_size_x > 0
-    assert isinstance(px_size_y, (int, float)) and px_size_y > 0
-    if wl is not None:
-        assert isinstance(wl, list)
-    if wlu is not None:
-        assert isinstance(wlu, str)
-    if name is not None:
-        assert isinstance(name, str)
+    if not isinstance(dt, Qgis.DataType):
+        raise TypeError(f'Expected dt to be Qgis.DataType, got {type(dt).__name__}')
+    if not isinstance(nb, int):
+        raise TypeError(f'Expected nb to be int, got {type(nb).__name__}')
+    if not isinstance(px_size_x, (int, float)):
+        raise TypeError(f'Expected px_size_x to be int or float, got {type(px_size_x).__name__}')
+    if not px_size_x > 0:
+        raise ValueError('Pixel width must be positive')
+    if not isinstance(px_size_y, (int, float)):
+        raise TypeError(f'Expected px_size_y to be int or float, got {type(px_size_y).__name__}')
+    if not px_size_y > 0:
+        raise ValueError('Pixel height must be positive')
+    if wl is not None and not isinstance(wl, list):
+        raise TypeError(f'Expected wl to be list, got {type(wl).__name__}')
+    if wlu is not None and not isinstance(wlu, str):
+        raise TypeError(f'Expected wlu to be str, got {type(wlu).__name__}')
+    if name is not None and not isinstance(name, str):
+        raise TypeError(f'Expected name to be str, got {type(name).__name__}')
     return nb, px_size_x, px_size_y, dt, wl, wlu, name
 
 
@@ -179,7 +205,8 @@ class SensorInstrument(QObject):
 
     @classmethod
     def fromMap(cls, d: dict) -> 'SensorInstrument':
-        assert isinstance(d, dict)
+        if not isinstance(d, dict):
+            raise TypeError(f'Expected d to be dict, got {type(d).__name__}')
 
         band_names = d.get('band_names', None)
         sid = sensorIDfromMap(d)
@@ -213,7 +240,8 @@ class SensorInstrument(QObject):
         if not isinstance(band_names, list):
             band_names = ['Band {}'.format(b + 1) for b in range(self.nb)]
 
-        assert len(band_names) == self.nb
+        if len(band_names) != self.nb:
+            raise ValueError('Expected one name per band')
         self.bandNames = band_names
         self.wlu = self.wlu
         if self.wl is None:
@@ -245,7 +273,7 @@ class SensorInstrument(QObject):
         :return: QgsRasterLayer
         """
         lyr = QgsRasterLayer(self.mId, name=self.name(), providerType=SensorMockupDataProvider.providerKey())
-        lyr.nameChanged.connect(lambda *args, l=lyr: self.setName(l.name()))
+        lyr.nameChanged.connect(lambda *args, layer=lyr: self.setName(layer.name()))
         lyr.setCustomProperty(self.PROPERTY_KEY, self.id())
         lyr.setCustomProperty(self.PROPERTY_KEY_STYLE_INITIALIZED, False)
 
@@ -269,7 +297,8 @@ class SensorInstrument(QObject):
         """
 
         if name != self.mName:
-            assert isinstance(name, str)
+            if not isinstance(name, str):
+                raise TypeError(f'Expected name to be str, got {type(name).__name__}')
             self.mName = name
             self.sigNameChanged.emit(self.name())
 
@@ -334,14 +363,16 @@ class SensorMockupDataProvider(QgsRasterDataProvider):
         self.mCrs = QgsCoordinateReferenceSystem('EPSG:4326')
 
     def setSensor(self, sensor: SensorInstrument):
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         self.mSensor = sensor
 
     def sensor(self) -> SensorInstrument:
         return self.mSensor
 
     def capabilities(self):
-        caps = QgsRasterInterface.Size | QgsRasterInterface.Identify | QgsRasterInterface.IdentifyValue
+        capability = QgsRasterInterface.Capability
+        caps = capability.Size | capability.Identify | capability.IdentifyValue
         if Qgis.versionInt() >= 33800:
             return Qgis.RasterInterfaceCapabilities(caps)
         else:
@@ -409,7 +440,8 @@ class SensorMatching(enum.Flag):
         :return:
         :rtype:
         """
-        assert isinstance(flags, SensorMatching)
+        if not isinstance(flags, SensorMatching):
+            raise TypeError(f'Expected flags to be SensorMatching, got {type(flags).__name__}')
         parts = []
         if bool(flags & SensorMatching.PX_DIMS):
             parts.append('Pixel Dims.')
@@ -425,7 +457,8 @@ class SensorMatching(enum.Flag):
 
         return ' + '.join(parts)
 
-        assert isinstance(flags, SensorMatching)
+        if not isinstance(flags, SensorMatching):
+            raise TypeError(f'Expected flags to be SensorMatching, got {type(flags).__name__}')
 
     @staticmethod
     def tooltip(flags) -> str:
@@ -436,7 +469,8 @@ class SensorMatching(enum.Flag):
         :return:
         :rtype:
         """
-        assert isinstance(flags, SensorMatching)
+        if not isinstance(flags, SensorMatching):
+            raise TypeError(f'Expected flags to be SensorMatching, got {type(flags).__name__}')
         parts = []
         if bool(flags & SensorMatching.PX_DIMS):
             parts.append(
@@ -458,25 +492,26 @@ rxSensorName = re.compile(r'(SATELLITEID|(sensor|product)[ _]?(type|name))', re.
 rxSensorNameHtml = re.compile(r'<li>(SATELLITEID|(sensor|product)[ _]?(type|name))=(?P<name>[^<]+)</li>', re.I)
 
 
-def sensorName(layer: Union[QgsRasterLayer, gdal.Dataset]) -> Optional[str]:
+def sensorName(layer: Union[QgsRasterLayer, gdal.Dataset], *,
+               metadata: Optional[Iterable[tuple[str, str]]] = None) -> Optional[str]:
     """
     Reads the sensor/product name. Returns None if a proper name cannot be extracted.
     :param layer: gdal.Dataset or QgsRasterLayer
     :return: str
     """
-    assert isinstance(layer, (QgsRasterLayer, gdal.Dataset))
+    if not isinstance(layer, (QgsRasterLayer, gdal.Dataset)):
+        raise TypeError(f'Expected layer to be QgsRasterLayer or gdal.Dataset, got {type(layer).__name__}')
     if isinstance(layer, gdal.Dataset):
 
-        domains = layer.GetMetadataDomainList()
-        domains = sorted(domains, key=lambda d: d in ['IMAGE_STRUCTURE', 'ENVI'], reverse=True)
-
-        for domain in domains:
-            for k, v in layer.GetMetadata_Dict(domain).items():
-                if rxSensorName.match(k):
-                    return v
+        if metadata is None:
+            metadata = datasetMetadata(layer)
+        for key, value in metadata:
+            if rxSensorName.match(key):
+                return value
 
     elif isinstance(layer, QgsRasterLayer):
-        assert layer.isValid()
+        if not layer.isValid():
+            raise ValueError('Invalid layer')
         html = layer.htmlMetadata()
         match = rxSensorNameHtml.search(html)
         if match:
@@ -511,5 +546,6 @@ def registerDataProvider():
     registry = QgsProviderRegistry.instance()
     success = registry.registerProvider(metadata)
     if not success:
-        s = ""
+        # s = ""
+        pass
     QgsMessageLog.logMessage('EOTSV SensorMockupDataProvider registered', level=Qgis.MessageLevel.Info)

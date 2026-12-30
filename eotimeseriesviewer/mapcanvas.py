@@ -31,26 +31,30 @@ from threading import Lock
 from typing import Dict, List, Optional, Union, Any
 
 import qgis.utils
-from qgis.PyQt.QtCore import pyqtSignal, QDateTime, QDir, QMimeData, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, \
-    QTime, QTimer
+from qgis.PyQt.QtCore import (pyqtSignal, QDateTime, QDir, QMimeData, QObject, QPoint, QPointF, QRect, QRectF,
+                              Qt, QTime, QTimer)
 from qgis.PyQt.QtGui import QColor, QFont, QIcon, QMouseEvent
 from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QMenu, QSizePolicy, QStyle, QStyleOptionProgressBar
 from qgis.core import Qgis, QgsContrastEnhancement, QgsCoordinateReferenceSystem, QgsDateTimeRange, \
-    QgsExpression, QgsLayerTreeGroup, QgsMapLayer, QgsMapSettings, \
+    QgsExpression, QgsLayerTreeGroup, QgsMapLayer, \
     QgsMapToPixel, QgsMimeDataUtils, QgsMultiBandColorRenderer, QgsPalettedRasterRenderer, QgsPointXY, QgsPolygon, \
     QgsProject, QgsRasterBandStats, QgsRasterDataProvider, QgsRasterLayer, QgsRasterLayerTemporalProperties, \
     QgsRasterRenderer, QgsRectangle, QgsRenderContext, QgsSingleBandGrayRenderer, QgsSingleBandPseudoColorRenderer, \
     QgsTextFormat, QgsTextRenderer, QgsUnitTypes, QgsVectorLayer, QgsWkbTypes
 from qgis.core import QgsApplication
-from qgis.gui import QgisInterface, QgsAdvancedDigitizingDockWidget, QgsFloatingWidget, QgsGeometryRubberBand, \
-    QgsMapCanvas, QgsMapCanvasItem, QgsMapTool, QgsMapToolCapture, QgsMapToolPan, QgsMapToolZoom, QgsUserInputWidget
+from qgis.gui import (
+    QgisInterface, QgsAdvancedDigitizingDockWidget, QgsFloatingWidget, QgsGeometryRubberBand,
+    QgsMapCanvas, QgsMapCanvasItem, QgsMapTool, QgsMapToolCapture, QgsMapToolPan, QgsMapToolZoom,
+    QgsUserInputWidget,
+    QgsMapMouseEvent
+)
+
 from .labeling.quicklabeling import addQuickLabelMenu
 from .mapvis.tasks import LoadMapCanvasLayers
 from .qgispluginsupport.qps.crosshair.crosshair import CrosshairDialog, CrosshairMapCanvasItem, CrosshairStyle
 from .qgispluginsupport.qps.layerproperties import showLayerPropertiesDialog
 from .qgispluginsupport.qps.maptools import CursorLocationMapTool, FullExtentMapTool, MapToolCenter, \
     PixelScaleExtentMapTool, QgsMapToolAddFeature, QgsMapToolSelect, QgsMapToolSelectionHandler
-from .qgispluginsupport.qps.qgisenums import QGIS_RASTERBANDSTATISTIC
 from .qgispluginsupport.qps.utils import filenameFromString, findParent, SpatialExtent, SpatialPoint
 from .sensors import has_sensor_id, sensorIDFromLayer, SensorMockupDataProvider, SensorInstrument
 from .settings.settings import EOTSVSettingsManager
@@ -81,7 +85,8 @@ class MapLoadingInfoItem(QgsMapCanvasItem):
     PROGRESS_TIMER.start(100)
 
     def __init__(self, mapCanvas):
-        assert isinstance(mapCanvas, QgsMapCanvas)
+        if not isinstance(mapCanvas, QgsMapCanvas):
+            raise TypeError(f'Expected mapCanvas to be QgsMapCanvas, got {type(mapCanvas).__name__}')
         super(MapLoadingInfoItem, self).__init__(mapCanvas)
         self.mCanvas = mapCanvas
         self.mProgressConnection = None
@@ -115,11 +120,11 @@ class MapLoadingInfoItem(QgsMapCanvasItem):
             if True:
                 options = QStyleOptionProgressBar()
                 options.rect = QRect(0, 0, painter.window().width(), 25)
-                options.textAlignment = Qt.AlignCenter
+                options.textAlignment = Qt.AlignmentFlag.AlignCenter
                 options.progress = 0
                 options.maximum = 0
                 options.minimum = 0
-                QApplication.style().drawControl(QStyle.CE_ProgressBar, options, painter)
+                QApplication.style().drawControl(QStyle.ControlElement.CE_ProgressBar, options, painter)
 
 
 class MapCanvasInfoItem(QgsMapCanvasItem):
@@ -128,14 +133,15 @@ class MapCanvasInfoItem(QgsMapCanvasItem):
     """
 
     def __init__(self, mapCanvas):
-        assert isinstance(mapCanvas, QgsMapCanvas)
+        if not isinstance(mapCanvas, QgsMapCanvas):
+            raise TypeError(f'Expected mapCanvas to be QgsMapCanvas, got {type(mapCanvas).__name__}')
         super(MapCanvasInfoItem, self).__init__(mapCanvas)
         self.mCanvas = mapCanvas
 
         self.mInfoText: Dict[Qt.Alignment, Optional[str]] = dict()
         self.mWrapChar = '\n'
         self.mTextFormat = QgsTextFormat()
-        self.mTextFormat.setSizeUnit(QgsUnitTypes.RenderPixels)
+        self.mTextFormat.setSizeUnit(QgsUnitTypes.RenderUnit.RenderPixels)
         self.mTextFormat.setFont(QFont('Helvetica', pointSize=10))
         self.mTextFormat.setColor(QColor('yellow'))
 
@@ -151,14 +157,16 @@ class MapCanvasInfoItem(QgsMapCanvasItem):
     def wrapChar(self) -> str:
         return self.mWrapChar
 
-    def setInfoText(self, text: Optional[Any], alignment: Qt.Alignment = Qt.AlignTop | Qt.AlignHCenter):
+    def setInfoText(self, text: Optional[Any],
+                    alignment: Qt.Alignment = Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter):
         if text in [None, '']:
             self.mInfoText[alignment] = None
         else:
             self.mInfoText[alignment] = str(text)
 
     def setTextFormat(self, fmt: QgsTextFormat):
-        assert isinstance(fmt, QgsTextFormat)
+        if not isinstance(fmt, QgsTextFormat):
+            raise TypeError(f'Expected fmt to be QgsTextFormat, got {type(fmt).__name__}')
         self.mTextFormat = fmt
         self.updateCanvas()
 
@@ -202,84 +210,83 @@ class MapCanvasInfoItem(QgsMapCanvasItem):
         # text = text.split('\\n')
         r = QgsTextRenderer()
 
-        painter.setBrush(Qt.NoBrush)
-        painter.setPen(Qt.NoPen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(Qt.PenStyle.NoPen)
 
-        context = QgsRenderContext()
-        context.setFlag(QgsRenderContext.Antialiasing, True)
+        context = QgsRenderContext.fromQPainter(painter)
+        context.setFlag(QgsRenderContext.Flag.Antialiasing, True)
 
         # taken from QGIS Repo src/core/qgspallabeling.cpp
         m2p = QgsMapToPixel(1, 0, 0, 0, 0, 0)
         context.setMapToPixel(m2p)
-        context.setScaleFactor(QgsApplication.desktop().logicalDpiX() / 25.4)
-        context.setPainter(painter)
 
         vp = QRectF(painter.viewport())
         # rect = self.mCanvas.extent().toRectF()
 
         textFormat = self.mTextFormat
-        assert isinstance(textFormat, QgsTextFormat)
-        th = r.textHeight(context, textFormat, text, QgsTextRenderer.Rect)
-        tw = r.textWidth(context, textFormat, text)
+        if not isinstance(textFormat, QgsTextFormat):
+            raise TypeError(f'Expected textFormat to be QgsTextFormat, got {type(textFormat).__name__}')
+        th = r.textHeight(context, textFormat, text, Qgis.TextLayoutMode.Rectangle)
+        # tw = r.textWidth(context, textFormat, text)
 
         # area to place the text inside
-        rect = QRectF()
+        # rect = QRectF()
         x = 0.5 * vp.width()
         y = 0.5 * vp.height()
-        hAlign = QgsTextRenderer.AlignCenter
+        hAlign = Qgis.TextHorizontalAlignment.Center
 
         # horizontal position
-        if bool(flags & Qt.AlignLeft):
+        if bool(flags & Qt.AlignmentFlag.AlignLeft):
             x = padding
-            hAlign = QgsTextRenderer.AlignLeft
+            hAlign = Qgis.TextHorizontalAlignment.Left
 
-        elif bool(flags & Qt.AlignHCenter):
+        elif bool(flags & Qt.AlignmentFlag.AlignHCenter):
             x = 0.5 * vp.width()
-            hAlign = QgsTextRenderer.AlignCenter
+            hAlign = Qgis.TextHorizontalAlignment.Center
 
-        elif bool(flags & Qt.AlignRight):
+        elif bool(flags & Qt.AlignmentFlag.AlignRight):
             x = vp.width() - padding
-            hAlign = QgsTextRenderer.AlignRight
+            hAlign = Qgis.TextHorizontalAlignment.Right
 
         # vertical position
-        if bool(flags & Qt.AlignTop):
+        if bool(flags & Qt.AlignmentFlag.AlignTop):
             y = padding + th - 0.5 * (th / nl)
 
-        elif bool(flags & Qt.AlignVCenter):
+        elif bool(flags & Qt.AlignmentFlag.AlignVCenter):
             y = 0.5 * (vp.height() + th)
 
-        elif bool(flags & Qt.AlignBottom):
+        elif bool(flags & Qt.AlignmentFlag.AlignBottom):
             y = vp.height() - padding  # - th
 
         poo = QPointF(x, y)
         r.drawText(poo, rotation, hAlign, text, context, textFormat)
 
     def setUpperLeft(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignTop | Qt.AlignLeft)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
 
     def setMiddleLeft(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignVCenter | Qt.AlignLeft)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
 
     def setLowerLeft(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignBottom | Qt.AlignLeft)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignLeft)
 
     def setUpperCenter(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignTop | Qt.AlignHCenter)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
 
     def setMiddleCenter(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignVCenter | Qt.AlignHCenter)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignHCenter)
 
     def setLowerCenter(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignBottom | Qt.AlignHCenter)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter)
 
     def setUpperRight(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignTop | Qt.AlignRight)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
 
     def setMiddleRight(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignVCenter | Qt.AlignRight)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight)
 
     def setLowerRight(self, expression: QgsExpression):
-        self.setInfoText(expression, Qt.AlignBottom | Qt.AlignRight)
+        self.setInfoText(expression, Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignRight)
 
     def clearInfoText(self):
         self.mInfoText.clear()
@@ -316,7 +323,7 @@ class MapCanvasMapTools(QObject):
         self.mtFullExtentMapTool = FullExtentMapTool(canvas)
         self.mtCursorLocation = CursorLocationMapTool(canvas, True)
 
-        self.mtAddFeature = QgsMapToolAddFeature(canvas, cadDock, mode=QgsMapToolCapture.CaptureNone)
+        self.mtAddFeature = QgsMapToolAddFeature(canvas, cadDock, mode=QgsMapToolCapture.CaptureMode.CaptureNone)
         self.mtSelectFeature = QgsMapToolSelect(canvas)
 
     def activate(self, mapToolKey, **kwds):
@@ -358,9 +365,11 @@ class MapCanvasMapTools(QObject):
             print('Unknown MapTool key: {}'.format(mapToolKey))
 
         # if undefined, set a current vector layer
-        if mapToolKey in [MapTools.SelectFeature, MapTools.SelectFeatureByPolygon, MapTools.SelectFeatureByRadius,
-                          MapTools.SelectFeatureByFreehand] \
-                and self.mCanvas.currentLayer() is None:
+        selection_tools = (
+            MapTools.SelectFeature, MapTools.SelectFeatureByPolygon,
+            MapTools.SelectFeatureByRadius, MapTools.SelectFeatureByFreehand,
+        )
+        if mapToolKey in selection_tools and self.mCanvas.currentLayer() is None:
             for vl in self.mCanvas.layers():
                 if isinstance(vl, QgsVectorLayer):
                     self.mCanvas.setCurrentLayer(vl)
@@ -376,7 +385,8 @@ def source_id(layer: QgsMapLayer) -> str:
     Returns the source string of a QgsMapLayer.
     If defined, the "eotsv/sourceid" value is returned from the custom properties.
     """
-    assert isinstance(layer, QgsMapLayer)
+    if not isinstance(layer, QgsMapLayer):
+        raise TypeError(f'Expected layer to be QgsMapLayer, got {type(layer).__name__}')
 
     sid = layer.customProperty(KEY_SOURCE_ID, defaultValue=None)
     if sid:
@@ -438,8 +448,8 @@ class MapCanvas(QgsMapCanvas):
         self.mUserInputWidget = QgsUserInputWidget(self)
         self.mUserInputWidget.setObjectName('UserInputDockWidget')
         self.mUserInputWidget.setAnchorWidget(self)
-        self.mUserInputWidget.setAnchorWidgetPoint(QgsFloatingWidget.TopRight)
-        self.mUserInputWidget.setAnchorPoint(QgsFloatingWidget.TopRight)
+        self.mUserInputWidget.setAnchorWidgetPoint(QgsFloatingWidget.AnchorPoint.TopRight)
+        self.mUserInputWidget.setAnchorPoint(QgsFloatingWidget.AnchorPoint.TopRight)
 
         # self.mProgressBar = QProgressBar()
         # self.mUserInputWidget.addUserInputWidget(self.mProgressBar)
@@ -451,15 +461,26 @@ class MapCanvas(QgsMapCanvas):
 
         self.mSourcesInLoading: Dict[str, datetime.datetime] = dict()
 
-        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         bg = EOTSVSettingsManager.settings().mapBackgroundColor
         self.setCanvasColor(bg)
-        self.setContextMenuPolicy(Qt.DefaultContextMenu)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.DefaultContextMenu)
 
+        self.mResizing = False
         self.extentsChanged.connect(self.onExtentsChanged)
 
+    def resizeEvent(self, event):
+        # A layout change adjusts each viewport independently. Broadcasting its
+        # fitted extent to the other canvases would compound aspect ratio changes.
+        self.mResizing = True
+        try:
+            super().resizeEvent(event)
+        finally:
+            self.mResizing = False
+
     def onExtentsChanged(self):
-        self.sigSpatialExtentChanged.emit(self.spatialExtent())
+        if not self.mResizing:
+            self.sigSpatialExtentChanged.emit(self.spatialExtent())
         # self.destinationCrsChanged.connect(lambda: self.sigDestinationCrsChanged.emit(self.crs()))
 
     def userInputWidget(self) -> QgsUserInputWidget:
@@ -511,7 +532,8 @@ class MapCanvas(QgsMapCanvas):
         """
         from eotimeseriesviewer.mapvisualization import MapView
 
-        assert isinstance(mapView, MapView)
+        if not isinstance(mapView, MapView):
+            raise TypeError(f'Expected mapView to be MapView, got {type(mapView).__name__}')
 
         self.mMapView = mapView
         self.mInfoItem.setTextFormat(mapView.mapTextFormat())
@@ -561,7 +583,7 @@ class MapCanvas(QgsMapCanvas):
 
         tsd = self.tsd()
         if isinstance(tsd, TimeSeriesDate):
-            varDate = tsd.dtg().date().toString(Qt.ISODate)
+            varDate = tsd.dtg().date().toString(Qt.DateFormat.ISODate)
             varDOY = tsd.doy()
             varSensor = tsd.sensor().name()
 
@@ -592,18 +614,10 @@ class MapCanvas(QgsMapCanvas):
         Sets the SpatialCenter
         :param center: SpatialPoint
         """
-        assert isinstance(center, SpatialPoint)
+        if not isinstance(center, SpatialPoint):
+            raise TypeError(f'Expected center to be SpatialPoint, got {type(center).__name__}')
         center = center.toCrs(self.crs())
         self.setCenter(center)
-
-    def setFixedSize(self, size: QSize):
-        """
-        Changes the map-canvas size
-        :param size: QSize
-        """
-        assert isinstance(size, QSize)
-        if self.size() != size:
-            super(MapCanvas, self).setFixedSize(size)
 
     def setCrs(self, crs: QgsCoordinateReferenceSystem):
         """
@@ -611,7 +625,8 @@ class MapCanvas(QgsMapCanvas):
         :param crs:
         :return:
         """
-        assert isinstance(crs, QgsCoordinateReferenceSystem)
+        if not isinstance(crs, QgsCoordinateReferenceSystem):
+            raise TypeError(f'Expected crs to be QgsCoordinateReferenceSystem, got {type(crs).__name__}')
         if self.crs() != crs:
             self.setDestinationCrs(crs)
 
@@ -627,8 +642,9 @@ class MapCanvas(QgsMapCanvas):
         Set the map layers and, if necessary, registers them in a QgsMapLayerStore
         :param mapLayers:
         """
-        for l in mapLayers:
-            assert not isinstance(l.dataProvider(), SensorMockupDataProvider)
+        for layer in mapLayers:
+            if isinstance(layer.dataProvider(), SensorMockupDataProvider):
+                raise ValueError('Canvas layers cannot use a mock sensor provider')
 
         self.project().addMapLayers(mapLayers)
         super(MapCanvas, self).setLayers(mapLayers)
@@ -722,26 +738,26 @@ class MapCanvas(QgsMapCanvas):
                     style = layerStyleString(legend_lyr)
 
                 # add new-loaded layers
-                for l in legend_layers_new.get(llid, []):
-                    l: QgsMapLayer
+                for new_layer in legend_layers_new.get(llid, []):
+                    new_layer: QgsMapLayer
 
                     # initialize layer style
-                    if isinstance(l, QgsRasterLayer) and style is None:
+                    if isinstance(new_layer, QgsRasterLayer) and style is None:
                         # optimize layer style
-                        self.stretchToExtent(layer=l)
-                        style = layerStyleString(l)
+                        self.stretchToExtent(layer=new_layer)
+                        style = layerStyleString(new_layer)
                         setLayerStyleString(legend_lyr, style)
                         legend_lyr.setCustomProperty(SensorInstrument.PROPERTY_KEY_STYLE_INITIALIZED, True)
                     if style:
-                        setLayerStyleString(l, style)
+                        setLayerStyleString(new_layer, style)
 
-                    l.styleChanged.connect(self.onSetMasterLayerStyle)
-                    l.setCustomProperty(KEY_SOURCE_ID, source_id(l))
-                    l.setCustomProperty(KEY_LEGEND_LAYER_ID, llid)
+                    new_layer.styleChanged.connect(self.onSetMasterLayerStyle)
+                    new_layer.setCustomProperty(KEY_SOURCE_ID, source_id(new_layer))
+                    new_layer.setCustomProperty(KEY_LEGEND_LAYER_ID, llid)
 
                     # add the legend layer style
 
-                    layers_new.append(l)
+                    layers_new.append(new_layer)
 
                 # add already loaded layers relating to this legend layer
                 layers_new.extend(legend_layers_old.get(llid, []))
@@ -775,7 +791,8 @@ class MapCanvas(QgsMapCanvas):
         #    return False
 
         self.mIsRefreshing = True
-        with Lock() as lock:
+        # with Lock() as lock:
+        with Lock():
             self.mMapRefreshBlock = True
             # with MapWidgetTimedRefreshBlocker(self) as blocker:
 
@@ -801,7 +818,8 @@ class MapCanvas(QgsMapCanvas):
 
             # update the list of sources that should be shown
             for legend_lyr in self.legendLayers():
-                assert isinstance(legend_lyr, QgsMapLayer)
+                if not isinstance(legend_lyr, QgsMapLayer):
+                    raise TypeError(f'Expected legend_lyr to be QgsMapLayer, got {type(legend_lyr).__name__}')
 
                 if lyr := canvas_layers_by_id.get(legend_lyr.id(), None):
                     canvas_layer_new.append(lyr)
@@ -815,7 +833,7 @@ class MapCanvas(QgsMapCanvas):
                         if sensor == dp.sensor():
                             # add time series sources related to the canvas TSD and as raster layers
                             # do this asynchronous, as it might take some time to initialize the source layers
-                            to_load = []
+                            # to_load = []
 
                             for tss in self.tsd():
                                 tss: TimeSeriesSource
@@ -854,7 +872,8 @@ class MapCanvas(QgsMapCanvas):
             try:
                 if self.layers() != canvas_layer_new:
                     self.setLayers(canvas_layer_new)
-            except Exception as ex:
+            # except Exception as ex:
+            except Exception:
                 s = ""
             # load missing source layers in another thread
             n1 = len(source_requests)
@@ -885,7 +904,8 @@ class MapCanvas(QgsMapCanvas):
         if lyr is None:
             lyr = self.sender()
 
-        assert isinstance(lyr, QgsRasterLayer)
+        if not isinstance(lyr, QgsRasterLayer):
+            raise TypeError(f'Expected lyr to be QgsRasterLayer, got {type(lyr).__name__}')
         sid = sensorIDFromLayer(lyr)
         if sid:
             masterLyr = self.mapView().sensorProxyLayer(sid)
@@ -902,14 +922,15 @@ class MapCanvas(QgsMapCanvas):
             self.mCrosshairItem.crosshairStyle.setShow(False)
             self.mCrosshairItem.update()
         else:
-            assert isinstance(crosshairStyle, CrosshairStyle)
+            if not isinstance(crosshairStyle, CrosshairStyle):
+                raise TypeError(f'Expected crosshairStyle to be CrosshairStyle, got {type(crosshairStyle).__name__}')
             self.mCrosshairItem.setCrosshairStyle(crosshairStyle)
 
-        if emitSignal:
-            s = ""
-            # self.sigCrosshairStyleChanged.emit(self.mCrosshairItem.crosshairStyle())
-        else:
-            s = ""
+        # if emitSignal:
+        #     s = ""
+        #     self.sigCrosshairStyleChanged.emit(self.mCrosshairItem.crosshairStyle())
+        # else:
+        #     s = ""
 
     def crosshairStyle(self) -> CrosshairStyle:
         """
@@ -928,10 +949,10 @@ class MapCanvas(QgsMapCanvas):
 
         point = spatialPoint.toCrs(self.mapSettings().destinationCrs())
         if self.mCrosshairItem.mPosition != point:
-            if self.mCrosshairItem.visibility() is False:
-                s = ""
-            else:
-                s = ""
+            # if self.mCrosshairItem.visibility() is False:
+            #     s = ""
+            # else:
+            #     s = ""
             self.mCrosshairItem.setPosition(point)
             self.sigCrosshairPositionChanged.emit(point)
 
@@ -957,7 +978,7 @@ class MapCanvas(QgsMapCanvas):
         """
         :return: [list-of-str]
         """
-        return [str(l.source()) for l in self.layers()]
+        return [str(layer.source()) for layer in self.layers()]
 
     def pixmap(self):
         """
@@ -966,20 +987,22 @@ class MapCanvas(QgsMapCanvas):
         """
         return self.grab()
 
-    def populateContextMenu(self, menu: QMenu, pos: QPoint):
+    def populateContextMenu(self, menu: QMenu, pos: Union[QgsMapMouseEvent, QPoint]):
         """
         Creates the MapCanvas context menu with options relevant for pixel position ``pos``.
-        :param pos: QPoint
+        :param pos: Map mouse event or canvas pixel position.
         :return: QMenu
         """
-        assert isinstance(menu, QMenu)
+        if not isinstance(menu, QMenu):
+            raise TypeError(f'Expected menu to be QMenu, got {type(menu).__name__}')
         menu.setToolTipsVisible(True)
 
-        mapSettings = self.mapSettings()
-        assert isinstance(mapSettings, QgsMapSettings)
-
-        pointGeo = mapSettings.mapToPixel().toMapCoordinates(pos.x(), pos.y())
-        assert isinstance(pointGeo, QgsPointXY)
+        if isinstance(pos, QgsMapMouseEvent):
+            pointGeo = pos.mapPoint()
+        else:
+            pointGeo = self.mapSettings().mapToPixel().toMapCoordinates(pos.x(), pos.y())
+        if not isinstance(pointGeo, QgsPointXY):
+            raise TypeError(f'Expected pointGeo to be QgsPointXY, got {type(pointGeo).__name__}')
 
         tsd = self.tsd()
 
@@ -994,7 +1017,7 @@ class MapCanvas(QgsMapCanvas):
         viewPortMapLayers = [lyr for lyr in self.layers() if isinstance(lyr, QgsMapLayer)]
 
         viewPortRasterLayers = [lyr for lyr in viewPortMapLayers if isinstance(lyr, QgsRasterLayer)
-                                and SpatialExtent.fromLayer(lyr).toCrs(self.crs()).contains(pointGeo)]
+                                if SpatialExtent.fromLayer(lyr).toCrs(self.crs()).contains(pointGeo)]
         viewPortSensorLayers = [lyr for lyr in viewPortRasterLayers if has_sensor_id(lyr)]
         viewPortVectorLayers = [lyr for lyr in viewPortMapLayers if isinstance(lyr, QgsVectorLayer)]
 
@@ -1155,7 +1178,8 @@ class MapCanvas(QgsMapCanvas):
             action.setToolTip('Sends {} source URI(s) to the clipboard.'.format(len(tsd)))
 
             extent = self.extent()
-            assert isinstance(extent, QgsRectangle)
+            if not isinstance(extent, QgsRectangle):
+                raise TypeError(f'Expected extent to be QgsRectangle, got {type(extent).__name__}')
             action = m.addAction('Extent')
             action.triggered.connect(lambda _, _extent=extent: QApplication.clipboard().setText(_extent.toString()))
             action.setToolTip('Sends the map extent to the clipboard.')
@@ -1217,11 +1241,11 @@ class MapCanvas(QgsMapCanvas):
 
             ts = eotsv.timeSeries()
 
-            mv = self.mapView()
-            if mv:
-                n_max = len(mv.mapCanvases())
-            else:
-                n_max = 5
+            # mv = self.mapView()
+            # if mv:
+            #     n_max = len(mv.mapCanvases())
+            # else:
+            #     n_max = 5
             action = menu.addAction('Update source visibility')
             action.setToolTip(
                 'Hides all observations that do not have valid pixels for the currently displayed map extent.'
@@ -1256,7 +1280,7 @@ class MapCanvas(QgsMapCanvas):
             if has_sensor_id(lyr):
                 lyr2 = lyr.clone()
                 tprop: QgsRasterLayerTemporalProperties = lyr2.temporalProperties()
-                tprop.setMode(QgsRasterLayerTemporalProperties.ModeFixedTemporalRange)
+                tprop.setMode(QgsRasterLayerTemporalProperties.TemporalMode.ModeFixedTemporalRange)
                 tprop.setIsActive(True)
                 dtg = self.tsd().dtg()
                 dt1 = QDateTime(dtg.date(), QTime(0, 0))
@@ -1282,57 +1306,59 @@ class MapCanvas(QgsMapCanvas):
 
     def mousePressEvent(self, event: QMouseEvent):
         self.setProperty(KEY_LAST_CLICKED, time.time())
-        bLeft: bool = event.button() == Qt.LeftButton
-        bRight: bool = event.button() == Qt.RightButton
+        # Activate this view before map tools request the current canvas.
+        self.sigCanvasClicked.emit(event)
+        bLeft: bool = event.button() == Qt.MouseButton.LeftButton
+        bRight: bool = event.button() == Qt.MouseButton.RightButton
 
         modifiers = QApplication.keyboardModifiers()
+        ctrl_pressed = bool(modifiers & Qt.KeyboardModifier.ControlModifier)
         mt: QgsMapTool = self.mapTool()
 
         if Qgis.QGIS_VERSION >= '3.16':
             super(MapCanvas, self).mousePressEvent(event)
-            if bRight and \
-                    isinstance(mt, (QgsMapToolAddFeature,)) \
-                    and not bool(mt.flags() & QgsMapTool.ShowContextMenu) \
-                    and bool(modifiers & Qt.ControlModifier):
+            if bRight and ctrl_pressed and isinstance(mt, QgsMapToolAddFeature) and not (
+                    mt.flags() & QgsMapTool.Flag.ShowContextMenu):
                 menu = QMenu()
                 # mt.populateContextMenu(menu)
                 self.populateContextMenu(menu, event.pos())
                 menu.setToolTipsVisible(True)
-                menu.exec_(event.globalPos())
+                menu.exec(event.globalPos())
         else:
             if bRight:
                 if isinstance(mt, QgsMapTool):
-                    if bool(mt.flags() & QgsMapTool.ShowContextMenu) or bool(modifiers & Qt.ControlModifier):
+                    if ctrl_pressed or mt.flags() & QgsMapTool.Flag.ShowContextMenu:
                         menu = QMenu()
                         menu.setToolTipsVisible(True)
                         mt.populateContextMenu(menu)
                         self.populateContextMenu(menu, event.pos())
-                        menu.exec_(event.globalPos())
+                        menu.exec(event.globalPos())
                         return
 
             super().mousePressEvent(event)
 
         if bLeft and not isinstance(mt, (QgsMapToolAddFeature,)):
             ms = self.mapSettings()
-            pointXY = ms.mapToPixel().toMapCoordinates(event.x(), event.y())
+            pos = event.pos()
+            pointXY = ms.mapToPixel().toMapCoordinates(pos.x(), pos.y())
             spatialPoint = SpatialPoint(ms.destinationCrs(), pointXY)
             self.setCrosshairPosition(spatialPoint)
-        self.sigCanvasClicked.emit(event)
 
     def addLayers2QGIS(self, mapLayers):
         import qgis.utils
         iface = qgis.utils.iface
         if isinstance(iface, QgisInterface):
             grpNode = iface.layerTreeView().currentGroupNode()
-            assert isinstance(grpNode, QgsLayerTreeGroup)
-            for l in mapLayers:
-                if isinstance(l, QgsRasterLayer):
-                    lqgis = iface.addRasterLayer(l.source(), l.name())
-                    lqgis.setRenderer(l.renderer().clone())
+            if not isinstance(grpNode, QgsLayerTreeGroup):
+                raise TypeError(f'Expected grpNode to be QgsLayerTreeGroup, got {type(grpNode).__name__}')
+            for layer in mapLayers:
+                if isinstance(layer, QgsRasterLayer):
+                    lqgis = iface.addRasterLayer(layer.source(), layer.name())
+                    lqgis.setRenderer(layer.renderer().clone())
 
-                if isinstance(l, QgsVectorLayer):
-                    lqgis = iface.addVectorLayer(l.source(), l.name(), 'ogr')
-                    lqgis.setRenderer(l.renderer().clone())
+                if isinstance(layer, QgsVectorLayer):
+                    lqgis = iface.addVectorLayer(layer.source(), layer.name(), 'ogr')
+                    lqgis.setRenderer(layer.renderer().clone())
 
     def stretchToCurrentExtent(self,
                                stretchType='linear_minmax',
@@ -1381,13 +1407,14 @@ class MapCanvas(QgsMapCanvas):
         if not isinstance(extent, SpatialExtent):
             return False
 
-        assert isinstance(dp, QgsRasterDataProvider)
+        if not isinstance(dp, QgsRasterDataProvider):
+            raise TypeError(f'Expected dp to be QgsRasterDataProvider, got {type(dp).__name__}')
 
         def getCE(band) -> Optional[QgsContrastEnhancement]:
 
             with warnings.catch_warnings():
                 warnings.filterwarnings('ignore', category=DeprecationWarning)
-                stats: QgsRasterBandStats = dp.bandStatistics(band, QGIS_RASTERBANDSTATISTIC.All, extent, 256)
+                stats: QgsRasterBandStats = dp.bandStatistics(band, Qgis.RasterBandStatistic.All, extent, 256)
 
             if math.nan in [stats.minimumValue, stats.maximumValue]:
                 return None
@@ -1395,16 +1422,19 @@ class MapCanvas(QgsMapCanvas):
             ce = QgsContrastEnhancement(dp.dataType(band))
             d = (stats.maximumValue - stats.minimumValue)
             if stretchType == 'linear_minmax':
-                ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.StretchToMinimumMaximum)
+                ce.setContrastEnhancementAlgorithm(
+                    QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
                 ce.setMinimumValue(stats.minimumValue + d * stretchArgs.get('p', 0))
                 ce.setMaximumValue(stats.maximumValue - d * stretchArgs.get('p', 0))
             elif stretchType == 'gaussian':
-                ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.StretchToMinimumMaximum)
+                ce.setContrastEnhancementAlgorithm(
+                    QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
                 ce.setMinimumValue(stats.mean - stats.stdDev * stretchArgs.get('n', 3))
                 ce.setMaximumValue(stats.mean + stats.stdDev * stretchArgs.get('n', 3))
             else:
                 # stretchType == 'linear_minmax':
-                ce.setContrastEnhancementAlgorithm(QgsContrastEnhancement.StretchToMinimumMaximum)
+                ce.setContrastEnhancementAlgorithm(
+                    QgsContrastEnhancement.ContrastEnhancementAlgorithm.StretchToMinimumMaximum)
                 ce.setMinimumValue(stats.minimumValue)
                 ce.setMaximumValue(stats.maximumValue)
 
@@ -1443,8 +1473,6 @@ class MapCanvas(QgsMapCanvas):
             newRenderer = r.clone()
 
         if isinstance(newRenderer, QgsRasterRenderer):
-            sender = self.sender()
-            # print(f'{sender} Stretch {layer} {layer.isValid()} {stretchType}')
             newRenderer.setInput(layer.dataProvider())
             layer.setRenderer(newRenderer)
             layer.triggerRepaint()
@@ -1478,12 +1506,13 @@ class MapCanvas(QgsMapCanvas):
         Sets the SpatialExtent to be shown. Keeps the CRS.
         :param spatialExtent: SpatialExtent
         """
-        assert isinstance(spatialExtent, SpatialExtent)
+        if not isinstance(spatialExtent, SpatialExtent):
+            raise TypeError(f'Expected spatialExtent to be SpatialExtent, got {type(spatialExtent).__name__}')
 
         se = spatialExtent.toCrs(self.crs())
         if isinstance(se, SpatialExtent) and self.spatialExtent() != se:
             self.setExtent(se)
-            s = ""
+            # s = ""
 
     def spatialExtent(self) -> SpatialExtent:
         """
@@ -1518,18 +1547,21 @@ class MapCanvas(QgsMapCanvas):
 class CanvasBoundingBoxItem(QgsGeometryRubberBand):
 
     def __init__(self, mapCanvas):
-        assert isinstance(mapCanvas, QgsMapCanvas)
+        if not isinstance(mapCanvas, QgsMapCanvas):
+            raise TypeError(f'Expected mapCanvas to be QgsMapCanvas, got {type(mapCanvas).__name__}')
         super(CanvasBoundingBoxItem, self).__init__(mapCanvas)
 
         self.canvas = mapCanvas
         self.mCanvasExtents = dict()
         self.mShow = True
         self.mShowTitles = True
-        self.setIconType(QgsGeometryRubberBand.ICON_NONE)
+        self.setIconType(QgsGeometryRubberBand.IconType.ICON_NONE)
 
     def connectCanvas(self, canvas):
-        assert isinstance(canvas, QgsMapCanvas)
-        assert canvas != self.canvas
+        if not isinstance(canvas, QgsMapCanvas):
+            raise TypeError(f'Expected canvas to be QgsMapCanvas, got {type(canvas).__name__}')
+        if canvas == self.canvas:
+            raise ValueError('Expected a different canvas')
         if canvas not in self.mCanvasExtents.keys():
             self.mCanvasExtents[canvas] = None
             canvas.extentsChanged.connect(lambda: self.onExtentsChanged(canvas))
@@ -1540,13 +1572,15 @@ class CanvasBoundingBoxItem(QgsGeometryRubberBand):
         self.mCanvasExtents.pop(canvas)
 
     def onExtentsChanged(self, canvas):
-        assert isinstance(canvas, QgsMapCanvas)
+        if not isinstance(canvas, QgsMapCanvas):
+            raise TypeError(f'Expected canvas to be QgsMapCanvas, got {type(canvas).__name__}')
 
         ext = SpatialExtent.fromMapCanvas(canvas)
         ext = ext.toCrs(self.canvas.mapSettings().destinationCrs())
 
         geom = QgsPolygon()
-        assert geom.fromWkt(ext.asWktPolygon())
+        if not geom.fromWkt(ext.asWktPolygon()):
+            raise RuntimeError('Failed to create extent geometry')
 
         self.mCanvasExtents[canvas] = (ext, geom)
         self.refreshExtents()
@@ -1563,7 +1597,7 @@ class CanvasBoundingBoxItem(QgsGeometryRubberBand):
         super(CanvasBoundingBoxItem, self).paint(painter)
 
         if self.mShowTitles and self.mShow:
-            painter.setPen(Qt.blue)
+            painter.setPen(Qt.GlobalColor.blue)
             painter.setFont(QFont("Arial", 30))
 
             for canvas, t in self.mCanvasExtents.items():
@@ -1574,9 +1608,11 @@ class CanvasBoundingBoxItem(QgsGeometryRubberBand):
                 painter.drawText(ULpx, txt)
 
     def setShow(self, b):
-        assert isinstance(b, bool)
+        if not isinstance(b, bool):
+            raise TypeError(f'Expected b to be bool, got {type(b).__name__}')
         self.mShow = b
 
     def setShowTitles(self, b):
-        assert isinstance(b, bool)
+        if not isinstance(b, bool):
+            raise TypeError(f'Expected b to be bool, got {type(b).__name__}')
         self.mShowTitles = b

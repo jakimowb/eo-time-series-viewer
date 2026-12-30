@@ -20,14 +20,15 @@
 """
 from typing import Optional
 
+from qgis.PyQt.QtCore import QAbstractListModel, QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
+from qgis.PyQt.QtWidgets import QHeaderView
+from qgis.gui import QgsDockWidget
+
 from eotimeseriesviewer import DIR_UI
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
 from eotimeseriesviewer.sensors import SensorInstrument
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
-from qgis.PyQt.QtCore import QAbstractListModel, QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
-from qgis.PyQt.QtWidgets import QHeaderView
-from qgis.gui import QgsDockWidget
 
 
 class SensorDockUI(QgsDockWidget):
@@ -40,12 +41,13 @@ class SensorDockUI(QgsDockWidget):
         self.mSortedModel: QSortFilterProxyModel = QSortFilterProxyModel()
 
     def setTimeSeries(self, timeSeries):
-        assert isinstance(timeSeries, TimeSeries)
+        if not isinstance(timeSeries, TimeSeries):
+            raise TypeError(f'Expected timeSeries to be TimeSeries, got {type(timeSeries).__name__}')
         self.TS = timeSeries
         self.mSensorModel = SensorTableModel(self.TS)
         self.mSortedModel.setSourceModel(self.mSensorModel)
         self.sensorView.setModel(self.mSortedModel)
-        self.sensorView.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.sensorView.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
 
 
 class SensorTableModel(QAbstractTableModel):
@@ -59,7 +61,8 @@ class SensorTableModel(QAbstractTableModel):
     def __init__(self, timeSeries: TimeSeries, parent=None, *args):
 
         super(SensorTableModel, self).__init__()
-        assert isinstance(timeSeries, TimeSeries)
+        if not isinstance(timeSeries, TimeSeries):
+            raise TypeError(f'Expected timeSeries to be TimeSeries, got {type(timeSeries).__name__}')
 
         # define column names
         self.mColumNames = {
@@ -77,9 +80,20 @@ class SensorTableModel(QAbstractTableModel):
         self.TS.sigSensorRemoved.connect(self.removeSensor)
         self.TS.sigTimeSeriesDatesAdded.connect(self.onTimeSeriesSourceChanges)
         self.TS.sigTimeSeriesDatesRemoved.connect(self.onTimeSeriesSourceChanges)
+        self.TS.dataChanged.connect(self.onDateDataChanged)
         self.mSensors = []
         for s in self.TS.sensors():
             self.addSensor(s)
+
+    def onDateDataChanged(self, first: QModelIndex, last: QModelIndex, roles: list):
+        # Source edits also notify their parent date. Ignore child rows and map highlighting.
+        if first.parent().isValid() or (roles and Qt.ItemDataRole.CheckStateRole not in roles):
+            return
+        if first.row() == last.row() and first.isValid():
+            self.updateSensor(first.internalPointer().sensor())
+        elif self.mSensors:
+            self.dataChanged.emit(self.index(0, self.cName), self.index(len(self.mSensors) - 1, self.cName),
+                                  [Qt.ItemDataRole.CheckStateRole])
 
     def onTimeSeriesSourceChanges(self, timeSeriesDates: list):
         """
@@ -88,7 +102,8 @@ class SensorTableModel(QAbstractTableModel):
         """
         sensors = set()
         for tsd in timeSeriesDates:
-            assert isinstance(tsd, TimeSeriesDate)
+            if not isinstance(tsd, TimeSeriesDate):
+                raise TypeError(f'Expected tsd to be TimeSeriesDate, got {type(tsd).__name__}')
             sensors.add(tsd.sensor())
 
         for sensor in sensors:
@@ -99,7 +114,10 @@ class SensorTableModel(QAbstractTableModel):
         Adds a sensor
         :param sensor: SensorInstrument
         """
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
+        if sensor in self.mSensors:
+            return
         i = self.rowCount()
         self.beginInsertRows(QModelIndex(), i, i)
         self.mSensors.append(sensor)
@@ -107,10 +125,11 @@ class SensorTableModel(QAbstractTableModel):
         self.endInsertRows()
 
     def updateSensor(self, sensor: SensorInstrument):
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         if sensor in self.mSensors:
             tl = self.getIndexFromSensor(sensor)
-            br = self.createIndex(tl.row(), self.columnCount() - 1)
+            br = self.index(tl.row(), self.columnCount() - 1)
             self.dataChanged.emit(tl, br)
 
     def removeSensor(self, sensor: SensorInstrument):
@@ -118,7 +137,8 @@ class SensorTableModel(QAbstractTableModel):
         Removes a SensorInstrument
         :param sensor: SensorInstrument
         """
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         if sensor in self.mSensors:
             i = self.mSensors.index(sensor)
             self.beginRemoveRows(QModelIndex(), i, i)
@@ -136,7 +156,7 @@ class SensorTableModel(QAbstractTableModel):
         self.endRemoveRows()
 
     def getIndexFromSensor(self, sensor) -> QModelIndex:
-        return self.createIndex(self.mSensors.index(sensor), 0)
+        return self.index(self.mSensors.index(sensor), self.cName)
 
     def getSensorFromIndex(self, index) -> Optional[SensorInstrument]:
         if index.isValid():
@@ -146,7 +166,7 @@ class SensorTableModel(QAbstractTableModel):
     def columnCount(self, parent=QModelIndex()):
         return len(self.mColumNames)
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role is None or not index.isValid():
             return None
 
@@ -154,9 +174,10 @@ class SensorTableModel(QAbstractTableModel):
         c = index.column()
 
         sensor = self.getSensorFromIndex(index)
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
 
-        if role in [Qt.DisplayRole, Qt.EditRole]:
+        if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole]:
 
             if c == self.cName:
                 value = sensor.name()
@@ -167,7 +188,8 @@ class SensorTableModel(QAbstractTableModel):
             elif c == self.cImages:
                 n = 0
                 for tsd in self.TS.tsds(sensor=sensor):
-                    assert isinstance(tsd, TimeSeriesDate)
+                    if not isinstance(tsd, TimeSeriesDate):
+                        raise TypeError(f'Expected tsd to be TimeSeriesDate, got {type(tsd).__name__}')
                     n += len(tsd.sources())
                 value = n
 
@@ -185,25 +207,45 @@ class SensorTableModel(QAbstractTableModel):
                     if sensor.wlu is not None:
                         value += '[{}]'.format(sensor.wlu)
 
-        elif role == Qt.CheckStateRole:
-            if c == self.cName:
-                value = None
+        elif role == Qt.ItemDataRole.CheckStateRole and c == self.cName:
+            visible = (source.isVisible() for date in self.TS.tsds(sensor=sensor) for source in date)
+            first = next(visible, None)
+            if first is None:
+                return None
+            if any(state != first for state in visible):
+                return Qt.CheckState.PartiallyChecked
+            return Qt.CheckState.Checked if first else Qt.CheckState.Unchecked
 
-        elif role == Qt.UserRole:
+        elif role == Qt.ItemDataRole.ToolTipRole and c == self.cName:
+            return self.tr('Show or hide all dates for this sensor. Double-click the name to rename it.')
+
+        elif role == Qt.ItemDataRole.UserRole:
             value = sensor
 
         return value
 
     def setData(self, index, value, role=None):
         if role is None or not index.isValid():
-            return None
+            return False
 
         c = index.column()
 
         sensor = self.getSensorFromIndex(index)
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
+        if role == Qt.ItemDataRole.CheckStateRole and c == self.cName:
+            try:
+                state = Qt.CheckState(value)
+            except (TypeError, ValueError):
+                return False
+            dates = self.TS.tsds(sensor=sensor)
+            if state == Qt.CheckState.PartiallyChecked or not dates:
+                return False
+            self.TS.setSourceVisibility(dates, state == Qt.CheckState.Checked)
+            return True
+
         b = False
-        if role == Qt.EditRole and c == self.cName:
+        if role == Qt.ItemDataRole.EditRole and c == self.cName:
             if len(value) == 0:  # do not accept empty strings
                 b = False
             else:
@@ -219,9 +261,9 @@ class SensorTableModel(QAbstractTableModel):
 
     def flags(self, index):
         if index.isValid():
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             if index.column() in [self.cName]:  # allow check state
-                flags = flags | Qt.ItemIsUserCheckable | Qt.ItemIsEditable
+                flags = flags | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEditable
             return flags
             # return item.qt_flags(index.column())
         return None
@@ -229,9 +271,9 @@ class SensorTableModel(QAbstractTableModel):
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.mColumNames[col]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col + 1
         return None
 
@@ -241,19 +283,21 @@ class SensorListModel(QAbstractListModel):
     def __init__(self, timeSeries: TimeSeries, parent=None, *args):
 
         super(SensorListModel, self).__init__()
-        assert isinstance(timeSeries, TimeSeries)
+        if not isinstance(timeSeries, TimeSeries):
+            raise TypeError(f'Expected timeSeries to be TimeSeries, got {type(timeSeries).__name__}')
         self.TS = timeSeries
         self.TS.sigSensorAdded.connect(self.insertSensor)
         self.TS.sigSensorRemoved.connect(self.removeSensor)
 
         self.mSensors = []
         self.sortColumnIndex = 0
-        self.sortOrder = Qt.AscendingOrder
+        self.sortOrder = Qt.SortOrder.AscendingOrder
         for s in self.TS.sensors():
             self.insertSensor(s)
 
     def insertSensor(self, sensor, i=None):
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         if i is None:
             i = len(self.mSensors)
             self.beginInsertRows(QModelIndex(), i, i)
@@ -261,7 +305,8 @@ class SensorListModel(QAbstractListModel):
             self.endInsertRows()
 
     def removeSensor(self, sensor):
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         if sensor in self.mSensors:
             i = self.mSensors.index(sensor)
             self.beginRemoveRows(QModelIndex(), i, i)
@@ -273,7 +318,7 @@ class SensorListModel(QAbstractListModel):
             return
 
         self.layoutAboutToBeChanged.emit()
-        r = order != Qt.AscendingOrder
+        r = order != Qt.SortOrder.AscendingOrder
         self.mSensors.sort(key=lambda s: s.name(), reverse=r)
         self.layoutChanged.emit()
 
@@ -288,32 +333,35 @@ class SensorListModel(QAbstractListModel):
         self.endRemoveRows()
 
     def sensor2idx(self, sensor):
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
         return self.createIndex(self.mSensors.index(sensor), 0)
 
     def idx2sensor(self, index):
-        assert isinstance(index, QModelIndex)
+        if not isinstance(index, QModelIndex):
+            raise TypeError(f'Expected index to be QModelIndex, got {type(index).__name__}')
         if index.isValid():
             return self.mSensors[index.row()]
         return None
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role is None or not index.isValid():
             return None
 
         value = None
         sensor = self.idx2sensor(index)
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
 
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             value = sensor.name()
-        elif role == Qt.UserRole:
+        elif role == Qt.ItemDataRole.UserRole:
             value = sensor
         return value
 
     def flags(self, index):
         if index.isValid():
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             return flags
             # return item.qt_flags(index.column())
         return None
@@ -321,8 +369,8 @@ class SensorListModel(QAbstractListModel):
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.columnames[col]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col
         return None

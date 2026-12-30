@@ -20,17 +20,20 @@ import os.path
 import random
 import unittest
 from typing import List, Optional
+from unittest.mock import patch
+
+from qgis.PyQt.QtCore import QSize
+from qgis.PyQt.QtWidgets import QMessageBox
+from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsProject, QgsVectorLayer
+from qgis.gui import QgsMapCanvas
 
 from eotimeseriesviewer import initAll
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.mapvisualization import MapView, MapWidget
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialExtent
-from eotimeseriesviewer.tests import EOTSVTestCase, start_app
+from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate, TimeSeriesSource
 from example import examplePoints
-from qgis.PyQt.QtCore import QSize
-from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsProject, QgsVectorLayer
-from qgis.gui import QgsMapCanvas
 
 start_app()
 initAll()
@@ -115,6 +118,77 @@ class TestProjectIO(EOTSVTestCase):
             self.assertEqual(a, b,
                              msg=f'{prefix}:\n\tUnequal elements: {a} vs. {b}'.strip())
 
+    def test_restore_viewer_settings(self):
+        project = QgsProject()
+        directory = self.createTestOutputDirectory()
+        with patch.object(QgsProject, 'instance', return_value=project):
+            viewer = EOTimeSeriesViewer()
+            try:
+                widget = viewer.mapWidget()
+                viewer.createMapView('True color')
+                viewer.addTimeSeriesImages(sorted(TestObjects.exampleImagePaths())[:3], loadAsync=False)
+                viewer.createMapView('Infrared')
+                widget.setMapsPerMapView(2, 1)
+                widget.setMapSize(QSize(160, 120))
+                widget.setMapViewTitlesVisible(False)
+                viewer.setCurrentDate(viewer.timeSeries()[1])
+                viewer.timeSeries()[2][0].setIsVisible(False)
+                viewer.temporalProfileDock().hide()
+                expected_date = widget.currentDate().dtg()
+                expected_series = viewer.timeSeries().asMap()
+
+                for extension in ('qgs', 'qgz'):
+                    path = (directory / f'viewer.{extension}').as_posix()
+                    self.assertTrue(project.write(path), project.error())
+
+                    for method in ('reloadProject', 'onReadProject'):
+                        with self.subTest(extension=extension, method=method):
+                            viewer.setCurrentDate(viewer.timeSeries()[0])
+                            viewer.clearTimeSeries()
+                            widget.removeAllMapViews()
+                            widget.setMapsPerMapView(1, 1)
+                            widget.setMapSize(QSize(200, 200), auto=True)
+                            widget.setMapViewTitlesVisible(True)
+                            viewer.temporalProfileDock().show()
+
+                            with patch.object(QMessageBox, 'question', return_value=QMessageBox.StandardButton.Yes):
+                                if method == 'reloadProject':
+                                    viewer.reloadProject()
+                                else:
+                                    # QgsProject.readProject delivers the saved DOM to onReadProject.
+                                    self.assertTrue(project.read(path), project.error())
+
+                            self.assertEqual(viewer.timeSeries().asMap(), expected_series)
+                            self.assertEqual(widget.currentDate().dtg(), expected_date)
+                            self.assertEqual([v.title() for v in viewer.mapViews()], ['True color', 'Infrared'])
+                            self.assertEqual(widget.mapsPerMapView(), (2, 1))
+                            self.assertFalse(widget.autoMapSize())
+                            self.assertEqual(widget.mapSize(), QSize(160, 120))
+                            self.assertFalse(widget.mapViewTitlesVisible())
+                            self.assertTrue(viewer.temporalProfileDock().isHidden())
+            finally:
+                viewer.close()
+
+    def test_project_connections(self):
+        viewer = EOTimeSeriesViewer()
+        project = QgsProject.instance()
+        signals = (project.layersWillBeRemoved, project.writeProject, project.readProject)
+
+        def receiver_counts():
+            return [project.receivers(signal) for signal in signals]
+
+        try:
+            connected = receiver_counts()
+            viewer.disconnectProject()
+            viewer.disconnectProject()
+            self.assertEqual(receiver_counts(), [count - 1 for count in connected])
+
+            viewer.connectProject()
+            viewer.connectProject()
+            self.assertEqual(receiver_counts(), connected)
+        finally:
+            viewer.close()
+
     # @unittest.skipIf(True, 'TEST')
     def test_force(self):
 
@@ -151,12 +225,12 @@ class TestProjectIO(EOTSVTestCase):
         # reds0a = TSV.mapWidget()._allReds()
 
         TSV.createMapView('True Color')
-        reds0b = TSV.mapWidget()._allReds()
-        assert len(QgsProject.instance().mapLayers()) == 0
+        # reds0b = TSV.mapWidget()._allReds()
+        self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
         TSV.loadExampleTimeSeries(loadAsync=False)
-        reds0c = TSV.mapWidget()._allReds()
+        # reds0c = TSV.mapWidget()._allReds()
 
-        assert len(QgsProject.instance().mapLayers()) == 0
+        self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
         self.taskManagerProcessEvents()
         if len(TSV.timeSeries()) > 0:
             tsd = TSV.timeSeries()[-1]
@@ -166,7 +240,7 @@ class TestProjectIO(EOTSVTestCase):
         lyr.setName('MyTestLayer')
         TSV.mapViews()[0].setName('True Color')
         TSV.addMapLayers([lyr])
-        assert len(QgsProject.instance().mapLayers()) == 0
+        self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
         TSV.createMapView('My 2nd View')
         TSV.applyAllVisualChanges()
 
@@ -216,9 +290,9 @@ class TestProjectIO(EOTSVTestCase):
         settings2 = TSV.asMap()
 
         excluded_prefixes = [
-            '["MapWidget"]["map_views"][0]["sensor_styles"]["{"nb": 5, "px_size_x": 5.0, "px_size_y": 5.0, "dt": 2, "wl": null, "wlu": null, "name": null}"]',
-            '["MapWidget"]["map_views"][1]["sensor_styles"]["{"nb": 5, "px_size_x": 5.0, "px_size_y": 5.0, "dt": 2, "wl": null, "wlu": null, "name": null}"]',
-            '["MapWidget"]["map_views"][2]["sensor_styles"]["{"nb": 5, "px_size_x": 5.0, "px_size_y": 5.0, "dt": 2, "wl": null, "wlu": null, "name": null}"]',
+            f'["MapWidget"]["map_views"][{i}]["sensor_styles"]'
+            '["{"nb": 5, "px_size_x": 5.0, "px_size_y": 5.0, "dt": 2, "wl": null, "wlu": null, "name": null}"]'
+            for i in range(3)
         ]
         if os.name != 'nt':
             excluded_prefixes.append('["MainWindow"]["geometry"]')
@@ -249,7 +323,7 @@ class TestProjectIO(EOTSVTestCase):
         QgsApplication.processEvents()
         new_tss_visibility = dict()
         for tss in TSV.timeSeries().sources():
-            tss.setIsVisible(random.choice([True, False]))
+            tss.setIsVisible(random.choice([True, False]))  # nosec B311 # Test data, no security impact
             new_tss_visibility[tss.source()] = tss.isVisible()
 
         TSV.mapWidget().setMapsPerMapView(*new_maps_per_view)
@@ -297,8 +371,8 @@ class TestProjectIO(EOTSVTestCase):
         self.showGui([TSV.ui])  #
 
         TSV.close()
-        assert len(QgsProject.instance().mapLayers()) == 0
-        assert len(TSV.project().mapLayers()) == 0
+        self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
+        self.assertEqual(len(TSV.project().mapLayers()), 0)
         QgsProject.instance().removeAllMapLayers()
 
         # QgsApplication.processEvents()

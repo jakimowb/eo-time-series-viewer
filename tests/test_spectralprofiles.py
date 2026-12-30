@@ -1,3 +1,4 @@
+from eotimeseriesviewer import initAll
 from eotimeseriesviewer.dateparser import DateTimePrecision
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.mapcanvas import MapCanvas
@@ -7,6 +8,7 @@ from eotimeseriesviewer.tests import EOTSVTestCase, start_app
 from qgis.core import QgsProject
 
 start_app()
+initAll()
 
 
 class TestSpectralProfiles(EOTSVTestCase):

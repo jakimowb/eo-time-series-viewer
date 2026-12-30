@@ -20,12 +20,14 @@ import unittest
 
 from qgis.core import QgsProject, QgsVectorLayer
 from qgis.gui import QgsMapToolPan, QgsMapToolZoom
+from eotimeseriesviewer import initAll
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.qgispluginsupport.qps.maptools import CursorLocationMapTool, FullExtentMapTool, MapToolCenter, \
     MapTools, PixelScaleExtentMapTool, QgsMapToolAddFeature, QgsMapToolSelect
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app
 
 start_app()
+initAll()
 
 
 class TestMapTools(EOTSVTestCase):
@@ -81,7 +83,7 @@ class TestMapTools(EOTSVTestCase):
         self.assertIsInstance(TSV.mapCanvases()[0].mapTool(), QgsMapToolSelect)
         TSV.close()
         QgsProject.instance().removeAllMapLayers()
-        s = ""
+        # s = ""
 
 
 if __name__ == '__main__':

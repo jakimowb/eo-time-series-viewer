@@ -1,13 +1,13 @@
 import enum
 import os
 import re
+from contextlib import suppress
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Optional, Union, Any
+from typing import Iterable, Iterator, Optional, Union, Any
 
 from numpy import datetime64, int16, timedelta64
 from osgeo import gdal
-
 from qgis.PyQt.QtCore import QDate, QDateTime, Qt, QTime
 from qgis.core import Qgis, QgsDateTimeRange, QgsRasterDataProvider, QgsRasterLayer, QgsRasterLayerTemporalProperties
 
@@ -16,12 +16,19 @@ from qgis.core import Qgis, QgsDateTimeRange, QgsRasterDataProvider, QgsRasterLa
 # thanks to user "funkwurm" in
 # http://stackoverflow.com/questions/28020805/regex-validate-correct-iso8601-date-string-with-time
 regISODate1 = re.compile(
-    r'(?:[1-9]\d{3}-(?:(?:0[1-9]|1[0-2])-(?:0[1-9]|1\d|2[0-8])|(?:0[13-9]|1[0-2])-(?:29|30)|(?:0[13578]|1[02])-31)|(?:[1-9]\d(?:0[48]|[2468][048]|[13579][26])|(?:[2468][048]|[13579][26])00)-02-29)T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:Z|[+-][01]\d:[0-5]\d)')
+    r'(?:[1-9]\d{3}-(?:(?:0[1-9]|1[0-2])-(?:0[1-9]|1\d|2[0-8])|(?:0[13-9]|1[0-2])-(?:29|30)'
+    r'|(?:0[13578]|1[02])-31)|(?:[1-9]\d(?:0[48]|[2468][048]|[13579][26])|(?:[2468][048]|[13579][26])00)-02-29'
+    r')T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:Z|[+-][01]\d:[0-5]\d)')
 regISODate3 = re.compile(
-    r'([\\+-]?\d{4}(?!\d{2}\b))((-?)((0[1-9]|1[0-2])(\3([12]\d|0[1-9]|3[01]))?|W([0-4]\d|5[0-2])(-?[1-7])?|(00[1-9]|0[1-9]\d|[12]\d{2}|3([0-5]\d|6[1-6])))([T\s]((([01]\d|2[0-3])((:?)[0-5]\d)?|24\\:?00)([\\.,]\d+(?!:))?)?(\\17[0-5]\d([\\.,]\d+)?)?([zZ]|([\\+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?)?')
+    r'([\\+-]?\d{4}(?!\d{2}\b))((-?)((0[1-9]|1[0-2])(\3([12]\d|0[1-9]|3[01]))?'
+    r'|W([0-4]\d|5[0-2])(-?[1-7])?|(00[1-9]|0[1-9]\d|[12]\d{2}|3([0-5]\d|6[1-6])))'
+    r'([T\s]((([01]\d|2[0-3])((:?)[0-5]\d)?|24\\:?00)([\\.,]\d+(?!:))?)?(\\17[0-5]\d([\\.,]\d+)?)?'
+    r'([zZ]|([\\+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?)?')
 regISODate2 = re.compile(
-    r'(19|20|21\d{4}(?!\d{2}\b))((-?)((0[1-9]|1[0-2])(\3([12]\d|0[1-9]|3[01]))?|W([0-4]\d|5[0-2])(-?[1-7])?|(00[1-9]|0[1-9]\d|[12]\d{2}|3([0-5]\d|6[1-6])))([T\s]((([01]\d|2[0-3])((:?)[0-5]\d)?|24\\:?00)([\\.,]\d+(?!:))?)?(\\17[0-5]\d([\\.,]\d+)?)?([zZ]|([\\+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?)?')
-# regISODate2 = re.compile(r'([12]\d{3}(?!\d{2}\b))((-?)((0[1-9]|1[0-2])(\3([12]\d|0[1-9]|3[01]))?|W([0-4]\d|5[0-2])(-?[1-7])?|(00[1-9]|0[1-9]\d|[12]\d{2}|3([0-5]\d|6[1-6])))([T\s]((([01]\d|2[0-3])((:?)[0-5]\d)?|24\:?00)([\.,]\d+(?!:))?)?(\17[0-5]\d([\.,]\d+)?)?([zZ]|([\+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?)?')
+    r'(19|20|21\d{4}(?!\d{2}\b))((-?)((0[1-9]|1[0-2])(\3([12]\d|0[1-9]|3[01]))?'
+    r'|W([0-4]\d|5[0-2])(-?[1-7])?|(00[1-9]|0[1-9]\d|[12]\d{2}|3([0-5]\d|6[1-6])))'
+    r'([T\s]((([01]\d|2[0-3])((:?)[0-5]\d)?|24\\:?00)([\\.,]\d+(?!:))?)?(\\17[0-5]\d([\\.,]\d+)?)?'
+    r'([zZ]|([\\+-])([01]\d|2[0-3]):?([0-5]\d)?)?)?)?')
 # https://www.safaribooksonline.com/library/view/regular-expressions-cookbook/9781449327453/ch04s07.html
 
 regYYYYMMDD = re.compile(
@@ -32,6 +39,13 @@ regYYYYMM = re.compile(r'([0-9]{4})-(1[0-2]|0[1-9])')
 
 regYYYYDOY = re.compile(r'(?P<year>(19|20)\d\d)-?(?P<day>36[0-6]|3[0-5][0-9]|[12][0-9]{2}|0[1-9][0-9]|00[1-9])')
 regDecimalYear = re.compile(r'(?P<year>(19|20)\d\d)\.(?P<datefraction>\d\d\d)')
+
+
+def datasetMetadata(ds: gdal.Dataset) -> Iterator[tuple[str, str]]:
+    """Read metadata domains in the priority order used for dates and sensor names."""
+    domains = sorted(ds.GetMetadataDomainList() or [], key=lambda d: d in ('IMAGE_STRUCTURE', 'ENVI'), reverse=True)
+    for domain in domains:
+        yield from ds.GetMetadata_Dict(domain).items()
 
 
 class DateTimePrecision(enum.Enum):
@@ -136,8 +150,8 @@ def extractDateTimeGroup(text: str) -> Optional[datetime64]:
 
     match = regDecimalYear.search(text)
     if match:
-        year = float(match.group('year'))
-        df = float(match.group('datefraction'))
+        # year = float(match.group('year'))
+        # df = float(match.group('datefraction'))
         num = match.group()
         return num2date(num)
 
@@ -178,7 +192,8 @@ class ImageDateReader(object):
     """
 
     def __init__(self, dataSet):
-        assert isinstance(dataSet, gdal.Dataset)
+        if not isinstance(dataSet, gdal.Dataset):
+            raise TypeError(f'Expected dataSet to be gdal.Dataset, got {type(dataSet).__name__}')
         self.dataSet = dataSet
         self.filePath = dataSet.GetDescription()
         self.dirName = os.path.dirname(self.filePath)
@@ -199,7 +214,8 @@ class ImageReaderOWS(ImageDateReader):
 
     def readDTG(self):
         drv = self.dataSet.GetDriver()
-        assert isinstance(drv, gdal.Driver)
+        if not isinstance(drv, gdal.Driver):
+            raise TypeError(f'Expected drv to be gdal.Driver, got {type(drv).__name__}')
         if drv.ShortName == 'WCS':
             text = self.dataSet.GetMetadataItem('WCS_GLOBAL#updateSequence', '')
             if isinstance(text, str):
@@ -227,12 +243,10 @@ class ImageDateReaderDefault(ImageDateReader):
             md = self.dataSet.GetMetadata_Dict(domain)
             for key, value in md.items():
                 if self.regDateKeys.search(key):
-                    try:
+                    with suppress(TypeError, ValueError, OverflowError):
                         # remove timezone characters from end of string, e.g. 'Z' in '2013-03-25T13:45:03.0Z'
                         dtg = datetime64(re.sub(r'\D+$', '', value))
                         return dtg
-                    except Exception as ex:
-                        pass
 
         # search for ISO date in basename
         # search in basename
@@ -322,7 +336,8 @@ dateParserList = [
 
 
 def depr_parseDateFromDataSet(dataSet: gdal.Dataset) -> Optional[datetime64]:
-    assert isinstance(dataSet, gdal.Dataset)
+    if not isinstance(dataSet, gdal.Dataset):
+        raise TypeError(f'Expected dataSet to be gdal.Dataset, got {type(dataSet).__name__}')
     for parser in dateParserList:
         dtg = parser(dataSet).readDTG()
         if dtg:
@@ -372,16 +387,13 @@ class ImageDateUtils(object):
             return None
 
         # try Qt Formats
-        for fmt in [Qt.ISODateWithMs, Qt.ISODate, Qt.TextDate]:
-            try:
-                dtg: QDateTime = QDateTime.fromString(text, fmt)
-                if dtg.isValid():
-                    return dtg
-            except Exception as ex:
-                pass
+        for fmt in [Qt.DateFormat.ISODateWithMs, Qt.DateFormat.ISODate, Qt.DateFormat.TextDate]:
+            dtg = QDateTime.fromString(text, fmt)
+            if dtg.isValid():
+                return dtg
 
         for fmt in DATETIME_FORMATS:
-            try:
+            with suppress(ValueError, TypeError, OverflowError):
                 if isinstance(fmt, str):
                     dtg = datetime.strptime(text, fmt)
                     return QDateTime(dtg)
@@ -391,42 +403,43 @@ class ImageDateUtils(object):
                     if match:
                         dtg = datetime.strptime(match.group('dtg'), fmt)
                         return QDateTime(dtg)
-            except Exception as ex:
-                s = ""
 
         try:
             dt = datetime64(text).astype(object)
-            dtg = None
-            if isinstance(dt, date):
-                dtg = QDateTime(QDate(dtg), QTime())
-            elif isinstance(dt, datetime):
-                dtg = QDateTime(dt)
-            if isinstance(dtg, QDateTime) and dtg.isValid():
-                return dtg
-        except Exception as ex:
-            pass
+        except (ValueError, TypeError, OverflowError):
+            return None
 
-        return None
+        if isinstance(dt, datetime):
+            dtg = QDateTime(dt)
+        elif isinstance(dt, date):
+            dtg = QDateTime(QDate(dt), QTime(0, 0))
+        else:
+            return None
+        return dtg if dtg.isValid() else None
 
     @classmethod
-    def dateTimeFromGDALDataset(cls, ds: gdal.Dataset) -> Optional[QDateTime]:
-        assert isinstance(ds, gdal.Dataset)
+    def dateTimeFromGDALDataset(cls, ds: gdal.Dataset, *,
+                                metadata: Optional[Iterable[tuple[str, str]]] = None) -> Optional[QDateTime]:
+        if not isinstance(ds, gdal.Dataset):
+            raise TypeError(f'Expected ds to be gdal.Dataset, got {type(ds).__name__}')
 
-        dtg = None
-
-        # search in dataset metadata
-        domains = ds.GetMetadataDomainList()
-        domains = sorted(domains, key=lambda d: d in ['IMAGE_STRUCTURE', 'ENVI'], reverse=True)
-
-        for domain in domains:
-            for k, v in ds.GetMetadata_Dict(domain).items():
-                if rxDTGKey.search(k):
-                    dtg = cls.dateTimeFromString(v)
+        if metadata is None:
+            metadata = datasetMetadata(ds)
+        for key, value in metadata:
+            if rxDTGKey.search(key):
+                dtg = cls.dateTimeFromString(value)
                 if isinstance(dtg, QDateTime):
                     return dtg
 
+        # A VRT file list can enumerate thousands of tiles. Try the mosaic name first.
+        description = ds.GetDescription()
+        if description.lower().endswith('.vrt'):
+            dtg = cls.dateTimeFromString(Path(description).name)
+            if dtg:
+                return dtg
+
         filenames = ds.GetFileList()
-        if len(filenames) > 0:
+        if filenames:
             path = Path(filenames[0])
 
             dtg = ImageDateUtils.dateTimeFromString(path.name)
@@ -465,7 +478,8 @@ class ImageDateUtils(object):
             tprop: QgsRasterLayerTemporalProperties = layer.temporalProperties()
 
             if tprop.mode() == Qgis.RasterTemporalMode.FixedTemporalRange and not (
-                    dateRange := tprop.fixedTemporalRange()).isInfinite():
+                dateRange := tprop.fixedTemporalRange()
+            ).isInfinite():
                 d = dateRange.begin()
                 if d.isValid():
                     dtg = d
@@ -511,12 +525,12 @@ class ImageDateUtils(object):
             return QDateTime(datetime.fromtimestamp(dtg))
         if isinstance(dtg, str):
             return cls.dateTimeFromString(dtg)
-        if isinstance(dtg, (datetime, date)):
+        if isinstance(dtg, datetime):
             return QDateTime(dtg)
         if isinstance(dtg, QDateTime):
             return dtg
-        if isinstance(dtg, QDate):
-            return QDateTime(dtg, QTime())
+        if isinstance(dtg, (date, QDate)):
+            return QDateTime(dtg, QTime(0, 0))
         raise NotImplementedError(f'Unknown type: {type(dtg)}')
 
     @classmethod
@@ -545,8 +559,8 @@ class ImageDateUtils(object):
         :return:
         """
         d: QDate = dateTime.date()
-        d0 = QDateTime(QDate(d.year(), 1, 1))
-        d1 = QDateTime(QDate(d.year() + 1, 1, 1))
+        d0 = QDateTime(QDate(d.year(), 1, 1), QTime(0, 0, 0))
+        d1 = QDateTime(QDate(d.year() + 1, 1, 1), QTime(0, 0, 0))
 
         total_msecs = d1.toMSecsSinceEpoch() - d0.toMSecsSinceEpoch()
         msecs_since_d0 = dateTime.toMSecsSinceEpoch() - d0.toMSecsSinceEpoch()
@@ -566,11 +580,11 @@ class ImageDateUtils(object):
                         if isinstance(md, dict):
                             for k, v in md.items():
                                 if rx.match(k):
-                                    dtg = QDateTime.fromString(v, Qt.ISODate)
+                                    dtg = QDateTime.fromString(v, Qt.DateFormat.ISODate)
                                     if dtg.isValid():
                                         return dtg
 
-            s = ""
+            # s = ""
 
         tcap = dp.temporalCapabilities()
         if tcap.hasTemporalCapabilities():
@@ -594,8 +608,10 @@ class ImageDateUtils(object):
         :param precision:
         :return:
         """
-        assert isinstance(dtg, QDateTime)
-        assert isinstance(precision, DateTimePrecision)
+        if not isinstance(dtg, QDateTime):
+            raise TypeError(f'Expected dtg to be QDateTime, got {type(dtg).__name__}')
+        if not isinstance(precision, DateTimePrecision):
+            raise TypeError(f'Expected precision to be DateTimePrecision, got {type(precision).__name__}')
         d: QDate = dtg.date()
         t: QTime = dtg.time()
         if precision == DateTimePrecision.Millisecond:
@@ -625,17 +641,17 @@ class ImageDateUtils(object):
             )
 
         elif precision == DateTimePrecision.Day:
-            d0 = QDateTime(QDate(d.year(), d.month(), d.day()))
+            d0 = QDateTime(QDate(d.year(), d.month(), d.day()), QTime(0, 0, 0))
             d1 = d0.addDays(1).addMSecs(-1)
             result = QgsDateTimeRange(d0, d1)
 
         elif precision == DateTimePrecision.Month:
-            d0 = QDateTime(QDate(d.year(), d.month(), 1))
+            d0 = QDateTime(QDate(d.year(), d.month(), 1), QTime(0, 0, 0))
             d1 = d0.addMonths(1).addMSecs(-1)
             result = QgsDateTimeRange(d0, d1)
 
         elif precision == DateTimePrecision.Year:
-            d0 = QDateTime(QDate(d.year(), 1, 1))
+            d0 = QDateTime(QDate(d.year(), 1, 1), QTime(0, 0, 0))
             d1 = d0.addYears(1).addMSecs(-1)
             result = QgsDateTimeRange(d0, d1)
 
@@ -679,8 +695,9 @@ class ImageDateUtils(object):
             return ''
         elif not isinstance(dtg, str):
             try:
-                dtg = cls.datetime(dtg).toString(Qt.ISODate)
-            except Exception as ex:
+                dtg = cls.datetime(dtg).toString(Qt.DateFormat.ISODate)
+            # except Exception as ex:
+            except Exception:
                 dtg = ''
 
         return cls.rx_trailing_zeros.sub('', dtg)
@@ -714,19 +731,19 @@ class ImageDateUtils(object):
         if not dtg.isValid():
             return ''
         if precision == DateTimePrecision.Millisecond:
-            return dtg.toString(Qt.ISODateWithMs)
+            return dtg.toString(Qt.DateFormat.ISODateWithMs)
         if precision == DateTimePrecision.Second:
-            return dtg.toString(Qt.ISODate)
+            return dtg.toString(Qt.DateFormat.ISODate)
         if precision == DateTimePrecision.Minute:
-            return dtg.toString(Qt.ISODateWithMs)[0:-7]
+            return dtg.toString(Qt.DateFormat.ISODateWithMs)[0:-7]
         if precision == DateTimePrecision.Hour:
-            return dtg.toString(Qt.ISODateWithMs)[0:-10]
+            return dtg.toString(Qt.DateFormat.ISODateWithMs)[0:-10]
         if precision == DateTimePrecision.Day:
-            return dtg.toString(Qt.ISODateWithMs)[0:10]
+            return dtg.toString(Qt.DateFormat.ISODateWithMs)[0:10]
         if precision == DateTimePrecision.Month:
-            return dtg.toString(Qt.ISODateWithMs)[0:7]
+            return dtg.toString(Qt.DateFormat.ISODateWithMs)[0:7]
         if precision == DateTimePrecision.Year:
-            return dtg.toString(Qt.ISODateWithMs)[0:4]
+            return dtg.toString(Qt.DateFormat.ISODateWithMs)[0:4]
         if precision == DateTimePrecision.Week:
             return '{1}-{0:03}'.format(*dtg.date().weekNumber())
         raise NotImplementedError(f'{precision}')

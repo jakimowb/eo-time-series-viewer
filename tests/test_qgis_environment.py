@@ -22,7 +22,7 @@ class TestQGISEnvironment(EOTSVTestCase):
         layer2.setName('free layer')
         layer3fix = TestObjects.createVectorLayer()
         layer3fix.setName('Time Series Raster')
-        assert isinstance(layer3fix, QgsMapLayer)
+        self.assertIsInstance(layer3fix, QgsMapLayer)
         layer3fix.setProperty('eotsv/fixed', True)
         QgsProject.instance().addMapLayers([layer, layer2, layer3fix])
         w = QWidget()
@@ -35,19 +35,18 @@ class TestQGISEnvironment(EOTSVTestCase):
         c.setExtent(c.fullExtent())
 
         ltree = QgsLayerTree()
-        bridge = QgsLayerTreeMapCanvasBridge(ltree, c)
+        # bridge = QgsLayerTreeMapCanvasBridge(ltree, c)
+        QgsLayerTreeMapCanvasBridge(ltree, c, c)
 
         model = QgsLayerTreeModel(ltree)
 
-        model.setFlags(
-            QgsLayerTreeModel.AllowNodeChangeVisibility | QgsLayerTreeModel.AllowNodeRename | QgsLayerTreeModel.AllowNodeReorder)
+        flags = QgsLayerTreeModel.Flag
+        model.setFlags(flags.AllowNodeChangeVisibility | flags.AllowNodeRename | flags.AllowNodeReorder)
 
         class MenuProvider(QgsLayerTreeViewMenuProvider):
 
             def __init__(self, view: QgsLayerTreeView, canvas: QgsMapCanvas):
                 super(MenuProvider, self).__init__()
-                assert isinstance(view, QgsLayerTreeView)
-                assert isinstance(canvas, QgsMapCanvas)
                 self._view = view
                 self._canvas = canvas
                 self.mDefActions = QgsLayerTreeViewDefaultActions(self._view)
@@ -67,17 +66,17 @@ class TestQGISEnvironment(EOTSVTestCase):
 
             def onAddGroup(self, *args):
                 view = self.layerTreeView()
-                l = view.currentLayer()
+                # l = view.currentLayer()
                 i = view.currentIndex()
                 view.currentGroupNode().insertGroup(i.row(), 'Group')
 
             def createContextMenu(self) -> QMenu:
-                model = self.layerTreeModel()
-                ltree = self.layerTree()
+                # model = self.layerTreeModel()
+                # ltree = self.layerTree()
                 view = self.layerTreeView()
-                l = view.currentLayer()
-                i = view.currentIndex()
-                fixedLayers = [l for l in view.selectedLayersRecursive() if l.property('eotsv/fixed')]
+                # l = view.currentLayer()
+                # i = view.currentIndex()
+                fixedLayers = [layer for layer in view.selectedLayersRecursive() if layer.property('eotsv/fixed')]
                 self.actionRemove.setEnabled(len(fixedLayers) == 0)
 
                 def copyAction(menu: QMenu, action: QAction):
@@ -102,6 +101,8 @@ class TestQGISEnvironment(EOTSVTestCase):
         v = QgsLayerTreeView()
         # v.setContextMenuPolicy(Qt.DefaultContextMenu)
         v.setModel(model)
+        self.assertIsInstance(v, QgsLayerTreeView)
+        self.assertIsInstance(c, QgsMapCanvas)
         menuProvider = MenuProvider(v, c)
         v.setMenuProvider(menuProvider)
 

@@ -1,14 +1,13 @@
 # NAME: user function 2
 import numpy as np
 
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import mkPen, PlotDataItem
+from pyqtgraph import mkPen, PlotDataItem
 
-global x, y
-assert isinstance(x, np.ndarray)
-assert isinstance(y, np.ndarray)
+x: np.ndarray = globals()['x']
+y: np.ndarray = globals()['y']
 # x = time stamps used for plotting, float
 # y = profile values, e.g., calculated NDVI values
-# dates = the time as numpy np.ndarray
+# dates = the time as NumPy np.ndarray
 
 # this example returns two segments
 i = int(len(x) / 2)
@@ -35,7 +34,7 @@ results = [
 #      for the full list of options
 #
 #   b) a PyQtGraph PlotDataItem or derived class, e.g.,
-#      ``from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotDataItem``
+#      ``from pyqtgraph import PlotDataItem``
 #
 #   c) A list of (a) or (b). This allows returning multiple plot data items,
 #      e.g., to plot temporal segments

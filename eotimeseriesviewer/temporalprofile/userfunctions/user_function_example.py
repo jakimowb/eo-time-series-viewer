@@ -1,12 +1,12 @@
 # NAME: user function example
 import numpy as np
 
-global x, y
-assert isinstance(x, np.ndarray)
-assert isinstance(y, np.ndarray)
+x: np.ndarray = globals()['x']
+y: np.ndarray = globals()['y']
+
 # x = time stamps (float) used for plotting
 # y = profile values, e.g., calculated NDVI values
-# dates = the time as numpy np.ndarray
+# dates = the time as NumPy np.ndarray
 
 # the results to be plotted
 results = {
@@ -34,7 +34,7 @@ results = {
 #      for the full list of options
 #
 #   b) a PyQtGraph PlotDataItem or derived class, e.g.,
-#      ``from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotDataItem``
+#      ``from pyqtgraph import PlotDataItem``
 #
 #   c) A list of (a) or (b). This allows returning multiple plot data items,
 #      e.g., to plot temporal segments

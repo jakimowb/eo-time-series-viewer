@@ -22,6 +22,7 @@ import unittest
 from qgis.PyQt.QtGui import QColor
 from qgis.gui import QgsOptionsWidgetFactory
 from qgis.PyQt.QtWidgets import QTableView
+from eotimeseriesviewer import spectralindices
 from eotimeseriesviewer.settings.widget import EOTSVSettingsWidget, EOTSVSettingsWidgetFactory, SensorSettingsTableModel
 from eotimeseriesviewer.qgispluginsupport.qps.plotstyling.plotstyling import PlotStyle
 from eotimeseriesviewer.sensors import SensorMatching
@@ -43,8 +44,9 @@ class TestSettings(EOTSVTestCase):
 
         w = EOTSVSettingsWidget(None)
 
-        # w.apply()
-        # w.resetSettings()
+        self.assertEqual(w.labelSpyndex.isHidden(), spectralindices.has_spyndex)
+        self.assertEqual(w.tabWidget.isHidden(), not spectralindices.has_spyndex)
+        self.assertIn('pip install spyndex', w.labelSpyndex.text())
 
         myPlotStyle = PlotStyle()
         myPlotStyle.setLineWidth(10)
@@ -72,7 +74,7 @@ class TestSettings(EOTSVTestCase):
         from qgis.utils import iface
         # registerOptionsWidgetFactory()
         d = iface.showOptionsDialog(currentPage='')
-        d.exec_()
+        d.exec()
         # unregisterOptionsWidgetFactory()
 
     def test_SensorMatching(self):
@@ -111,7 +113,7 @@ class TestSettings(EOTSVTestCase):
         sensorID = tss.sid()
 
         jsonDict = json.loads(sensorID)
-        assert isinstance(jsonDict, dict)
+        self.assertIsInstance(jsonDict, dict)
 
         for k in ['nb', 'px_size_x', 'px_size_y', 'dt', 'wl', 'wlu', 'name']:
             self.assertTrue(k in jsonDict.keys())

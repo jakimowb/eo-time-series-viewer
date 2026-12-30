@@ -10,7 +10,7 @@ from eotimeseriesviewer.qgispluginsupport.qps.fieldvalueconverter import Generic
 from eotimeseriesviewer.temporalprofile.temporalprofile import LoadTemporalProfileTask, TemporalProfileUtils
 from eotimeseriesviewer.timeseries.source import TimeSeriesSource
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
-from qgis.PyQt.QtCore import NULL, QMetaType, QVariant
+from qgis.PyQt.QtCore import QMetaType
 from qgis.PyQt.QtGui import QIcon
 from qgis.core import QgsCoordinateTransform, QgsRasterLayer, QgsProject
 from qgis.core import (edit, Qgis, QgsApplication, QgsFeature, QgsFeatureSink, QgsField, QgsFields, QgsMapLayer,
@@ -22,7 +22,7 @@ from qgis.core import (edit, Qgis, QgsApplication, QgsFeature, QgsFeatureSink, Q
                        QgsProcessingParameterNumber, QgsProcessingParameterString, QgsProcessingParameterVectorLayer,
                        QgsProcessingProvider, QgsProcessingRegistry, QgsProcessingUtils, QgsVectorFileWriter,
                        QgsVectorLayer,
-                       QgsProcessingOutputLayerDefinition)
+                       QgsProcessingOutputLayerDefinition, NULL)
 
 
 class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
@@ -96,8 +96,8 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
             'expression': None,
             'length': 0,
             'precision': 0,
-            'sub_type': 0,
-            'type': 10,
+            'sub_type': QMetaType.Type.UnknownType,
+            'type': QMetaType.Type.QString,
             'type_name': 'text'}
 
         # LUT between output QgsProcessingParameterFeatureSink and keywords of QgsField
@@ -115,7 +115,7 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
             fdef: dict
             # replace QVariant() with None
             for k in fdef.keys():
-                if fdef[k] in [QVariant(), NULL]:
+                if fdef[k] in [NULL, NULL]:
                     fdef[k] = None
 
             if 'name' not in fdef:
@@ -130,6 +130,9 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
                 field_kw = default_field_attributes.copy()
                 field_kw.update(fdef)
                 field_kw = {LUT_KW[k]: v for k, v in field_kw.items() if k in LUT_KW}
+                for key in ('type', 'subType'):
+                    if isinstance(field_kw[key], int):
+                        field_kw[key] = QMetaType.Type(field_kw[key])
 
                 new_field = QgsField(**field_kw)
             if 'alias' in fdef:
@@ -159,7 +162,8 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
 
         for f in profile_fields:
             i = lyr.fields().indexFromName(f)
-            assert i >= 0, f'Failed to generate profile field "{f}"'
+            if i < 0:
+                raise AssertionError(f'Failed to generate profile field "{f}"')
             lyr.setEditorWidgetSetup(i, TemporalProfileUtils.widgetSetup())
         lyr.saveDefaultStyle(QgsMapLayer.StyleCategory.Forms)
         self._dest_id = dest_id
@@ -170,11 +174,14 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
         result = {}
         if self._dest_id:
             lyr = QgsProcessingUtils.mapLayerFromString(self._dest_id, context)
-            assert isinstance(lyr, QgsVectorLayer)
-            assert lyr.isValid()
+            if not isinstance(lyr, QgsVectorLayer):
+                raise TypeError(f'Expected lyr to be QgsVectorLayer, got {type(lyr).__name__}')
+            if not lyr.isValid():
+                raise ValueError('Invalid layer')
             # lyr.setEditorWidgetSetup(self._field_id, TemporalProfileUtils.widgetSetup())
             lyr.saveDefaultStyle(QgsMapLayer.StyleCategory.Forms)
-            assert TemporalProfileUtils.isProfileLayer(lyr)
+            if not TemporalProfileUtils.isProfileLayer(lyr):
+                raise ValueError('Expected a temporal profile layer')
             # context.project().addMapLayer(lyr)
             result[self.OUTPUT] = self._dest_id
 
@@ -192,8 +199,8 @@ class CreateEmptyTemporalProfileLayer(QgsProcessingAlgorithm):
         return "Create Temporal Profile Layer"
 
     def shortHelpString(self):
-        return AlgorithmHelp.shortHelpString(self,
-                                             default='Create a new point layer with a field to store temporal profiles.')
+        return AlgorithmHelp.shortHelpString(
+            self, default='Create a new point layer with a field to store temporal profiles.')
 
 
 class AddTemporalProfileField(QgsProcessingAlgorithm):
@@ -293,7 +300,7 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
         p1 = QgsProcessingParameterVectorLayer(
             self.INPUT,
             "Input Vector Layer",
-            [QgsProcessing.TypeVectorPoint]
+            [QgsProcessing.SourceType.TypeVectorPoint]
         )
         p1.setHelp('Point vector layer with coordinates to read temporal profiles from.')
 
@@ -318,7 +325,7 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
         p4 = QgsProcessingParameterNumber(
             self.N_THREADS,
             description="Number of threads used to read files",
-            type=QgsProcessingParameterNumber.Integer,
+            type=QgsProcessingParameterNumber.Type.Integer,
             minValue=1,
             maxValue=16,
             defaultValue=4,
@@ -379,7 +386,7 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
         if profile_field in input_layer.fields().names():
             field = input_layer.fields()[profile_field]
 
-            if not field.type() in [QMetaType.QString, QMetaType.QVariantMap]:
+            if not field.type() in [QMetaType.Type.QString, QMetaType.Type.QVariantMap]:
                 feedback.pushError(f"Field {profile_field} does not support storing of temporal profiles.")
                 return False
 
@@ -390,7 +397,7 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
             if isinstance(tsv, EOTimeSeriesViewer):
                 sources = [s.source() for s in tsv.timeSeries().sources()]
         elif isinstance(time_series, list):
-            sources = [str(l) for l in time_series]
+            sources = [str(source) for source in time_series]
         elif isinstance(time_series, str):
             sources = TimeSeries.sourcesFromFile(time_series)
             sources = [s.source() if isinstance(s, TimeSeriesSource) else s for s in sources]
@@ -515,7 +522,7 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
                 profile = profiles[i_profile]
                 if profile:
                     value = func(profile)
-                    s = ""
+                    # s = ""
             # write features
             if is_new:
                 attrs.append(value)
@@ -533,22 +540,25 @@ class ReadTemporalProfiles(QgsProcessingAlgorithm):
         # lyr = QgsProcessingUtils.mapLayerFromString(dest_id, context)
         # lyr.setEditorWidgetSetup(self._field_id, TemporalProfileUtils.widgetSetup())
         # lyr.saveDefaultStyle(QgsMapLayer.StyleCategory.Forms)
-        # assert TemporalProfileUtils.isProfileLayer(lyr)
         context.feedback().setProgress(100)
         self._dest_id = dest_id
         return {self.OUTPUT: dest_id}
 
     def postProcessAlgorithm(self, context: QgsProcessingContext, feedback: QgsProcessingFeedback):
-        s = ""
+        # s = ""
         result = dict()
-        assert self._dest_id
+        if not self._dest_id:
+            raise RuntimeError('Missing output layer ID')
         if self._dest_id:
             lyr = QgsProcessingUtils.mapLayerFromString(self._dest_id, context)
-            assert isinstance(lyr, QgsVectorLayer)
-            assert lyr.isValid()
+            if not isinstance(lyr, QgsVectorLayer):
+                raise TypeError(f'Expected lyr to be QgsVectorLayer, got {type(lyr).__name__}')
+            if not lyr.isValid():
+                raise ValueError('Invalid layer')
             lyr.setEditorWidgetSetup(self._field_id, TemporalProfileUtils.widgetSetup())
             lyr.saveDefaultStyle(QgsMapLayer.StyleCategory.Forms)
-            assert TemporalProfileUtils.isProfileLayer(lyr)
+            if not TemporalProfileUtils.isProfileLayer(lyr):
+                raise ValueError('Expected a temporal profile layer')
             result[self.OUTPUT] = self._dest_id
             self._layer = lyr
 

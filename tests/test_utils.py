@@ -12,16 +12,16 @@ __author__ = 'benjamin.jakimow@geo.hu-berlin.de'
 __date__ = '2017-07-17'
 __copyright__ = 'Copyright 2017, Benjamin Jakimow'
 
-import unittest
 import os
+import unittest
 
 from qgis.core import QgsMapLayer, QgsProject, QgsRasterLayer, QgsRectangle
 from qgis.gui import QgsMapCanvas
 
 from eotimeseriesviewer.qgispluginsupport.qps.utils import file_search, SpatialExtent, SpatialPoint
+from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects
 from eotimeseriesviewer.utils import index_window, layerStyleString, setLayerStyleString
 from example.Images import Img_2014_04_21_LC82270652014111LGN00_BOA
-from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects
 
 start_app()
 
@@ -103,7 +103,6 @@ class TestUtils(EOTSVTestCase):
         lyr1 = TestObjects.createRasterLayer(nb=10)
         lyr1.renderer().setRedBand(1)
         lyr2 = lyr1.clone()
-        lyr3 = lyr1.clone()
 
         lyr2.renderer().setRedBand(4)
         lyr2.setCustomProperty('myProp', 'myVal')

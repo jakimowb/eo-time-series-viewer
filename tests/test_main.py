@@ -25,7 +25,11 @@ from eotimeseriesviewer import initAll
 from eotimeseriesviewer.main import EOTimeSeriesViewer, SaveAllMapsDialog
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects
 from eotimeseriesviewer.timeseries.source import TimeSeriesSource
+from eotimeseriesviewer.timeseries.widgets import TimeSeriesDock
 from example import examplePoints, exampleLandsat8
+from qgis.PyQt.QtCore import QEvent, QObject, Qt
+from qgis.PyQt.QtTest import QSignalSpy
+from qgis.PyQt.QtWidgets import QApplication
 from qgis.core import QgsCoordinateReferenceSystem, QgsProject
 from qgis.gui import QgsMapCanvas
 
@@ -34,6 +38,30 @@ initAll()
 
 
 class TestMain(EOTSVTestCase):
+
+    def test_time_series_dock_starts_docked(self):
+        floating_on_show = []
+
+        class DockObserver(QObject):
+            def eventFilter(self, widget, event):
+                if isinstance(widget, TimeSeriesDock) and event.type() == QEvent.Type.Show:
+                    floating_on_show.append(widget.isFloating())
+                return False
+
+        observer = DockObserver()
+        app = QApplication.instance()
+        app.installEventFilter(observer)
+        self.addCleanup(app.removeEventFilter, observer)
+        viewer = EOTimeSeriesViewer()
+        try:
+            viewer.show()
+            dock = viewer.ui.dockTimeSeries
+            self.assertTrue(dock.isVisible())
+            self.assertEqual(viewer.ui.dockWidgetArea(dock), Qt.DockWidgetArea.BottomDockWidgetArea)
+            self.assertTrue(floating_on_show)
+            self.assertNotIn(True, floating_on_show)
+        finally:
+            viewer.close()
 
     # @unittest.skip('N/A')
     def test_TimeSeriesViewer(self):
@@ -55,28 +83,28 @@ class TestMain(EOTSVTestCase):
             TSV.createMapView('True Color')
             TSV.createMapView('False Color')
 
-            assert len(QgsProject.instance().mapLayers()) == 0
+            self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
             TSV.loadExampleTimeSeries(loadAsync=True)
             self.taskManagerProcessEvents()
 
-            assert len(QgsProject.instance().mapLayers()) == 0
+            self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
 
             if len(TSV.timeSeries()) > 0:
                 tsd = TSV.timeSeries()[-1]
                 TSV.setCurrentDate(tsd)
 
             TSV.addVectorData(examplePoints)
-            assert len(QgsProject.instance().mapLayers()) == 0
+            self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
 
             self.taskManagerProcessEvents()
 
         self.showGui([TSV.ui])  #
 
         TSV.close()
-        assert len(QgsProject.instance().mapLayers()) == 0
-        assert len(TSV.project().mapLayers()) == 0
+        self.assertEqual(len(QgsProject.instance().mapLayers()), 0)
+        self.assertEqual(len(TSV.project().mapLayers()), 0)
         # QgsProject.instance().removeAllMapLayers()
-        s = ""
+        # s = ""
 
     # @unittest.skip('N/A')
 
@@ -85,7 +113,7 @@ class TestMain(EOTSVTestCase):
         TSV = EOTimeSeriesViewer()
         TSV.loadExampleTimeSeries(loadAsync=False)
         n = len(TSV.timeSeries())
-        assert n > 0
+        self.assertGreater(n, 0)
         save_dir = self.createTestOutputDirectory()
         path_ts = save_dir / 'my_timeseries.csv'
 
@@ -99,6 +127,36 @@ class TestMain(EOTSVTestCase):
 
         TSV.close()
         QgsProject.instance().removeAllMapLayers()
+
+    def test_example_data_preserves_qgis_crs(self):
+        from qgis.utils import iface
+
+        project = QgsProject.instance()
+        canvas = iface.mapCanvas()
+        self.addCleanup(project.setDirty, project.isDirty())
+        self.addCleanup(canvas.setDestinationCrs, canvas.mapSettings().destinationCrs())
+        self.addCleanup(project.setCrs, project.crs())
+        host_crs = QgsCoordinateReferenceSystem('EPSG:32633')
+        project.setCrs(host_crs)
+        canvas.setDestinationCrs(host_crs)
+        project_changes = QSignalSpy(project.crsChanged)
+        canvas_changes = QSignalSpy(canvas.destinationCrsChanged)
+
+        viewer = EOTimeSeriesViewer()
+        try:
+            viewer.show()
+            viewer.ui.actionAddTSExample.trigger()
+            self.taskManagerProcessEvents()
+            viewer.applyAllVisualChanges()
+            self.assertEqual(project.crs(), host_crs)
+            self.assertEqual(canvas.mapSettings().destinationCrs(), host_crs)
+            self.assertEqual(len(project_changes), 0)
+            self.assertEqual(len(canvas_changes), 0)
+            self.assertTrue(viewer.mapCanvases())
+            for view_canvas in viewer.mapCanvases():
+                self.assertEqual(view_canvas.mapSettings().destinationCrs().authid(), 'EPSG:32621')
+        finally:
+            viewer.close()
 
     def test_TimeSeriesViewerExampleSources(self):
 

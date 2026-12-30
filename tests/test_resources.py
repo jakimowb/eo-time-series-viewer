@@ -22,7 +22,7 @@ from osgeo import gdal
 from example import examplePoints
 from qgis.core import QgsMapLayer, QgsRasterLayer, QgsVectorLayer
 from qgis.PyQt.QtGui import QIcon
-from eotimeseriesviewer import DIR_UI, icon as eotsvIcon
+from eotimeseriesviewer import DIR_UI, icon as eotsvIcon, initAll
 from eotimeseriesviewer.qgispluginsupport.qps.speclib.core.spectrallibrary import SpectralLibraryUtils
 from eotimeseriesviewer.qgispluginsupport.qps.speclib.core.spectralprofile import validateProfileValueDict
 from eotimeseriesviewer.qgispluginsupport.qps.subdatasets import subLayers
@@ -30,6 +30,7 @@ from eotimeseriesviewer.qgispluginsupport.qps.utils import file_search, scanReso
 from eotimeseriesviewer.tests import EOTSVTestCase, example_raster_files, start_app
 
 start_app()
+initAll()
 
 
 class TestResources(EOTSVTestCase):

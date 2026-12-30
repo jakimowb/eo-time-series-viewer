@@ -1,11 +1,9 @@
-from typing import List
-
-from qgis.PyQt.QtCore import pyqtSignal, QAbstractTableModel, QDateTime, QModelIndex, Qt, QVariant
+from qgis.PyQt.QtCore import pyqtSignal, QAbstractTableModel, QDateTime, QModelIndex, Qt, QMetaType
 from qgis.core import QgsEditorWidgetSetup, QgsFeature, QgsField, QgsFields, QgsVectorLayer
 from qgis.PyQt.QtGui import QIcon, QKeySequence
 from qgis.PyQt.QtWidgets import QAction, QComboBox, QMenu, QStyledItemDelegate, QTableView, QToolBar, QToolButton
 from qgis.gui import QgsAttributeTableModel, QgsEditorWidgetRegistry, QgsGui
-
+from contextlib import suppress
 from eotimeseriesviewer.labeling.editorconfig import LabelShortcutType
 from eotimeseriesviewer.qgispluginsupport.qps.layerproperties import AttributeTableWidget, showLayerPropertiesDialog
 from eotimeseriesviewer.qgispluginsupport.qps.unitmodel import datetime64
@@ -25,10 +23,10 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
         self.mActionPreviousFeature: QAction = QAction('Previous Feature', parent=self)
         self.mActionNextFeature.setIcon(QIcon(':/images/themes/default/mActionArrowDown.svg'))
         self.mActionPreviousFeature.setIcon(QIcon(':/images/themes/default/mActionArrowUp.svg'))
-        self.mActionNextFeature.setShortcuts([QKeySequence(QKeySequence.MoveToNextLine),
-                                              QKeySequence(Qt.Key_S)])
-        self.mActionPreviousFeature.setShortcuts([QKeySequence(QKeySequence.MoveToPreviousLine),
-                                                  QKeySequence(Qt.Key_W)])
+        self.mActionNextFeature.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToNextLine),
+                                              QKeySequence(Qt.Key.Key_S)])
+        self.mActionPreviousFeature.setShortcuts([QKeySequence(QKeySequence.StandardKey.MoveToPreviousLine),
+                                                  QKeySequence(Qt.Key.Key_W)])
 
         self.mActionNextFeature.triggered.connect(self.onGotoNextFeature)
         self.mActionPreviousFeature.triggered.connect(self.onGotoPreviousFeature)
@@ -145,8 +143,8 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
 
     def onShowContextMenu(self, menu: QMenu, idx: QModelIndex):
 
-        fid = idx.data(QgsAttributeTableModel.FeatureIdRole)
-        fieldIdx = idx.data(QgsAttributeTableModel.FieldIndexRole)
+        fid = idx.data(QgsAttributeTableModel.CustomRole.FeatureIdRole)
+        fieldIdx = idx.data(QgsAttributeTableModel.CustomRole.FieldIndexRole)
         lyr = self.mLayer
         if not isinstance(lyr, QgsVectorLayer):
             return
@@ -165,18 +163,16 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
         center: SpatialPoint = SpatialPoint(lyr.crs(), feature.geometry().centroid().asPoint())
         field = lyr.fields().at(fieldIdx)
 
-        if field.type() in [QVariant.Date, QVariant.DateTime]:
+        if field.type() in [QMetaType.Type.QDate, QMetaType.Type.QDateTime]:
 
             if isinstance(feature, QgsFeature):
                 datetime = feature.attribute(fieldIdx)
-                try:
+                with suppress(TypeError, ValueError, OverflowError):
                     datetime = QDateTime(datetime64(datetime).astype(object))
-                except Exception:
-                    pass
 
                 # add temporal options
                 if isinstance(datetime, QDateTime):
-                    date_string = datetime.toString(Qt.ISODate)
+                    date_string = datetime.toString(Qt.DateFormat.ISODate)
                     a1 = QAction('Move time to', menu)
                     a1.setToolTip(f'Moves the current date to {date_string}')
                     a1.triggered.connect(lambda *args, d=datetime:
@@ -197,15 +193,15 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
 
     def selectBehaviour(self) -> QgsVectorLayer.SelectBehavior:
         if self.mOptionSelectionSetSelection.isChecked():
-            return QgsVectorLayer.SetSelection
+            return QgsVectorLayer.SelectBehavior.SetSelection
         elif self.mOptionSelectionAddToSelection.isChecked():
-            return QgsVectorLayer.AddToSelection
+            return QgsVectorLayer.SelectBehavior.AddToSelection
         elif self.mOptionSelectionIntersectSelection.isChecked():
-            return QgsVectorLayer.IntersectSelection
+            return QgsVectorLayer.SelectBehavior.IntersectSelection
         elif self.mOptionRemoveFromSelection.isChecked():
-            return QgsVectorLayer.RemoveFromSelection
+            return QgsVectorLayer.SelectBehavior.RemoveFromSelection
         else:
-            return QgsVectorLayer.SetSelection
+            return QgsVectorLayer.SelectBehavior.SetSelection
 
     def onSelectBehaviourOptionTriggered(self):
 
@@ -214,7 +210,8 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
 
         if isinstance(a, QAction) and isinstance(m, QMenu) and a in m.actions():
             for ca in m.actions():
-                assert isinstance(ca, QAction)
+                if not isinstance(ca, QAction):
+                    raise TypeError(f'Expected ca to be QAction, got {type(ca).__name__}')
                 if ca == a:
                     self.mOptionSelectBehaviour.setIcon(a.icon())
                     self.mOptionSelectBehaviour.setText(a.text())
@@ -224,7 +221,7 @@ class QuickLabelAttributeTableWidget(AttributeTableWidget):
 
     def onLabelFeatureAdded(self, fid):
         if self.mOptionSelectBehaviour.isChecked():
-            lastSelection: List[int] = self.mLayer.selectedFeatureIds()
+            # lastSelection: List[int] = self.mLayer.selectedFeatureIds()
             self.mLayer.selectByIds([fid], self.selectBehaviour())
 
     def showProperties(self, *args):
@@ -268,10 +265,12 @@ class LabelAttributeTableModel(QAbstractTableModel):
 
         if isinstance(self.mVectorLayer, QgsVectorLayer):
             fields = self.mVectorLayer.fields()
-            assert isinstance(fields, QgsFields)
+            if not isinstance(fields, QgsFields):
+                raise TypeError(f'Expected fields to be QgsFields, got {type(fields).__name__}')
             for i in range(fields.count()):
                 field = fields.at(i)
-                assert isinstance(field, QgsField)
+                if not isinstance(field, QgsField):
+                    raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
                 # self.mLabelTypes[field.name()] = LabelShortcutType.Off
 
         self.endResetModel()
@@ -283,18 +282,21 @@ class LabelAttributeTableModel(QAbstractTableModel):
             return 0
 
     def fieldName2Index(self, fieldName: str) -> str:
-        assert isinstance(fieldName, str)
+        if not isinstance(fieldName, str):
+            raise TypeError(f'Expected fieldName to be str, got {type(fieldName).__name__}')
 
         if isinstance(self.mVectorLayer, QgsVectorLayer):
             fields = self.mVectorLayer.fields()
-            assert isinstance(fields, QgsFields)
+            if not isinstance(fields, QgsFields):
+                raise TypeError(f'Expected fields to be QgsFields, got {type(fields).__name__}')
             i = fields.indexOf(fieldName)
             return self.createIndex(i, 0)
         else:
             return QModelIndex()
 
     def field2index(self, field: QgsField) -> QModelIndex:
-        assert isinstance(field, QgsField)
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
         return self.fieldName2Index(field.name())
 
     def index2editorSetup(self, index: QModelIndex):
@@ -306,7 +308,8 @@ class LabelAttributeTableModel(QAbstractTableModel):
     def index2field(self, index: QModelIndex) -> QgsField:
         if index.isValid() and isinstance(self.mVectorLayer, QgsVectorLayer):
             fields = self.mVectorLayer.fields()
-            assert isinstance(fields, QgsFields)
+            if not isinstance(fields, QgsFields):
+                raise TypeError(f'Expected fields to be QgsFields, got {type(fields).__name__}')
             return fields.at(index.row())
         else:
             return None
@@ -317,33 +320,40 @@ class LabelAttributeTableModel(QAbstractTableModel):
     def setFieldShortCut(self, fieldName: str, attributeType: LabelShortcutType):
         if isinstance(fieldName, QgsField):
             fieldName = fieldName.name()
-        assert isinstance(fieldName, str)
-        assert isinstance(attributeType, LabelShortcutType)
+        if not isinstance(fieldName, str):
+            raise TypeError(f'Expected fieldName to be str, got {type(fieldName).__name__}')
+        if not isinstance(attributeType, LabelShortcutType):
+            raise TypeError(f'Expected attributeType to be LabelShortcutType, got {type(attributeType).__name__}')
 
         if self.hasVectorLayer():
             fields = self.mVectorLayer.fields()
-            assert isinstance(fields, QgsFields)
+            if not isinstance(fields, QgsFields):
+                raise TypeError(f'Expected fields to be QgsFields, got {type(fields).__name__}')
             i = self.mVectorLayer.fields().indexFromName(fieldName)
-            assert i >= 0
+            if i < 0:
+                raise KeyError(fieldName)
             field = self.mVectorLayer.fields().at(i)
             idx = self.field2index(field)
 
-            self.setData(self.createIndex(idx.row(), 2), attributeType, role=Qt.EditRole)
+            self.setData(self.createIndex(idx.row(), 2), attributeType, role=Qt.ItemDataRole.EditRole)
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role is None or not index.isValid():
             return None
 
         value = None
         columnName = self.mColumnNames[index.column()]
         fields = self.mVectorLayer.fields()
-        assert isinstance(fields, QgsFields)
+        if not isinstance(fields, QgsFields):
+            raise TypeError(f'Expected fields to be QgsFields, got {type(fields).__name__}')
         field = fields.at(index.row())
-        assert isinstance(field, QgsField)
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
         setup = self.mVectorLayer.editorWidgetSetup(index.row())
-        assert isinstance(setup, QgsEditorWidgetSetup)
+        if not isinstance(setup, QgsEditorWidgetSetup):
+            raise TypeError(f'Expected setup to be QgsEditorWidgetSetup, got {type(setup).__name__}')
 
-        if role == Qt.DisplayRole or role == Qt.ToolTipRole:
+        if role == Qt.ItemDataRole.DisplayRole or role == Qt.ItemDataRole.ToolTipRole:
             if columnName == self.cnField:
                 value = field.name()
             elif columnName == self.cnFieldType:
@@ -351,9 +361,9 @@ class LabelAttributeTableModel(QAbstractTableModel):
             elif columnName == self.cnLabel:
                 fac = QgsGui.editorWidgetRegistry().factory(setup.type())
                 value = fac.name()
-            else:
-                s = ""
-        elif role == Qt.UserRole:
+            # else:
+            #     s = ""
+        elif role == Qt.ItemDataRole.UserRole:
             value = setup
         return value
 
@@ -363,14 +373,17 @@ class LabelAttributeTableModel(QAbstractTableModel):
 
         columnName = self.mColumnNames[index.column()]
         fields = self.mVectorLayer.fields()
-        assert isinstance(fields, QgsFields)
+        if not isinstance(fields, QgsFields):
+            raise TypeError(f'Expected fields to be QgsFields, got {type(fields).__name__}')
         field = fields.at(index.row())
-        assert isinstance(field, QgsField)
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
         setup = self.mVectorLayer.editorWidgetSetup(index.row())
-        assert isinstance(setup, QgsEditorWidgetSetup)
+        if not isinstance(setup, QgsEditorWidgetSetup):
+            raise TypeError(f'Expected setup to be QgsEditorWidgetSetup, got {type(setup).__name__}')
 
         changed = False
-        if columnName == self.cnLabel and role == Qt.EditRole:
+        if columnName == self.cnLabel and role == Qt.ItemDataRole.EditRole:
             if isinstance(value, str):
                 setup = QgsEditorWidgetSetup(value, {})
                 self.mVectorLayer.setEditorWidgetSetup(index.row(), setup)
@@ -389,18 +402,18 @@ class LabelAttributeTableModel(QAbstractTableModel):
 
     def flags(self, index):
         if index.isValid():
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             if self.columnName(index) == self.cnLabel:
-                flags = flags | Qt.ItemIsEditable
+                flags = flags | Qt.ItemFlag.ItemIsEditable
             return flags
         return None
 
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.mColumnNames[col]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col
         return None
 
@@ -412,8 +425,10 @@ class LabelAttributeTypeWidgetDelegate(QStyledItemDelegate):
 
     def __init__(self, tableView: QTableView, labelAttributeTableModel: LabelAttributeTableModel, parent=None):
         super(LabelAttributeTypeWidgetDelegate, self).__init__(parent=parent)
-        assert isinstance(tableView, QTableView)
-        assert isinstance(labelAttributeTableModel, LabelAttributeTableModel)
+        if not isinstance(tableView, QTableView):
+            raise TypeError(f'Expected tableView to be QTableView, got {type(tableView).__name__}')
+        if not isinstance(labelAttributeTableModel, LabelAttributeTableModel):
+            raise TypeError('Expected labelAttributeTableModel to be LabelAttributeTableModel')
 
         self.mTableView = tableView
         self.mLabelAttributeTableModel = labelAttributeTableModel
@@ -423,7 +438,8 @@ class LabelAttributeTypeWidgetDelegate(QStyledItemDelegate):
         return self.mTableView.model()
 
     def setItemDelegates(self, tableView):
-        assert isinstance(tableView, QTableView)
+        if not isinstance(tableView, QTableView):
+            raise TypeError(f'Expected tableView to be QTableView, got {type(tableView).__name__}')
         model = self.model()
         for c in [model.cnLabel]:
             i = model.mColumnNames.index(c)
@@ -444,9 +460,10 @@ class LabelAttributeTypeWidgetDelegate(QStyledItemDelegate):
             if cname == model.cnLabel:
                 w = QComboBox(parent=parent)
                 reg = QgsGui.editorWidgetRegistry()
-                assert isinstance(reg, QgsEditorWidgetRegistry)
-                factories = reg.factories()
-                i = 0
+                if not isinstance(reg, QgsEditorWidgetRegistry):
+                    raise TypeError(f'Expected reg to be QgsEditorWidgetRegistry, got {type(reg).__name__}')
+                # factories = reg.factories()
+                # i = 0
                 for key, fac in reg.factories().items():
                     score = fac.fieldScore(layer, idx)
                     if score > 0:
@@ -456,23 +473,25 @@ class LabelAttributeTypeWidgetDelegate(QStyledItemDelegate):
     def setEditorData(self, editor, index):
         cname = self.columnName(index)
         model = self.model()
-        layer = model.mVectorLayer
+        # layer = model.mVectorLayer
 
-        w = None
+        # w = None
         if index.isValid() and isinstance(model, LabelAttributeTableModel):
             if cname == model.cnLabel and isinstance(editor, QComboBox):
-                key = model.data(index, role=Qt.UserRole)
+                key = model.data(index, role=Qt.ItemDataRole.UserRole)
                 i = -1
                 for i in range(editor.count()):
-                    if editor.itemData(i, role=Qt.UserRole) == key:
+                    if editor.itemData(i, role=Qt.ItemDataRole.UserRole) == key:
                         editor.setCurrentIndex(i)
                         break
 
     def setModelData(self, w, model, index):
-        assert isinstance(model, LabelAttributeTableModel)
-        assert isinstance(index, QModelIndex)
+        if not isinstance(model, LabelAttributeTableModel):
+            raise TypeError(f'Expected model to be LabelAttributeTableModel, got {type(model).__name__}')
+        if not isinstance(index, QModelIndex):
+            raise TypeError(f'Expected index to be QModelIndex, got {type(index).__name__}')
 
         cname = model.columnName(index)
         if index.isValid() and isinstance(model, LabelAttributeTableModel):
             if cname == model.cnLabel and isinstance(w, QComboBox):
-                model.setData(index, w.currentData(Qt.UserRole), Qt.EditRole)
+                model.setData(index, w.currentData(Qt.ItemDataRole.UserRole), Qt.ItemDataRole.EditRole)

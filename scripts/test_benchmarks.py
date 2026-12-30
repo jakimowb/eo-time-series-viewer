@@ -74,7 +74,7 @@ class BenchmarkTestCase(EOTSVTestCase):
             with open(path_files, 'r') as f:
                 files = json.load(f)
 
-        assert isinstance(files, list)
+        self.assertIsInstance(files, list)
         files = files[0:min(100, len(files))]
 
         n = len(files)
@@ -152,7 +152,7 @@ class BenchmarkTestCase(EOTSVTestCase):
             with open(path_files, 'r') as f:
                 files = json.load(f)
 
-        assert isinstance(files, list)
+        self.assertIsInstance(files, list)
         files = files[0:min(100, len(files))]
 
         n = len(files)
@@ -267,7 +267,7 @@ class BenchmarkTestCase(EOTSVTestCase):
     def get_example_tiledir(self):
 
         tiles = [d.name for d in FORCEUtils.tileDirs(FORCE_CUBE)]
-        assert len(tiles) > 0
+        self.assertGreater(len(tiles), 0)
         if 'X0066_Y0058' in tiles:
             tile_id = 'X0066_Y0058'
         else:
@@ -287,7 +287,7 @@ class BenchmarkTestCase(EOTSVTestCase):
         task.run_task_manager()
         all_files = task.files()
 
-        assert len(all_files) > 0
+        self.assertGreater(len(all_files), 0)
 
         dir_outputs = self.createTestOutputDirectory()
 
@@ -314,7 +314,7 @@ class BenchmarkTestCase(EOTSVTestCase):
                     context, feedback = self.createProcessingContextFeedback()
                     context.setProject(project)
 
-                    assert lyr.isValid()
+                    self.assertTrue(lyr.isValid())
                     processing.run("native:randompointsinextent", {
                         'EXTENT': lyr.extent(),
                         'POINTS_NUMBER': npts,

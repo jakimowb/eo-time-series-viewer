@@ -1,6 +1,6 @@
 from qgis.PyQt.QtCore import QMimeData, QUrl, QByteArray
 from qgis.PyQt.QtXml import QDomNamedNodeMap, QDomDocument
-from qgis.core import QgsLayerTree, QgsLayerTreeGroup, QgsLayerTreeLayer
+from qgis.core import QgsLayerTree, QgsLayerTreeLayer
 from qgis.core import QgsReadWriteContext, QgsProject, QgsMapLayer, QgsRasterLayer, QgsVectorLayer
 
 MDF_DOCKTREEMODELDATA = 'application/enmapbox.docktreemodeldata'
@@ -22,7 +22,8 @@ MDF_TEXT_PLAIN = 'text/plain'
 
 def attributes2dict(attributes):
     d = {}
-    assert isinstance(attributes, QDomNamedNodeMap)
+    if not isinstance(attributes, QDomNamedNodeMap):
+        raise TypeError(f'Expected attributes to be QDomNamedNodeMap, got {type(attributes).__name__}')
     for i in range(attributes.count()):
         attribute = attributes.item(i)
         d[attribute.nodeName()] = attribute.nodeValue()
@@ -36,15 +37,16 @@ def fromLayerList(mapLayers):
     :return: QMimeData
     """
     for lyr in mapLayers:
-        assert isinstance(lyr, QgsMapLayer)
+        if not isinstance(lyr, QgsMapLayer):
+            raise TypeError(f'Expected lyr to be QgsMapLayer, got {type(lyr).__name__}')
 
     tree = QgsLayerTree()
     mimeData = QMimeData()
 
     urls = []
-    for l in mapLayers:
-        tree.addLayer(l)
-        urls.append(QUrl.fromLocalFile(l.source()))
+    for layer in mapLayers:
+        tree.addLayer(layer)
+        urls.append(QUrl.fromLocalFile(layer.source()))
     doc = QDomDocument()
     context = QgsReadWriteContext()
     node = doc.createElement(MDF_LAYERTREEMODELDATA_XML)
@@ -63,18 +65,19 @@ def toLayerList(mimeData):
     :param mimeData: QMimeData
     :return: QgsLayerTree
     """
-    supported = [MDF_LAYERTREEMODELDATA, MDF_DATASOURCETREEMODELDATA]
-    assert isinstance(mimeData, QMimeData)
+    # supported = [MDF_LAYERTREEMODELDATA, MDF_DATASOURCETREEMODELDATA]
+    if not isinstance(mimeData, QMimeData):
+        raise TypeError(f'Expected mimeData to be QMimeData, got {type(mimeData).__name__}')
     newMapLayers = []
     if MDF_LAYERTREEMODELDATA in mimeData.formats():
         doc = QDomDocument()
         doc.setContent(mimeData.data(MDF_LAYERTREEMODELDATA))
-        xml = doc.toString()
+        # xml = doc.toString()
         node = doc.firstChildElement(MDF_LAYERTREEMODELDATA_XML)
         context = QgsReadWriteContext()
         # context.setPathResolver(QgsProject.instance().pathResolver())
         layerTree = QgsLayerTree.readXml(node, context)
-        lt = QgsLayerTreeGroup.readXml(node, context)
+        # lt = QgsLayerTreeGroup.readXml(node, context)
         # layerTree.resolveReferences(QgsProject.instance(), True)
         registeredLayers = QgsProject.instance().mapLayers()
 
@@ -87,11 +90,12 @@ def toLayerList(mimeData):
                 attributesLUT[child.attribute('id')] = attributes2dict(child.attributes())
 
         for treeLayer in layerTree.findLayers():
-            assert isinstance(treeLayer, QgsLayerTreeLayer)
+            if not isinstance(treeLayer, QgsLayerTreeLayer):
+                raise TypeError(f'Expected treeLayer to be QgsLayerTreeLayer, got {type(treeLayer).__name__}')
 
             mapLayer = treeLayer.layer()
-            if isinstance(mapLayer, QgsMapLayer):
-                s = ""
+            # if isinstance(mapLayer, QgsMapLayer):
+            #     s = ""
             if not isinstance(mapLayer, QgsMapLayer):
                 id = treeLayer.layerId()
                 if id in registeredLayers.keys():
@@ -103,8 +107,8 @@ def toLayerList(mimeData):
                         mapLayer = QgsRasterLayer(attributes['source'])
                     elif attributes['providerKey'] == 'ogr':
                         mapLayer = QgsVectorLayer(attributes['source'])
-                    else:
-                        s = ""
+                    # else:
+                    #     s = ""
 
                     if isinstance(mapLayer, QgsMapLayer):
                         mapLayer.setName(attributes['name'])
@@ -113,8 +117,8 @@ def toLayerList(mimeData):
                 newMapLayers.append(mapLayer)
     elif MDF_URILIST in mimeData.formats():
         pass
-    else:
-        s = ""
+    # else:
+    #     s = ""
 
     return newMapLayers
 
@@ -140,6 +144,7 @@ def textFromByteArray(data):
     :param data: QByteArray
     :return: str
     """
-    assert isinstance(data, QByteArray)
+    if not isinstance(data, QByteArray):
+        raise TypeError(f'Expected data to be QByteArray, got {type(data).__name__}')
     s = data.data().decode()
     return s

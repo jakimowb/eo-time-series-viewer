@@ -20,16 +20,16 @@ import os
 import unittest
 import uuid
 from pathlib import Path
-from xml.etree.ElementTree import Element
 from typing import List
 
 import numpy as np
+from defusedxml import ElementTree
 from osgeo import gdal, gdal_array, osr
 
 from qgis.PyQt.QtWidgets import QApplication, QDialog
 from qgis.core import QgsProject, QgsRasterLayer
-from qgis.PyQt.QtCore import QDateTime
 from qgis.PyQt.QtGui import QColor
+from eotimeseriesviewer import initAll
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
 from eotimeseriesviewer.qgispluginsupport.qps.utils import nextColor
@@ -39,6 +39,7 @@ from eotimeseriesviewer.tests import EOTSVTestCase, start_app
 from eotimeseriesviewer.timeseries.source import TimeSeriesSource
 
 start_app()
+initAll()
 
 PATH_STACK = r'T:\4BJ\2018-2018_000-000_LEVEL4_TSA_SEN2L_EVI_C0_S0_TSS.tif'
 
@@ -59,13 +60,13 @@ class TestStackedInputs(EOTSVTestCase):
         crs = osr.SpatialReference()
         crs.ImportFromEPSG(32633)
 
-        assert isinstance(drv, gdal.Driver)
+        self.assertIsInstance(drv, gdal.Driver)
         datasets: List[gdal.Dataset] = []
         for i, r in enumerate([r1, r2]):
             p = vsiDir / f'stacksource_{i + 1}.bsq'
             nb = len(r)
             ds = drv.Create(p.as_posix(), ns, nl, nb, eType=gdal.GDT_Float32)
-            assert isinstance(ds, gdal.Dataset)
+            self.assertIsInstance(ds, gdal.Dataset)
 
             ds.SetProjection(crs.ExportToWkt())
             ds.SetGeoTransform([0.0, 1.0, 0.0, 1.0, 0.0, -1.0])
@@ -74,11 +75,11 @@ class TestStackedInputs(EOTSVTestCase):
             ds.SetMetadataItem('wavelength', dateString, 'ENVI')
 
             for b, date in enumerate(r):
-                dt = QDateTime(date.astype(object))
+                dt = ImageDateUtils.datetime(date.astype(object))
                 decimalYear = ImageDateUtils.decimalYear(dt)
 
                 band = ds.GetRasterBand(b + 1)
-                assert isinstance(band, gdal.Band)
+                self.assertIsInstance(band, gdal.Band)
                 arr = band.ReadAsArray()
                 arr[:] = decimalYear
                 arr[0, 0] = decimalYear - 100
@@ -90,12 +91,12 @@ class TestStackedInputs(EOTSVTestCase):
             if i == 0:
                 # create a classification image stack
 
-                nc = nb
+                # nc = nb
                 data = np.ones((nb, ns, nl), dtype=np.uint8)
                 classNames = ['unclassified']
                 colorTable = gdal.ColorTable()
                 colorTable.SetColorEntry(0, (0, 0, 0))
-                assert isinstance(colorTable, gdal.ColorTable)
+                self.assertIsInstance(colorTable, gdal.ColorTable)
                 color = QColor('green')
 
                 for j, date in enumerate(r):
@@ -110,7 +111,7 @@ class TestStackedInputs(EOTSVTestCase):
                 ds.GetRasterBand(1).SetColorTable(colorTable)
                 ds.GetRasterBand(1).SetCategoryNames(classNames)
 
-                assert isinstance(ds, gdal.Dataset)
+                self.assertIsInstance(ds, gdal.Dataset)
                 ds.SetMetadataItem('wavelength', dateString, 'ENVI')
                 ds.FlushCache()
                 datasets.append(ds)
@@ -166,7 +167,10 @@ class TestStackedInputs(EOTSVTestCase):
         self.assertIsInstance(xml, str)
 
         eTree = m.vrtXML(outInfo, asElementTree=True)
-        self.assertIsInstance(eTree, Element)
+        parsed = ElementTree.fromstring(xml)
+        self.assertIsInstance(eTree, type(parsed))
+        self.assertEqual(eTree.tag, 'VRTDataset')
+        self.assertEqual(ElementTree.tostring(eTree), ElementTree.tostring(parsed))
 
     @unittest.skipIf(EOTSVTestCase.runsInCI(), 'Blocking Dialog')
     def test_dialog(self):
@@ -183,10 +187,10 @@ class TestStackedInputs(EOTSVTestCase):
         dialog = StackedBandInputDialog()
         dialog.addSources(testdata)
 
-        r = dialog.exec_()
+        r = dialog.exec()
 
-        self.assertTrue(r in [QDialog.Rejected, QDialog.Accepted])
-        if r == QDialog.Accepted:
+        self.assertTrue(r in [QDialog.DialogCode.Rejected, QDialog.DialogCode.Accepted])
+        if r == QDialog.DialogCode.Accepted:
             dialog.saveImages()
             images = dialog.writtenFiles()
             self.assertTrue(len(images) > 0)

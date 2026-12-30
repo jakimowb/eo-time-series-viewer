@@ -1,6 +1,7 @@
 import unittest
 
 import numpy as np
+from pyqtgraph import mkPen, PlotDataItem
 
 from eotimeseriesviewer import DIR_REPO
 from eotimeseriesviewer import initAll
@@ -8,7 +9,6 @@ from eotimeseriesviewer.dateparser import ImageDateUtils
 from eotimeseriesviewer.derivedplotdataitems.dpdicontroller import DPDIController, DPDIControllerSettingsDialog, \
     DPDIControllerModel
 from eotimeseriesviewer.main import EOTimeSeriesViewer
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import mkPen, PlotDataItem
 from eotimeseriesviewer.temporalprofile.datetimeplot import DateTimePlotDataItem, DateTimePlotWidget
 from eotimeseriesviewer.tests import start_app, TestCase, TestObjects
 from qgis.PyQt.QtWidgets import QDialog
@@ -21,7 +21,7 @@ class UserFunctionTests(TestCase):
 
     def test_DateTimeDerivationDataItem(self):
         path_ufunc_example = DIR_REPO / 'eotimeseriesviewer/temporalprofile/userfunctions/user_function_example.py'
-        assert path_ufunc_example.is_file()
+        self.assertTrue(path_ufunc_example.is_file())
         with open(path_ufunc_example, 'r') as f:
             code = f.read()
         code_obj = compile(code, path_ufunc_example.name, 'exec')
@@ -61,7 +61,7 @@ class UserFunctionTests(TestCase):
 
         pi = w.plotItem
         model = pi.mPlotDataControllerModel
-        assert isinstance(model, DPDIControllerModel)
+        self.assertIsInstance(model, DPDIControllerModel)
 
         example_folder = DIR_REPO / 'eotimeseriesviewer/temporalprofile/userfunctions'
         model.setExampleFolder(example_folder)
@@ -76,7 +76,7 @@ coefficients = np.polyfit(x, y, deg=1)
 y2 = np.polyval(coefficients, x)
 results = {'y':y2, 'x':x, 'pen': 'red', 'name':'linear'}"""
 
-        assert c.setFunction(code), c.error()
+        self.assertTrue(c.setFunction(code), c.error())
 
         model.addController(c)
 
@@ -84,14 +84,26 @@ results = {'y':y2, 'x':x, 'pen': 'red', 'name':'linear'}"""
         items = list(pi.dateTimePlotDataItems())
         derivedItems = model.createDerivedItems(items)
 
-        assert len(derivedItems) > 0
+        self.assertGreater(len(derivedItems), 0)
         for i in derivedItems:
-            assert isinstance(i, PlotDataItem)
+            self.assertIsInstance(i, PlotDataItem)
 
         if not TestCase.runsInCI():
             model.showControllerSettingsDialog()
 
         self.showGui(w)
+
+    def test_controller_validation(self):
+        model = DPDIControllerModel()
+        model.setPlotDataItemExample(PlotDataItem(x=np.arange(3, dtype=float), y=np.ones(3)))
+        for source, valid in [('results = {"y": y + x}', True),
+                              ('results = ', False),
+                              ('results = missing_name', False)]:
+            with self.subTest(source=source):
+                data = {'code': source}
+                model.validateControllerSettings(data)
+                self.assertEqual(data['success'], valid, data['error'])
+                self.assertEqual(data['error'] is None, valid)
 
     def test_derived_function_dialog(self):
 
@@ -110,25 +122,11 @@ results = {'y':y2, 'x':x, 'pen': 'red', 'name':'linear'}"""
         self.assertIsInstance(d.showSelectedOnly(), bool)
         d.updateModel()
 
-        def onValidationRequest(data):
-
-            code = data.get('code')
-            try:
-                func = compile(code, f'<user_code: "{code}">', 'exec')
-                kwds = {'x': np.asarray([1, 2, 3]),
-                        'y': np.asarray([1, 1, 1])}
-                exec(func, kwds)
-                data['success'] = True
-                data['error'] = None
-            except Exception as ex:
-                data['success'] = False
-                data['error'] = str(ex)
-
         def onControllerChanged():
             print('# update model')
             d.updateModel(dpdiModel)
 
-        d.validationRequest.connect(onValidationRequest)
+        d.validationRequest.connect(dpdiModel.validateControllerSettings)
         d.controllerChanged.connect(onControllerChanged)
 
         udf_folder = DIR_REPO / 'eotimeseriesviewer/temporalprofile/userfunctions'
@@ -139,7 +137,7 @@ results = {'y':y2, 'x':x, 'pen': 'red', 'name':'linear'}"""
         if TestCase.runsInCI():
             d.show()
         else:
-            if d.exec_() == QDialog.Accepted:
+            if d.exec() == QDialog.DialogCode.Accepted:
                 d.updateModel(dpdiModel)
 
         self.showGui(w)

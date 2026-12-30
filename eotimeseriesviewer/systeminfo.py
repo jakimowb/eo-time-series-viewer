@@ -47,7 +47,8 @@ def value2str(args, separator=''):
 class MapLayerRegistryModel(QAbstractTableModel):
     class LayerWrapper(object):
         def __init__(self, lyr):
-            assert isinstance(lyr, QgsMapLayer)
+            if not isinstance(lyr, QgsMapLayer):
+                raise TypeError(f'Expected lyr to be QgsMapLayer, got {type(lyr).__name__}')
             self.lyr = lyr
 
     def __init__(self, parent=None):
@@ -65,17 +66,17 @@ class MapLayerRegistryModel(QAbstractTableModel):
         self.REG.layersWillBeRemoved.connect(self.removeLayers)
         self.addLayers(self.REG.mapLayers().values())
 
-        s = ""
+        # s = ""
 
     def addLayers(self, lyrs):
 
-        lyrs = [l for l in lyrs if isinstance(l, QgsMapLayer)]
+        lyrs = [layer for layer in lyrs if isinstance(layer, QgsMapLayer)]
 
-        l = len(lyrs)
+        count = len(lyrs)
 
-        if l > 0:
+        if count > 0:
             i = len(self.mLayers)
-            self.beginInsertRows(QModelIndex(), i, i + l)
+            self.beginInsertRows(QModelIndex(), i, i + count)
             self.mLayers.extend(lyrs)
             self.endInsertRows()
 
@@ -84,11 +85,11 @@ class MapLayerRegistryModel(QAbstractTableModel):
 
         to_remove = [self.REG.mapLayer(name) for name in lyrNames]
 
-        for l in to_remove:
-            if l in self.mLayers:
-                i = self.mLayers.index(l)
+        for layer in to_remove:
+            if layer in self.mLayers:
+                i = self.mLayers.index(layer)
                 self.beginRemoveRows(QModelIndex(), i, i)
-                self.mLayers.remove(l)
+                self.mLayers.remove(layer)
                 self.endRemoveRows()
         # self.reset()
 
@@ -96,9 +97,9 @@ class MapLayerRegistryModel(QAbstractTableModel):
         return [self.cID, self.cPID, self.cName, self.cType, self.cSrc]
 
     def headerData(self, col, orientation, role):
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.columnNames()[col]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col
         return None
 
@@ -107,21 +108,21 @@ class MapLayerRegistryModel(QAbstractTableModel):
             """
         self.layoutAboutToBeChanged.emit()
         columnName = self.columnNames()[col]
-        rev = order == Qt.DescendingOrder
+        rev = order == Qt.SortOrder.DescendingOrder
         sortedLyers = None
 
         if columnName == self.cName:
-            sortedLyers = sorted(self.mLayers, key=lambda l: l.name(), reverse=rev)
+            sortedLyers = sorted(self.mLayers, key=lambda layer: layer.name(), reverse=rev)
         elif columnName == self.cSrc:
-            sortedLyers = sorted(self.mLayers, key=lambda l: l.source(), reverse=rev)
+            sortedLyers = sorted(self.mLayers, key=lambda layer: layer.source(), reverse=rev)
         elif columnName == self.cID:
             lyrs = self.REG.mapLayers().values()
-            sortedLyers = sorted(self.mLayers, key=lambda l: lyrs.index(l), reverse=rev)
+            sortedLyers = sorted(self.mLayers, key=lambda layer: lyrs.index(layer), reverse=rev)
         elif columnName == self.cPID:
-            sortedLyers = sorted(self.mLayers, key=lambda l: id(l), reverse=rev)
+            sortedLyers = sorted(self.mLayers, key=lambda layer: id(layer), reverse=rev)
         elif columnName == self.cType:
             types = [QgsVectorLayer, QgsRasterLayer]
-            sortedLyers = sorted(self.mLayers, key=lambda l: types.index(type(l)), reverse=rev)
+            sortedLyers = sorted(self.mLayers, key=lambda layer: types.index(type(layer)), reverse=rev)
 
         del self.mLayers[:]
         self.mLayers.extend(sortedLyers)
@@ -134,7 +135,8 @@ class MapLayerRegistryModel(QAbstractTableModel):
         return len(self.columnNames())
 
     def lyr2idx(self, lyr):
-        assert isinstance(lyr, QgsMapLayer)
+        if not isinstance(lyr, QgsMapLayer):
+            raise TypeError(f'Expected lyr to be QgsMapLayer, got {type(lyr).__name__}')
         # return self.createIndex(self.mSpecLib.index(profile), 0)
         # pw = self.mProfileWrappers[profile]
         if lyr not in self.mLayers:
@@ -142,24 +144,26 @@ class MapLayerRegistryModel(QAbstractTableModel):
         return self.createIndex(self.mLayers.index(lyr), 0)
 
     def idx2lyr(self, index):
-        assert isinstance(index, QModelIndex)
+        if not isinstance(index, QModelIndex):
+            raise TypeError(f'Expected index to be QModelIndex, got {type(index).__name__}')
         if not index.isValid():
             return None
         return self.mLayers[index.row()]
 
     def idx2lyrs(self, indices):
         lyrs = [self.idx2lyr(i) for i in indices]
-        return [l for l in lyrs if isinstance(l, QgsMapLayer)]
+        return [layer for layer in lyrs if isinstance(layer, QgsMapLayer)]
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role is None or not index.isValid():
             return None
 
         columnName = self.columnNames()[index.column()]
         lyr = self.idx2lyr(index)
         value = None
-        assert isinstance(lyr, QgsMapLayer)
-        if role == Qt.DisplayRole:
+        if not isinstance(lyr, QgsMapLayer):
+            raise TypeError(f'Expected lyr to be QgsMapLayer, got {type(lyr).__name__}')
+        if role == Qt.ItemDataRole.DisplayRole:
             if columnName == self.cPID:
                 value = id(lyr)
             elif columnName == self.cID:
@@ -171,15 +175,15 @@ class MapLayerRegistryModel(QAbstractTableModel):
             elif columnName in self.cType:
                 value = re.sub('[\'<>]', '', str(type(lyr))).split('.')[-1]
 
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             value = lyr
 
         return value
 
     def flags(self, index):
         if index.isValid():
-            columnName = self.columnNames()[index.column()]
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            # columnName = self.columnNames()[index.column()]
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             return flags
         return None
 
@@ -201,7 +205,8 @@ class DataLoadingModel(QAbstractTableModel):
         self.mLoadingTimes = OrderedDict()
 
     def addTimeDelta(self, name, timedelta):
-        assert isinstance(timedelta, np.timedelta64)
+        if not isinstance(timedelta, np.timedelta64):
+            raise TypeError(f'Expected timedelta to be np.timedelta64, got {type(timedelta).__name__}')
         # if timedelta.astype(float) > 0:
         # print(timedelta)
         if name not in self.mLoadingTimes.keys():
@@ -217,9 +222,9 @@ class DataLoadingModel(QAbstractTableModel):
         return [self.cName, self.cSamples, self.cLast, self.cMaxAll, self.cAvgAll, self.cMax10, self.cAvg10]
 
     def headerData(self, col, orientation, role):
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.variableNames()[col]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return col
         return None
 
@@ -228,7 +233,7 @@ class DataLoadingModel(QAbstractTableModel):
             """
         self.layoutAboutToBeChanged.emit()
         columnName = self.variableNames()[col]
-        rev = order == Qt.DescendingOrder
+        rev = order == Qt.SortOrder.DescendingOrder
         sortedNames = None
         if columnName == self.cName:
             sortedNames = sorted(self.mLoadingTimes.keys(), reverse=rev)
@@ -254,18 +259,20 @@ class DataLoadingModel(QAbstractTableModel):
         return len(self.variableNames())
 
     def type2idx(self, type):
-        assert isinstance(type, str)
+        if not isinstance(type, str):
+            raise TypeError('Expected type to be str')
         if type not in self.mLoadingTimes.keys():
             return None
         return self.createIndex(self.mLoadingTimes.keys().index(type), 0)
 
     def idx2type(self, index):
-        assert isinstance(index, QModelIndex)
+        if not isinstance(index, QModelIndex):
+            raise TypeError(f'Expected index to be QModelIndex, got {type(index).__name__}')
         if not index.isValid():
             return None
         return list(self.mLoadingTimes.keys())[index.row()]
 
-    def data(self, index, role=Qt.DisplayRole):
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
         if role is None or not index.isValid():
             return None
 
@@ -273,7 +280,7 @@ class DataLoadingModel(QAbstractTableModel):
         name = self.idx2type(index)
         lTimes = self.mLoadingTimes[name]
         value = None
-        if role in [Qt.DisplayRole, Qt.EditRole]:
+        if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole]:
             if columnName == self.cName:
                 value = name
             elif columnName == self.cSamples:
@@ -291,15 +298,15 @@ class DataLoadingModel(QAbstractTableModel):
                 elif columnName == self.cLast:
                     value = float(lTimes[-1].astype(float))
 
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             value = lTimes
 
         return value
 
     def flags(self, index):
         if index.isValid():
-            columnName = self.variableNames()[index.column()]
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            # columnName = self.variableNames()[index.column()]
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             return flags
         return None
 
@@ -339,7 +346,8 @@ class SystemInfoDock(QgsDockWidget):
         self.dataLoadingModel.addTimeDelta(type, timedelta)
 
     def contextMenuEvent(self, tableView, event):
-        assert isinstance(tableView, QTableView)
+        if not isinstance(tableView, QTableView):
+            raise TypeError(f'Expected tableView to be QTableView, got {type(tableView).__name__}')
         menu = QMenu(self)
         a = menu.addAction("Copy selected")
         a.triggered.connect(lambda: self.onCopy2Clipboard(tableView, 'SELECTED', separator=';'))
@@ -355,14 +363,16 @@ class SystemInfoDock(QgsDockWidget):
     def onCopy2Clipboard(self, tableView, key, separator='\t'):
         lines = self.readTableValues(key, tableView)
         if len(lines) > 0:
-            lines = [value2str(l, sep=separator) for l in lines]
+            lines = [value2str(line, sep=separator) for line in lines]
             QApplication.clipboard().setText('\n'.join(lines))
 
     def readTableValues(self, key, tableView):
-        assert key in ['SELECTED', 'TABLE']
-        txt = None
+        if key not in ['SELECTED', 'TABLE']:
+            raise ValueError('Unknown table selection mode')
+        # txt = None
         model = tableView.model()
-        assert isinstance(model, QAbstractTableModel)
+        if not isinstance(model, QAbstractTableModel):
+            raise TypeError(f'Expected model to be QAbstractTableModel, got {type(model).__name__}')
         lines = []
         if key == 'SELECTED':
             line = []
@@ -373,14 +383,14 @@ class SystemInfoDock(QgsDockWidget):
                 elif row != idx.row():
                     lines.append(line)
                     line = []
-                line.append(model.data(idx, role=Qt.DisplayRole))
+                line.append(model.data(idx, role=Qt.ItemDataRole.DisplayRole))
             lines.append(line)
         elif key == 'TABLE':
             for row in range(model.rowCount()):
                 line = []
                 for col in range(model.columnCount()):
                     idx = model.createIndex(row, col)
-                    line.append(model.data(idx, role=Qt.DisplayRole))
+                    line.append(model.data(idx, role=Qt.ItemDataRole.DisplayRole))
             lines.append(line)
         return lines
 
@@ -394,9 +404,9 @@ class SystemInfoDock(QgsDockWidget):
             if len(path) > 0:
                 ext = os.path.splitext(path)[-1].lower()
                 if ext in ['.txt']:
-                    lines = [value2str(l, sep=';') for l in lines]
+                    lines = [value2str(line, sep=';') for line in lines]
                 else:
-                    lines = [value2str(l, sep='\t') for l in lines]
+                    lines = [value2str(line, sep='\t') for line in lines]
                 file = open(path, 'w')
                 for line in lines:
                     file.write(line + '\n')

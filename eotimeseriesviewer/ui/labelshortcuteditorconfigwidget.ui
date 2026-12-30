@@ -48,7 +48,7 @@
    <item row="3" column="1">
     <layout class="QVBoxLayout" name="verticalLayout">
      <item>
-      <widget class="QgsFieldExpressionWidget" name="fieldExpressionWidget"/>
+      <widget class="QgsFieldExpressionWidget" name="fieldExpressionWidget" native="true"/>
      </item>
      <item>
       <widget class="ClassificationSchemeWidget" name="classificationWidget" native="true"/>
@@ -82,7 +82,7 @@
         <bool>true</bool>
        </property>
        <property name="insertPolicy">
-        <enum>QComboBox::NoInsert</enum>
+        <enum>QComboBox::InsertPolicy::NoInsert</enum>
        </property>
       </widget>
      </item>
@@ -116,7 +116,7 @@
    <item row="5" column="1">
     <spacer name="verticalSpacer">
      <property name="orientation">
-      <enum>Qt::Vertical</enum>
+      <enum>Qt::Orientation::Vertical</enum>
      </property>
      <property name="sizeHint" stdset="0">
       <size>

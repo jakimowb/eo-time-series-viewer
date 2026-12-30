@@ -4,12 +4,13 @@ import math
 from typing import List, Optional, Union
 
 import numpy as np
-from qgis.PyQt.QtCore import QAbstractListModel, QDate, QDateTime, QMetaType, QModelIndex, Qt, QTime, QVariant
-from qgis.core import QgsEditorWidgetSetup, QgsExpressionContext, QgsExpressionContextUtils, QgsField, QgsVectorLayer
-from qgis.gui import QgsDateEdit, QgsDateTimeEdit, QgsDoubleSpinBox, QgsEditorConfigWidget, QgsEditorWidgetFactory, \
-    QgsEditorWidgetWrapper, QgsFieldExpressionWidget, QgsGui, QgsSpinBox, QgsTimeEdit
+from qgis.PyQt.QtCore import QAbstractListModel, QDate, QDateTime, QMetaType, QModelIndex, Qt, QTime
 from qgis.PyQt.QtGui import QStandardItem, QStandardItemModel
 from qgis.PyQt.QtWidgets import QComboBox, QLineEdit, QWidget
+from qgis.core import (QgsEditorWidgetSetup, QgsExpressionContext, QgsExpressionContextUtils, QgsField,
+                       QgsVectorLayer, NULL)
+from qgis.gui import QgsDateEdit, QgsDateTimeEdit, QgsDoubleSpinBox, QgsEditorConfigWidget, QgsEditorWidgetFactory, \
+    QgsEditorWidgetWrapper, QgsFieldExpressionWidget, QgsGui, QgsSpinBox, QgsTimeEdit
 
 from eotimeseriesviewer import DIR_UI
 from eotimeseriesviewer.qgispluginsupport.qps.classification.classificationscheme import ClassificationScheme, \
@@ -59,23 +60,22 @@ class LabelShortcutType(enum.Flag):
 shortCutsAny = LabelShortcutType.Off | LabelShortcutType.Customized
 shortCutsInt = shortCutsAny | LabelShortcutType.Year | LabelShortcutType.DOY | LabelShortcutType.Classification
 shortCutsFloat = shortCutsAny | LabelShortcutType.Year | LabelShortcutType.DOY | LabelShortcutType.DecimalYear
+shortCutsString = shortCutsInt | shortCutsFloat | LabelShortcutType.Sensor | LabelShortcutType.SourceImage
+shortCutsString |= LabelShortcutType.Date | LabelShortcutType.DateTime | LabelShortcutType.Time
 
 QUICK_LABEL_SHORTCUT_TYPES = {
-    QMetaType.QString:
-        shortCutsInt | shortCutsFloat
-        | LabelShortcutType.Sensor | LabelShortcutType.SourceImage
-        | LabelShortcutType.Date | LabelShortcutType.DateTime | LabelShortcutType.Time,
-    QMetaType.Int: shortCutsInt,
-    QMetaType.Long: shortCutsInt,
-    QMetaType.LongLong: shortCutsInt,
-    QMetaType.UInt: shortCutsInt,
-    QMetaType.ULong: shortCutsInt,
-    QMetaType.ULongLong: shortCutsInt,
-    QMetaType.Float: shortCutsFloat,
-    QMetaType.Double: shortCutsFloat,
-    QMetaType.QDate: shortCutsAny | LabelShortcutType.Date,
-    QMetaType.QDateTime: shortCutsAny | LabelShortcutType.Date | LabelShortcutType.DateTime,
-    QMetaType.QTime: shortCutsAny | LabelShortcutType.Time,
+    QMetaType.Type.QString: shortCutsString,
+    QMetaType.Type.Int: shortCutsInt,
+    QMetaType.Type.Long: shortCutsInt,
+    QMetaType.Type.LongLong: shortCutsInt,
+    QMetaType.Type.UInt: shortCutsInt,
+    QMetaType.Type.ULong: shortCutsInt,
+    QMetaType.Type.ULongLong: shortCutsInt,
+    QMetaType.Type.Float: shortCutsFloat,
+    QMetaType.Type.Double: shortCutsFloat,
+    QMetaType.Type.QDate: shortCutsAny | LabelShortcutType.Date,
+    QMetaType.Type.QDateTime: shortCutsAny | LabelShortcutType.Date | LabelShortcutType.DateTime,
+    QMetaType.Type.QTime: shortCutsAny | LabelShortcutType.Time,
 }
 
 QUICK_LABEL_SHORTCUT_TYPE_TOOLTIPS = {
@@ -111,9 +111,11 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
 
         self.cbLabelType: QComboBox
         self.cbLabelGroup: QComboBox
-        assert isinstance(vl, QgsVectorLayer)
+        if not isinstance(vl, QgsVectorLayer):
+            raise TypeError(f'Expected vl to be QgsVectorLayer, got {type(vl).__name__}')
         field = vl.fields().at(fieldIdx)
-        assert isinstance(field, QgsField)
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
 
         self.labelFieldInfo.setText(f'{field.name()} ({field.typeName()})')
 
@@ -168,18 +170,19 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
         self.changed.emit()
 
     def setShortcutType(self, labelType: LabelShortcutType):
-        assert isinstance(labelType, LabelShortcutType)
+        if not isinstance(labelType, LabelShortcutType):
+            raise TypeError(f'Expected labelType to be LabelShortcutType, got {type(labelType).__name__}')
         currentType = self.shortcutType()
         cb: QComboBox = self.cbLabelType
         if currentType != labelType and self.shortcutModel.isEnabled(labelType):
             for i in range(cb.count()):
-                if labelType == cb.itemData(i, Qt.UserRole):
+                if labelType == cb.itemData(i, Qt.ItemDataRole.UserRole):
                     cb.setCurrentIndex(i)
                     break
 
     def shortcutType(self) -> LabelShortcutType:
 
-        return self.cbLabelType.currentData(Qt.UserRole)
+        return self.cbLabelType.currentData(Qt.ItemDataRole.UserRole)
 
     def onAddGroup(self):
         self.mLabelGroupModel.addGroup(self.labelGroup())
@@ -219,7 +222,7 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
             exists = False
             for r in range(m.rowCount()):
                 item = m.item(r)
-                if grp == item.data(Qt.DisplayRole):
+                if grp == item.data(Qt.ItemDataRole.DisplayRole):
                     exists = True
                     break
             if not exists:
@@ -239,7 +242,7 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
 
         if i >= 0:
             self.cbLabelGroup.setCurrentIndex(i)
-            s = ""
+            # s = ""
         else:
             self.cbLabelGroup.setCurrentText(grp)
 
@@ -259,13 +262,15 @@ class LabelShortcutEditorConfigWidget(QgsEditorConfigWidget):
         return context
 
     def setConfig(self, config: dict):
-        assert isinstance(config, dict)
+        if not isinstance(config, dict):
+            raise TypeError(f'Expected config to be dict, got {type(config).__name__}')
 
         labelType: LabelShortcutType = LabelShortcutType.fromValue(
             config.get(LabelConfigurationKey.LabelType, LabelShortcutType.Off)
         )
 
-        assert isinstance(labelType, LabelShortcutType)
+        if not isinstance(labelType, LabelShortcutType):
+            raise TypeError(f'Expected labelType to be LabelShortcutType, got {type(labelType).__name__}')
         labelGroup: str = config.get(LabelConfigurationKey.LabelGroup, '')
         self.setLabelGroup(labelGroup)
 
@@ -307,17 +312,17 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
         w = None
         if labelType == LabelShortcutType.Classification:
             w = QComboBox(parent)
-        elif fieldType == QMetaType.QDate:
+        elif fieldType == QMetaType.Type.QDate:
             w = QgsDateEdit(parent)
-        elif fieldType == QMetaType.QDateTime:
+        elif fieldType == QMetaType.Type.QDateTime:
             w = QgsDateTimeEdit(parent)
-        elif fieldType == QMetaType.QTime:
+        elif fieldType == QMetaType.Type.QTime:
             w = QgsTimeEdit(parent)
-        elif fieldType == [QMetaType.Float, QMetaType.Double]:
+        elif fieldType == [QMetaType.Type.Float, QMetaType.Type.Double]:
             w = QgsDoubleSpinBox(parent)
             w.setShowClearButton(True)
-        elif fieldType in [QMetaType.Int, QMetaType.Long, QMetaType.LongLong,
-                           QMetaType.UInt, QMetaType.ULong, QMetaType.ULongLong]:
+        elif fieldType in [QMetaType.Type.Int, QMetaType.Type.Long, QMetaType.Type.LongLong,
+                           QMetaType.Type.UInt, QMetaType.Type.ULong, QMetaType.Type.ULongLong]:
             w = QgsSpinBox(parent)
             w.setShowClearButton(True)
         else:
@@ -359,12 +364,12 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
             self.mModel.setClassificationScheme(cs)
             editor.setModel(self.mModel)
 
-        else:
-            s = ""
+        # else:
+        #     s = ""
 
     def onValueChanged(self, *args):
         self.valueChanged.emit(self.value())
-        s = ""
+        # s = ""
 
     def valid(self, *args, **kwargs) -> bool:
         """
@@ -391,26 +396,27 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
         editor = self.widget()
         if isinstance(editor, QLineEdit):
             value = editor.text()
-            dt64 = None
-            try:
-                dt64 = datetime64(value)
-            except Exception:
-                pass
-
-            if isinstance(dt64, np.datetime64) and np.isfinite(dt64):
-                if typeCode == QVariant.DateTime:
-                    return QDateTime(dt64.astype(object))
-                elif typeCode == QVariant.Date:
-                    return QDate(dt64.astype(object))
-            if typeCode == QVariant.String:
+            if typeCode == QMetaType.Type.QString:
                 return value
+            if typeCode in (QMetaType.Type.QDate, QMetaType.Type.QDateTime):
+                value = value.strip()
+                if not value or value.lower() == 'nat':
+                    return self.defaultValue()
+                try:
+                    dt64 = datetime64(value)
+                    if np.isfinite(dt64):
+                        if typeCode == QMetaType.Type.QDateTime:
+                            return QDateTime(dt64.astype(object))
+                        return QDate(dt64.astype(object))
+                except (NotImplementedError, TypeError, ValueError, OverflowError):
+                    return self.defaultValue()
 
         elif isinstance(editor, QgsDateTimeEdit):
-            if typeCode == QVariant.DateTime:
+            if typeCode == QMetaType.Type.QDateTime:
                 return editor.dateTime()
-            elif typeCode == QVariant.Date:
+            elif typeCode == QMetaType.Type.QDate:
                 return editor.date()
-            elif typeCode == QVariant.String:
+            elif typeCode == QMetaType.Type.QString:
                 return str(editor.dateTime())
 
         elif isinstance(editor, (QgsSpinBox, QgsDoubleSpinBox)):
@@ -418,15 +424,15 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
 
         elif isinstance(editor, QComboBox) and labelType == LabelShortcutType.Classification:
             if isinstance(self.mModel, ClassificationSchemeComboBoxModel):
-                c: ClassInfo = editor.currentData(Qt.UserRole)
-                if typeCode in [QMetaType.QString]:
+                c: ClassInfo = editor.currentData(Qt.ItemDataRole.UserRole)
+                if typeCode in [QMetaType.Type.QString]:
                     return c.name()
-                elif typeCode in [QMetaType.QColor]:
+                elif typeCode in [QMetaType.Type.QColor]:
                     return c.color()
                 else:
                     return c.label()
-        else:
-            s = ""
+        # else:
+        #     s = ""
         return self.defaultValue()
 
     def setEnabled(self, enabled: bool):
@@ -447,15 +453,15 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
         # elif isinstance(self.mEditor, QLineEdit):
         w = self.widget()
 
-        if value in [None, QVariant()]:
+        if value in [None, NULL]:
             if isinstance(w, (QgsTimeEdit, QgsDateEdit, QgsDateTimeEdit)):
                 w.setEmpty()
             elif isinstance(w, (QgsSpinBox, QgsDoubleSpinBox)):
                 w.clear()
             elif isinstance(w, QLineEdit):
                 w.clear()
-            else:
-                s = ""
+            # else:
+            #     s = ""
         else:
             if isinstance(w, QgsTimeEdit):
                 w.setTime(QTime(value))
@@ -473,12 +479,12 @@ class LabelShortcutEditorWidgetWrapper(QgsEditorWidgetWrapper):
                 w.setText(str(value))
             elif isinstance(w, QComboBox):
                 for i in range(w.count()):
-                    c: ClassInfo = w.itemData(i, role=Qt.UserRole)
+                    c: ClassInfo = w.itemData(i, role=Qt.ItemDataRole.UserRole)
                     if value in [c.color(), c.label(), c.name()]:
                         w.setCurrentIndex(i)
                         break
-            else:
-                s = ""
+            # else:
+            #     s = ""
 
 
 class LabelShortcutWidgetFactory(QgsEditorWidgetFactory):
@@ -542,7 +548,8 @@ class LabelShortcutWidgetFactory(QgsEditorWidgetFactory):
         if fieldIdx < 0:
             return 0
         field = vl.fields().at(fieldIdx)
-        assert isinstance(field, QgsField)
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
         if field.type() in QUICK_LABEL_SHORTCUT_TYPES:
             return 5
         else:
@@ -608,10 +615,10 @@ class LabelShortcutGroupModel(QAbstractListModel):
         if not index.isValid():
             return None
 
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             return self.mGroups[index.row()]
 
-        if role == Qt.ToolTipRole:
+        if role == Qt.ItemDataRole.ToolTipRole:
             grp = self.mGroups[index.row()]
 
             if grp == '':
@@ -619,7 +626,7 @@ class LabelShortcutGroupModel(QAbstractListModel):
             else:
                 return f'Group "{grp}"'
 
-        if role == Qt.EditRole:
+        if role == Qt.ItemDataRole.EditRole:
             return self.mGroups[index.row()]
 
         return None
@@ -630,7 +637,8 @@ class LabelShortcutTypeModel(QAbstractListModel):
     def __init__(self, field: QgsField, **kwds):
 
         super().__init__(**kwds)
-        assert isinstance(field, QgsField)
+        if not isinstance(field, QgsField):
+            raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
         self.mField = field
 
         self.mShortcutTypes = []
@@ -651,18 +659,18 @@ class LabelShortcutTypeModel(QAbstractListModel):
         }
 
     def headerData(self, section, orientation, role=None):
-        if orientation == Qt.Horizontal:
+        if orientation == Qt.Orientation.Horizontal:
             return 'Label Type'
 
     def flags(self, index: QModelIndex):
 
         if not index.isValid():
-            return Qt.NoItemFlags
+            return Qt.ItemFlag.NoItemFlags
 
         lt = self.mShortcutTypes[index.row()]
-        flags = Qt.NoItemFlags
+        flags = Qt.ItemFlag.NoItemFlags
         if self.mShortcutEnabled[lt]:
-            flags = flags | Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = flags | Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
 
         return flags
 
@@ -680,11 +688,11 @@ class LabelShortcutTypeModel(QAbstractListModel):
 
         st = self.mShortcutTypes[index.row()]
 
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             return st.name
-        if role == Qt.ToolTipRole:
+        if role == Qt.ItemDataRole.ToolTipRole:
             return QUICK_LABEL_SHORTCUT_TYPE_TOOLTIPS.get(st, st.name)
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             return st
         return None
 
@@ -702,17 +710,16 @@ def createWidgetSetup(labelType: LabelShortcutType,
     :param expression: customized expression, optional
     :return:
     """
-    assert isinstance(labelType, LabelShortcutType)
+    if not isinstance(labelType, LabelShortcutType):
+        raise TypeError(f'Expected labelType to be LabelShortcutType, got {type(labelType).__name__}')
 
     conf = {LabelConfigurationKey.LabelType: labelType.value,
             LabelConfigurationKey.LabelGroup: group}
 
     if isinstance(classification, ClassificationScheme):
-        # assert labelType == LabelShortcutType.Classification
         conf[LabelConfigurationKey.LabelClassification] = classification.asMap()
 
     if isinstance(expression, str):
-        # assert labelType == LabelShortcutType.Customized
         conf[LabelConfigurationKey.LabelExpression] = expression
 
     return QgsEditorWidgetSetup(EDITOR_WIDGET_REGISTRY_KEY, conf)
@@ -732,5 +739,6 @@ def shortcuts(field: QgsField) -> LabelShortcutType:
     :type field:
     :return: [list]
     """
-    assert isinstance(field, QgsField)
+    if not isinstance(field, QgsField):
+        raise TypeError(f'Expected field to be QgsField, got {type(field).__name__}')
     return QUICK_LABEL_SHORTCUT_TYPES.get(field.type(), LabelShortcutType.Off)

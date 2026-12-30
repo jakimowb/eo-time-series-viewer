@@ -1,14 +1,15 @@
-import json
 from typing import List, Set
 
-from eotimeseriesviewer import DIR_REPO
 from qgis.PyQt.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt
 
-INDICES = dict()
-CONSTANTS = dict()
+from eotimeseriesviewer.qgispluginsupport.qps.utils import (
+    SPYNDEX_BANDS, SPYNDEX_CONSTANTS, SPYNDEX_INDICES, has_spyndex,
+)
 
-DIR_SPYNDEX = DIR_REPO / 'eotimeseriesviewer' / 'spyndex'
-assert DIR_SPYNDEX.is_dir()
+SPYNDEX_MESSAGE = (
+    'Band names and spectral indices require spyndex. Install it in the QGIS Python environment '
+    'with "pip install spyndex" or "conda install -c conda-forge spyndex", then restart QGIS.'
+)
 
 
 class BandIdentifier(object):
@@ -53,8 +54,10 @@ class BandIdentifier(object):
         return a
 
     def setWavelength(self, wl1, wl2):
-        assert wl1 < wl2
-        assert wl1 > 0
+        if not wl1 < wl2:
+            raise ValueError('Lower wavelength must be below upper wavelength')
+        if not wl1 > 0:
+            raise ValueError('Wavelength must be positive')
         self.wl_min = wl1
         self.wl_max = wl2
 
@@ -101,7 +104,8 @@ class SpectralIndexConstantModel(QAbstractTableModel):
 
         new_data = dict()
         for short_name, data in constantDefinitions.items():
-            assert short_name == data['short_name']
+            if short_name != data['short_name']:
+                raise ValueError('Spectral index names do not match')
             keys = ['short_name', 'description', 'default']
             new_item = {k: data[k] for k in keys}
             new_item['value'] = new_item.get('value', new_item['default'])
@@ -140,15 +144,8 @@ class SpectralIndexConstantModel(QAbstractTableModel):
             self.endRemoveRows()
 
     def loadFromSpyndex(self):
-        """
-        Loads the band definition for the given satellite sensor from the awesome-spectral-library model
-        :param plattform:
-        :return:
-        """
-        with open(DIR_SPYNDEX / 'data' / 'constants.json') as f:
-            constants = json.load(f)
-
-        self.addConstants(constants)
+        if has_spyndex:
+            self.addConstants({name: vars(constant) for name, constant in SPYNDEX_CONSTANTS.items()})
 
     def loadFromMap(self, data: dict):
 
@@ -157,12 +154,12 @@ class SpectralIndexConstantModel(QAbstractTableModel):
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal:
-            if role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal:
+            if role == Qt.ItemDataRole.DisplayRole:
                 return self.mColumnNames.get(col)
-            if role == Qt.ToolTipRole:
+            if role == Qt.ItemDataRole.ToolTipRole:
                 return self.mColumnToolTips.get(col)
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return str(col)
         return None
 
@@ -172,11 +169,11 @@ class SpectralIndexConstantModel(QAbstractTableModel):
             return None
 
         info = self.mConstantDefinitions[list(self.mConstantDefinitions.keys())[index.row()]]
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             return info
 
         c = index.column()
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             if c == self.cIdentifier:
                 return info['short_name']
             if c == self.cDescription:
@@ -233,10 +230,10 @@ class SpectralIndexBandIdentifierModel(QAbstractTableModel):
     def flags(self, index):
         if index.isValid():
             # c = index.column()
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             return flags
             # return item.qt_flags(index.column())
-        return Qt.NoItemFlags
+        return Qt.ItemFlag.NoItemFlags
 
     def data(self, index: QModelIndex, role: Qt.ItemDataRole):
 
@@ -244,11 +241,11 @@ class SpectralIndexBandIdentifierModel(QAbstractTableModel):
             return None
 
         info = self.mAcronyms[index.row()]
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             return info
 
         c = index.column()
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             if c == self.cIdentifier:
                 return info.identifier
             if c == self.cName:
@@ -269,12 +266,12 @@ class SpectralIndexBandIdentifierModel(QAbstractTableModel):
     def headerData(self, col, orientation, role):
         if Qt is None:
             return None
-        if orientation == Qt.Horizontal:
-            if role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal:
+            if role == Qt.ItemDataRole.DisplayRole:
                 return self.mColumnNames.get(col)
-            if role == Qt.ToolTipRole:
+            if role == Qt.ItemDataRole.ToolTipRole:
                 return self.mColumnToolTips.get(col)
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return str(col)
         return None
 
@@ -337,37 +334,25 @@ class SpectralIndexBandIdentifierModel(QAbstractTableModel):
 
 
 def band_acronyms(plattform: str = None) -> List[BandIdentifier]:
-    path_bands = DIR_SPYNDEX / 'data' / 'bands.json'
+    if not has_spyndex:
+        return []
 
-    to_add: List[BandIdentifier] = []
-    with open(path_bands) as f:
-        dump = json.load(f)
-        for acronym, infos in dump.items():
-            if plattform and plattform not in infos['platforms']:
-                continue
-
-            a = BandIdentifier(infos['short_name'])
-            a.name = infos['long_name']
-            a.setWavelength(infos['min_wavelength'], infos['max_wavelength'])
-
-            to_add.append(a)
-    return to_add
+    # Spyndex exposes platform bands as attributes, including the expanded WorldView names.
+    platform = {'wv2': 'worldview2', 'wv3': 'worldview3'}.get(plattform, plattform)
+    acronyms = []
+    for band in SPYNDEX_BANDS.values():
+        if platform and not hasattr(band, platform):
+            continue
+        identifier = BandIdentifier(band.short_name, band.long_name)
+        identifier.setWavelength(band.min_wavelength, band.max_wavelength)
+        acronyms.append(identifier)
+    return acronyms
 
 
 def spectral_indices() -> dict:
-    global INDICES, CONSTANTS
-    if len(INDICES) == 0:
-        path_indices = DIR_SPYNDEX / 'data' / 'spectral-indices-dict.json'
-        path_constants = DIR_SPYNDEX / 'data' / 'constants.json'
-
-        with open(path_indices) as f:
-            dump = json.load(f)
-            INDICES = dump['SpectralIndices']
-
-        with open(path_constants) as f:
-            dump = json.load(f)
-            CONSTANTS = dump
-    return INDICES
+    if not has_spyndex:
+        return {}
+    return {name: vars(index).copy() for name, index in SPYNDEX_INDICES.items()}
 
 
 def spectral_index_acronyms(band_identifier_model: SpectralIndexBandIdentifierModel = None,
@@ -429,17 +414,17 @@ class SpectralIndexModel(QAbstractTableModel):
 
     def flags(self, index: QModelIndex):
         if index.isValid():
-            flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+            flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
             if index.column() == self.cShortName:
-                flags = flags | Qt.ItemIsUserCheckable
+                flags = flags | Qt.ItemFlag.ItemIsUserCheckable
             return flags
-        return Qt.NoItemFlags
+        return Qt.ItemFlag.NoItemFlags
 
     def headerData(self, section, orientation, role=None):
 
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.mColumnNames[section]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return section + 1
         return None
 
@@ -453,9 +438,9 @@ class SpectralIndexModel(QAbstractTableModel):
         sidx: dict = self._indices[row]
 
         changed = False
-        if col == self.cShortName and role == Qt.CheckStateRole:
+        if col == self.cShortName and role == Qt.ItemDataRole.CheckStateRole:
             short_name = sidx['short_name']
-            if value == Qt.Checked:
+            if value == Qt.CheckState.Checked:
                 self.mShortcuts.add(short_name)
             else:
                 if short_name in self.mShortcuts:
@@ -475,7 +460,7 @@ class SpectralIndexModel(QAbstractTableModel):
 
         sidx: dict = self._indices[row]
 
-        if role == Qt.DisplayRole:
+        if role == Qt.ItemDataRole.DisplayRole:
             if col == self.cShortName:
                 return sidx.get('short_name')
             if col == self.cLongName:
@@ -490,7 +475,7 @@ class SpectralIndexModel(QAbstractTableModel):
                 # return f'<a href="{uri}">{uri}</a>'
             if col == self.cFormula:
                 return sidx.get('formula')
-        if role == Qt.ToolTipRole:
+        if role == Qt.ItemDataRole.ToolTipRole:
             uri = sidx.get('reference')
             tt = [
                 f'<b>{sidx.get("short_name")}</b>',
@@ -502,10 +487,10 @@ class SpectralIndexModel(QAbstractTableModel):
             ]
             return '<br>'.join(tt)
 
-        if role == Qt.CheckStateRole:
+        if role == Qt.ItemDataRole.CheckStateRole:
             if col == self.cShortName:
                 sn = sidx.get('short_name')
-                return Qt.Checked if sn in self.mShortcuts else Qt.Unchecked
+                return Qt.CheckState.Checked if sn in self.mShortcuts else Qt.CheckState.Unchecked
 
         return None
 

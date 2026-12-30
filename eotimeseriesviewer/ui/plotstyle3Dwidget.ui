@@ -71,7 +71,7 @@
      <item>
       <spacer name="horizontalSpacer">
        <property name="orientation">
-        <enum>Qt::Horizontal</enum>
+        <enum>Qt::Orientation::Horizontal</enum>
        </property>
        <property name="sizeHint" stdset="0">
         <size>
@@ -113,10 +113,10 @@
            <height>16777215</height>
           </size>
          </property>
-         <property name="colorDialogTitle">
+         <property name="colorDialogTitle" stdset="0">
           <string>Set line color</string>
          </property>
-         <property name="color">
+         <property name="color" stdset="0">
           <color>
            <red>255</red>
            <green>0</green>
@@ -169,7 +169,7 @@
        <item row="0" column="6">
         <spacer name="horizontalSpacer_2">
          <property name="orientation">
-          <enum>Qt::Horizontal</enum>
+          <enum>Qt::Orientation::Horizontal</enum>
          </property>
          <property name="sizeHint" stdset="0">
           <size>
@@ -201,10 +201,10 @@
            <height>16</height>
           </size>
          </property>
-         <property name="colorDialogTitle">
+         <property name="colorDialogTitle" stdset="0">
           <string>Set point color</string>
          </property>
-         <property name="color">
+         <property name="color" stdset="0">
           <color>
            <red>0</red>
            <green>170</green>
@@ -216,7 +216,7 @@
        <item row="0" column="5">
         <spacer name="horizontalSpacer_3">
          <property name="orientation">
-          <enum>Qt::Horizontal</enum>
+          <enum>Qt::Orientation::Horizontal</enum>
          </property>
          <property name="sizeHint" stdset="0">
           <size>
@@ -264,10 +264,10 @@
        </property>
        <item>
         <widget class="QgsColorButton" name="btn3DMeshItemColor">
-         <property name="colorDialogTitle">
+         <property name="colorDialogTitle" stdset="0">
           <string>Select mesh color</string>
          </property>
-         <property name="color">
+         <property name="color" stdset="0">
           <color>
            <red>85</red>
            <green>170</green>
@@ -278,10 +278,10 @@
        </item>
        <item>
         <widget class="QgsColorButton" name="btn3DMeshItemEdgeColor">
-         <property name="colorDialogTitle">
+         <property name="colorDialogTitle" stdset="0">
           <string>Set edge color</string>
          </property>
-         <property name="color">
+         <property name="color" stdset="0">
           <color>
            <red>255</red>
            <green>170</green>
@@ -330,7 +330,7 @@
        <item>
         <spacer name="horizontalSpacer_4">
          <property name="orientation">
-          <enum>Qt::Horizontal</enum>
+          <enum>Qt::Orientation::Horizontal</enum>
          </property>
          <property name="sizeHint" stdset="0">
           <size>
@@ -361,6 +361,7 @@
    <class>QgsColorButton</class>
    <extends>QToolButton</extends>
    <header>qgscolorbutton.h</header>
+   <container>1</container>
   </customwidget>
  </customwidgets>
  <resources/>

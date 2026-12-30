@@ -304,7 +304,7 @@ The toolbar allows to access the following actions:
     * - |mActionShowSelectedLayers|
       - Show only profiles whose vector layer feature are selected, for example in the map visualization or the an attribute table.
     * - |mActionFileSaveAs|
-      - Save changes to the vector layer
+      - Save temporal profiles as GeoPackage, GeoJSON or CSV
     * - |mActionPanToSelected|
       - Pan the map visualization to the coordinates of selected temporal profiles
     * - |mActionZoomToSelected|
@@ -313,6 +313,25 @@ The toolbar allows to access the following actions:
       - Deselect selected temporal profiles
     * - |attributes|
       - Open the attribute table to show the vector layer features for temporal profile layer selected in the settings table
+
+Saving temporal profiles
+------------------------
+
+Click |mActionFileSaveAs| :guilabel:`Save Temporal Profiles` and choose the profile view and file format.
+To export a subset, select the curves in the plot first. Hold :kbd:`Ctrl` while clicking to select
+multiple curves. In the dialog, check :guilabel:`Export only profiles selected in the plot`.
+The count applies to the chosen profile view.
+
+Both vector formats save geometry, attributes and complete profiles for all source features
+unless you choose to export only the selection. The viewer continues to use the original layer.
+
+* **GeoPackage** stores the layer and its QGIS style in one file. The layer takes its name from the file.
+* **GeoJSON** stores the profiles as nested JSON objects. Keep the matching ``.qml`` file alongside
+  the GeoJSON so QGIS and the viewer can recognize the profile fields when you reopen the file.
+* **CSV (plotted values)** writes one row per plotted feature. The source attributes appear first,
+  excluding spectral and temporal profile fields. Each subsequent column represents a date and time
+  in chronological order. Values reflect the view's sensor expressions and filters. Missing values
+  leave empty cells. Multiple observations at the same instant appear as a JSON list in one cell.
 
 .. _temporal_profile_visualization_settings:
 
@@ -346,7 +365,12 @@ A *profile view* defines:
 
     The python expression dialog to define the formula that calculate sensor specific band values or spectral indices
 
-In the sensor-specific python expressions the ``b(...)`` function is used to extract the band values as numpy array.
+.. warning::
+
+    Only use expressions from trusted sources. Previewing or plotting a profile runs
+    the expression with the same permissions as QGIS.
+
+Enter a single Python expression for each sensor. Use ``b(...)`` to extract band values as a NumPy array.
 These arrays can be used to define the formula to calculate the final plot values.
 If band wavelength and wavelength units are defined for the sensor, the ``b(...)`` function can be used with
 string inputs, like a band identifier or a spectral index acronym.
@@ -371,8 +395,12 @@ string inputs, like a band identifier or a spectral index acronym.
       - returns the NDVI values, requires that wavelength information is provided for the sensor
 
 
-The band identifiers and spectral index definitions are taken from the
-`Awesome Spectral Index project <https://awesome-ee-spectral-indices.readthedocs.io/en/latest/list.html>`_
+Band identifiers and spectral indices require the ``spyndex`` package. Install it in the QGIS Python
+environment with ``pip install spyndex`` or ``conda install -c conda-forge spyndex``, then restart QGIS.
+Numbered bands such as ``b(1)`` work without this package.
+
+Spyndex provides the band identifiers and spectral index definitions from the
+`Awesome Spectral Index project <https://awesome-ee-spectral-indices.readthedocs.io/en/latest/list.html>`_.
 You can inspect them in the EO Time Series Viewer settings (*Others > Settings*):
 For checked indices in the settings list, the profile view context menu will show a shortcut to set it in the
 python expression field.

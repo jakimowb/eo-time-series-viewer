@@ -23,6 +23,7 @@ import math
 import os
 import pathlib
 import random
+import unittest
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -30,6 +31,10 @@ from typing import Any, Dict, List, Match, Pattern, Tuple, Union
 
 import numpy as np
 from osgeo import gdal, osr
+from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtWidgets import QWidget
+from qgis.core import edit, QgsApplication, QgsError, QgsFeature, QgsFields, QgsGeometry, QgsMapToPixel, QgsPointXY, \
+    QgsRasterLayer, QgsVectorLayer
 
 from eotimeseriesviewer import DIR_EXAMPLES
 from eotimeseriesviewer.dateparser import DateTimePrecision, ImageDateUtils
@@ -40,10 +45,6 @@ from eotimeseriesviewer.sensors import SensorInstrument
 from eotimeseriesviewer.temporalprofile.temporalprofile import LoadTemporalProfileTask, TemporalProfileUtils
 from eotimeseriesviewer.timeseries.source import TimeSeriesSource
 from eotimeseriesviewer.timeseries.timeseries import TimeSeries
-from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtWidgets import QWidget
-from qgis.core import edit, QgsApplication, QgsError, QgsFeature, QgsFields, QgsGeometry, QgsMapToPixel, QgsPointXY, \
-    QgsRasterLayer, QgsVectorLayer
 
 start_app = start_app
 
@@ -230,6 +231,7 @@ class EOTSVTestCase(TestCase):
                 print('Wait for QgsTaskManager tasks to be finished...\r', flush=True)
                 has_active_tasks = True
             QgsApplication.processEvents()
+        QgsApplication.processEvents()
         print('\rfinished.', flush=True)
         return has_active_tasks
 
@@ -253,6 +255,10 @@ class EOTSVTestCase(TestCase):
         return example_raster_files()
 
 
+# Static fixture factories run without an active test case.
+_fixture_checks = unittest.TestCase()
+
+
 class TestObjects(TObj):
     """
     Creates objects to be used for testing. It is preferred to generate objects in-memory.
@@ -265,16 +271,41 @@ class TestObjects(TObj):
         :return: List[Dict]
         """
 
-        dump = """[{"date": ["1984-08-24T00:00:00", "1985-06-01T00:00:00", "1985-08-11T00:00:00", "1986-06-27T00:00:00", "1986-07-29T00:00:00", "1987-06-30T00:00:00", "1987-08-17T00:00:00", "1988-07-02T00:00:00", "1988-07-11T00:00:00", "1988-08-28T00:00:00", "1989-06-12T00:00:00", "1989-06-19T00:00:00"], "sensor": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "sensor_ids": ["{\"nb\": 6, \"px_size_x\": 30.0, \"px_size_y\": 30.0, \"dt\": 3, \"wl\": [0.486, 0.57, 0.66, 0.838, 1.677, 2.217], \"wlu\": \"micrometers\", \"name\": null}"], "values": [[686.0, 1240.0, 1091.0, 3248.0, 2889.0, 1678.0], [1093.0, 1067.0, 1036.0, 1753.0, 1899.0, 1219.0], [446.0, 899.0, 620.0, 5779.0, 2009.0, 796.0], [503.0, 730.0, 512.0, 4277.0, 1704.0, 720.0], [445.0, 732.0, 668.0, 2169.0, 1787.0, 965.0], [494.0, 844.0, 568.0, 3688.0, 1420.0, 562.0], [1581.0, 1915.0, 2008.0, 3402.0, 3652.0, 2638.0], [347.0, 688.0, 365.0, 5759.0, 2178.0, 674.0], [734.0, 1011.0, 696.0, 4720.0, 2133.0, 842.0], [519.0, 748.0, 911.0, 1621.0, 2899.0, 2197.0], [405.0, 725.0, 484.0, 4276.0, 1566.0, 536.0], [279.0, 565.0, 377.0, 4009.0, 1658.0, 623.0]]}, {"date": ["1984-08-24T00:00:00", "1985-08-11T00:00:00", "1986-06-27T00:00:00", "1986-07-04T00:00:00", "1986-08-14T00:00:00", "1987-06-30T00:00:00", "1987-07-07T00:00:00", "1987-07-16T00:00:00", "1987-08-17T00:00:00", "1988-07-02T00:00:00", "1989-06-10T00:00:00", "1989-06-19T00:00:00"], "sensor": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "sensor_ids": ["{\"nb\": 6, \"px_size_x\": 30.0, \"px_size_y\": 30.0, \"dt\": 3, \"wl\": [0.486, 0.57, 0.66, 0.838, 1.677, 2.217], \"wlu\": \"micrometers\", \"name\": null}"], "values": [[660, 970, 1117, 1598, 1740, 1183], [625, 987, 1208, 1971, 2301, 1484], [448, 699, 504, 4463, 1491, 575], [515, 721, 585, 4450, 1519, 541], [896, 1378, 1676, 2716, 2954, 1731], [496, 935, 609, 4750, 1594, 567], [587, 1022, 790, 4773, 1963, 772], [2611, 2833, 2653, 5344, 3024, 1416], [1028, 1464, 1612, 2684, 2941, 1628], [527, 1105, 758, 4394, 1220, 506], [377, 559, 377, 4545, 1323, 445], [384, 562, 376, 4649, 1465, 511]]}]"""
+        dump = (
+            r'[{"date": ["1984-08-24T00:00:00", "1985-06-01T00:00:00", "1985-08-11T00:00:00", '
+            r'"1986-06-27T00:00:00", "1986-07-29T00:00:00", "1987-06-30T00:00:00", "1987-08-17T00:00:00", '
+            r'"1988-07-02T00:00:00", "1988-07-11T00:00:00", "1988-08-28T00:00:00", "1989-06-12T00:00:00", '
+            r'"1989-06-19T00:00:00"], "sensor": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "sensor_ids": ["{\"nb\": '
+            r'6, \"px_size_x\": 30.0, \"px_size_y\": 30.0, \"dt\": 3, \"wl\": [0.486, 0.57, 0.66, 0.838, 1.677, '
+            r'2.217], \"wlu\": \"micrometers\", \"name\": null}"], "values": [[686.0, 1240.0, 1091.0, 3248.0, '
+            r'2889.0, 1678.0], [1093.0, 1067.0, 1036.0, 1753.0, 1899.0, 1219.0], [446.0, 899.0, 620.0, 5779.0, '
+            r'2009.0, 796.0], [503.0, 730.0, 512.0, 4277.0, 1704.0, 720.0], [445.0, 732.0, 668.0, 2169.0, '
+            r'1787.0, 965.0], [494.0, 844.0, 568.0, 3688.0, 1420.0, 562.0], [1581.0, 1915.0, 2008.0, 3402.0, '
+            r'3652.0, 2638.0], [347.0, 688.0, 365.0, 5759.0, 2178.0, 674.0], [734.0, 1011.0, 696.0, 4720.0, '
+            r'2133.0, 842.0], [519.0, 748.0, 911.0, 1621.0, 2899.0, 2197.0], [405.0, 725.0, 484.0, 4276.0, '
+            r'1566.0, 536.0], [279.0, 565.0, 377.0, 4009.0, 1658.0, 623.0]]}, {"date": ["1984-08-24T00:00:00", '
+            r'"1985-08-11T00:00:00", "1986-06-27T00:00:00", "1986-07-04T00:00:00", "1986-08-14T00:00:00", '
+            r'"1987-06-30T00:00:00", "1987-07-07T00:00:00", "1987-07-16T00:00:00", "1987-08-17T00:00:00", '
+            r'"1988-07-02T00:00:00", "1989-06-10T00:00:00", "1989-06-19T00:00:00"], "sensor": [0, 0, 0, 0, 0, 0, '
+            r'0, 0, 0, 0, 0, 0], "sensor_ids": ["{\"nb\": 6, \"px_size_x\": 30.0, \"px_size_y\": 30.0, \"dt\": '
+            r'3, \"wl\": [0.486, 0.57, 0.66, 0.838, 1.677, 2.217], \"wlu\": \"micrometers\", \"name\": null}"], '
+            r'"values": [[660, 970, 1117, 1598, 1740, 1183], [625, 987, 1208, 1971, 2301, 1484], [448, 699, 504, '
+            r'4463, 1491, 575], [515, 721, 585, 4450, 1519, 541], [896, 1378, 1676, 2716, 2954, 1731], [496, '
+            r'935, 609, 4750, 1594, 567], [587, 1022, 790, 4773, 1963, 772], [2611, 2833, 2653, 5344, 3024, '
+            r'1416], [1028, 1464, 1612, 2684, 2941, 1628], [527, 1105, 758, 4394, 1220, 506], [377, 559, 377, '
+            r'4545, 1323, 445], [384, 562, 376, 4649, 1465, 511]]}]'
+        )
 
         data = json.loads(dump)
-        assert isinstance(data, list)
+        _fixture_checks.assertIsInstance(data, list)
         for d in data:
-            assert TemporalProfileUtils.isProfileDict(d)
+            _fixture_checks.assertTrue(TemporalProfileUtils.isProfileDict(d))
         return data
 
     @staticmethod
-    def generate_seasonal_ndvi_dates(start_year=1986, end_year=1990, count=100) -> Tuple[np.array, np.array]:
+    def generate_seasonal_ndvi_dates(
+        start_year=1986, end_year=1990, count=100
+    ) -> Tuple[np.ndarray, np.ndarray]:
         if False:
             # Generate evenly spaced dates
             start_date = datetime(start_year, 1, 1)
@@ -332,7 +363,7 @@ class TestObjects(TObj):
             sensors.append(sensorIDs.index(sid))
             dates.append(datetime)
 
-            s = ""
+            # s = ""
 
         addValues(lyr1, '2024-01-01')
         addValues(lyr1, '2024-01-02')
@@ -343,9 +374,9 @@ class TestObjects(TObj):
                        TemporalProfileUtils.Sensor: sensors,
                        TemporalProfileUtils.Date: dates,
                        TemporalProfileUtils.Values: values}
-        assert TemporalProfileUtils.isProfileDict(profileDict)
+        _fixture_checks.assertTrue(TemporalProfileUtils.isProfileDict(profileDict))
         success, error = TemporalProfileUtils.verifyProfile(profileDict)
-        assert success, error
+        _fixture_checks.assertTrue(success, error)
         return profileDict
 
     @staticmethod
@@ -356,7 +387,7 @@ class TestObjects(TObj):
         # files = file_search(DIR_EXAMPLES, '*.tif', recursive=True)
         files = file_search(DIR_EXAMPLES / 'Images', '*.tif', recursive=True)
         TS.addSourceInputs(list(files), runAsync=False)
-        assert len(TS) > 0
+        _fixture_checks.assertGreater(len(TS), 0)
         return TS
 
     @staticmethod
@@ -365,12 +396,12 @@ class TestObjects(TObj):
         if timeseries is None:
             timeseries = TestObjects.createTimeSeries()
         layer = TemporalProfileUtils.createProfileLayer()
-        assert isinstance(layer, QgsVectorLayer)
-        assert layer.isValid()
+        _fixture_checks.assertIsInstance(layer, QgsVectorLayer)
+        _fixture_checks.assertTrue(layer.isValid())
 
         tpFields = TemporalProfileUtils.temporalProfileFields(layer)
-        assert isinstance(tpFields, QgsFields)
-        assert tpFields.count() > 0
+        _fixture_checks.assertIsInstance(tpFields, QgsFields)
+        _fixture_checks.assertGreater(tpFields.count(), 0)
 
         sources = timeseries.sourceUris()
         l0 = QgsRasterLayer(sources[0])
@@ -389,7 +420,8 @@ class TestObjects(TObj):
             f = QgsFeature(layer.fields())
             f.setGeometry(QgsGeometry.fromWkt(point.asWkt()))
             # profileJson = TemporalProfileUtils.profileJsonFromDict(profile)
-            assert TemporalProfileUtils.verifyProfile(profile)
+            success, error = TemporalProfileUtils.verifyProfile(profile)
+            _fixture_checks.assertTrue(success, error)
             f.setAttribute(tpFields[0].name(), profile)
             new_features.append(f)
 
@@ -413,15 +445,15 @@ class TestObjects(TObj):
         i = 0
         import itertools
         drv = gdal.GetDriverByName('GTiff')
-        assert isinstance(drv, gdal.Driver)
+        _fixture_checks.assertIsInstance(drv, gdal.Driver)
         for file in itertools.cycle(files):
             if i >= n:
                 break
 
-            date = d1 + i
+            date = d1 + np.timedelta64(i, 'D')
             path = os.path.join(vsiDir, 'file.{}.{}.tif'.format(i, date))
             dsDst = drv.CreateCopy(path, gdal.Open(file))
-            assert isinstance(dsDst, gdal.Dataset)
+            _fixture_checks.assertIsInstance(dsDst, gdal.Dataset)
             paths.append(path)
 
             i += 1
@@ -435,12 +467,12 @@ class TestObjects(TObj):
         import example
         path = pathlib.Path(example.__file__).parent / 'Images'
         files = list(file_search(path, '*.tif', recursive=True))
-        assert len(files) > 0
+        _fixture_checks.assertGreater(len(files), 0)
         return files
 
     @staticmethod
     def createTestImageSeries(n=1) -> list:
-        assert n > 0
+        _fixture_checks.assertGreater(n, 0)
 
         datasets = []
         for i in range(n):
@@ -463,17 +495,16 @@ class TestObjects(TObj):
         uid = uuid.uuid4()
 
         for i, pathSrc in enumerate(files[0: n_max]):
-            bn = os.path.basename(pathSrc)
+            # bn = os.path.basename(pathSrc)
 
             dsSrc = gdal.Open(pathSrc)
             dtg = ImageDateUtils.datetime(pathSrc)
-            dtg2 = dtg.addSecs(random.randint(60, 300)
-                               )
+            dtg2 = dtg.addSecs(random.randint(60, 300))  # nosec B311 # Test data, no security impact
             pathDst = f'/vsimem/{uid}_shifted_{i}.bsq'
             tops = gdal.TranslateOptions(format='ENVI')
             gdal.Translate(pathDst, dsSrc, options=tops)
             dsDst = gdal.Open(pathDst, gdal.GA_Update)
-            assert isinstance(dsDst, gdal.Dataset)
+            _fixture_checks.assertIsInstance(dsDst, gdal.Dataset)
             gt = list(dsSrc.GetGeoTransform())
             ns, nl = dsDst.RasterXSize, dsDst.RasterYSize
             gt[0] = gt[0] + 0.5 * ns * gt[1]
@@ -481,12 +512,12 @@ class TestObjects(TObj):
             dsDst.SetGeoTransform(gt)
             dsDst.SetMetadata(dsSrc.GetMetadata(''), '')
 
-            dsDst.SetMetadataItem('ACQUISITIONDATETIME', dtg2.toString(Qt.ISODate), 'IMAGERY')
+            dsDst.SetMetadataItem('ACQUISITIONDATETIME', dtg2.toString(Qt.DateFormat.ISODate), 'IMAGERY')
             dsDst.FlushCache()
             del dsDst
             dsDst = None
             dsDst = gdal.Open(pathDst)
-            assert list(dsDst.GetGeoTransform()) == gt
+            _fixture_checks.assertEqual(list(dsDst.GetGeoTransform()), gt)
             movedFiles.append(pathDst)
 
         final = []

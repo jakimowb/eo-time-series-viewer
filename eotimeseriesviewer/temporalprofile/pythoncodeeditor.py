@@ -29,7 +29,7 @@ class PythonExpressionDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
 
-        self.setWindowFlags(self.windowFlags() & ~Qt.WindowContextHelpButtonHint)
+        self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
         loadUi(path_ui, self)
         self.setWindowTitle("Edit Python Expression")
 
@@ -134,7 +134,7 @@ class FieldPythonExpressionWidget(QWidget):
         if self.mLayer:
             dialog.setLayer(self.mLayer)
 
-        dialog.exec_()
+        dialog.exec()
 
     def doValidationRequest(self, data: dict = None):
         if data is None:
@@ -159,7 +159,10 @@ class FieldPythonExpressionWidget(QWidget):
         self.doValidationRequest()
 
     def setLayer(self, layer: QgsVectorLayer):
-        assert isinstance(layer, QgsVectorLayer) and layer.isValid()
+        if not isinstance(layer, QgsVectorLayer):
+            raise TypeError(f'Expected layer to be QgsVectorLayer, got {type(layer).__name__}')
+        if not layer.isValid():
+            raise ValueError('Expected a valid vector layer')
         self.mLayer = layer
 
     def layer(self) -> Optional[QgsVectorLayer]:

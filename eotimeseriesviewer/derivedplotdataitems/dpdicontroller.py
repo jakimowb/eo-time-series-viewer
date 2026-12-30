@@ -5,16 +5,17 @@ from pathlib import Path
 from typing import Any, Dict, Generator, List, Optional, Tuple, Union
 
 import numpy as np
-
-from eotimeseriesviewer.dateparser import ImageDateUtils
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph.pyqtgraph import PlotDataItem
-from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
+from pyqtgraph import PlotDataItem
 from qgis.PyQt.QtCore import pyqtSignal, QObject, Qt
 from qgis.PyQt.QtGui import QAction
 from qgis.PyQt.QtWidgets import QCheckBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMenu, QTabWidget, \
     QVBoxLayout, QWidget, QDialogButtonBox
 from qgis.PyQt.QtWidgets import QToolButton
 from qgis.gui import QgsCodeEditorPython, QgsMessageBar
+
+from eotimeseriesviewer.dateparser import ImageDateUtils
+from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
+from eotimeseriesviewer.temporalprofile.profilecode import run_profile_code
 
 
 def dpdiInputData(pdi: PlotDataItem) -> dict[str, Any]:
@@ -71,7 +72,8 @@ class DPDIController(QObject):
             self.visibilityChanged.emit(self.mShow)
 
     def createDerivedPlotDataItems(self, pdi: PlotDataItem) -> List[PlotDataItem]:
-        assert isinstance(pdi, PlotDataItem)
+        if not isinstance(pdi, PlotDataItem):
+            raise TypeError(f'Expected pdi to be PlotDataItem, got {type(pdi).__name__}')
         """
         Creates one (or more) PlotDataItems relating to the input PlotDataItem ``pdi``,
         using the function set by `setFunction(func)`
@@ -85,10 +87,10 @@ class DPDIController(QObject):
         kwds = dpdiInputData(pdi)
 
         try:
-            exec(self.mFunc, kwds)
-            results = kwds['results']
+            results = run_profile_code(self.mFunc, kwds)['results']
 
-        except Exception as ex:
+        # except Exception as ex:
+        except Exception:
             results = None
 
         derived_items = []
@@ -145,19 +147,17 @@ class DPDIController(QObject):
                     }
 
         try:
-            exec(func, _globals)
-            results = _globals['results']
+            run_profile_code(func, _globals)
         except Exception as ex:
             return False, str(ex)
         return True, None
 
-    def prepareFunction(self, code: str) -> Tuple[Optional[types.CodeType], Optional[str]]:
-        assert isinstance(code, str)
-
+    @staticmethod
+    def prepareFunction(code: str) -> Tuple[Optional[types.CodeType], Optional[str]]:
         error = None
         compiled_code = None
         try:
-            compiled_code = compile(code, f'<user_code: "{code}">', 'exec')
+            compiled_code = compile(code, '<profile function>', 'exec')
         except Exception as ex:
             error = str(ex)
 
@@ -170,7 +170,7 @@ class DPDIController(QObject):
         return self.mError
 
     def setFunction(self,
-                    func: Union[types.FunctionType, str],
+                    func: Union[types.CodeType, str],
                     description: str = None) -> bool:
         """
         Set the user-defined function to generate derived plot data items
@@ -254,7 +254,7 @@ class DPDIControllerModel(QObject):
         if isinstance(self.mExampleFolder, Path):
             d.setExampleFolder(self.mExampleFolder)
 
-        if d.exec_() == QDialog.Accepted:
+        if d.exec() == QDialog.DialogCode.Accepted:
             d.updateModel(self)
 
     def setExampleFolder(self, path: Union[str, Path]):
@@ -276,20 +276,14 @@ class DPDIControllerModel(QObject):
         :param data: dict with keys 'code'
         :return: dict: data dict with values for 'success' (bool) and 'error' (None or str)
         """
-        code = data.get('code')
-        if isinstance(self.mExamplePDI, PlotDataItem):
-            pdi = self.mExamplePDI
-
-            code = data.get('code')
+        func, error = DPDIController.prepareFunction(data.get('code'))
+        if func is not None and isinstance(self.mExamplePDI, PlotDataItem):
             try:
-                func = compile(code, f'<user_code: "{code}">', 'exec')
-                kwds = dpdiInputData(pdi)
-                exec(func, kwds)
-                data['success'] = True
-                data['error'] = None
+                run_profile_code(func, dpdiInputData(self.mExamplePDI))
             except Exception as ex:
-                data['success'] = False
-                data['error'] = str(ex)
+                error = str(ex)
+        data['success'] = error is None
+        data['error'] = error
 
     def populateContextMenu(self, menu: QMenu):
 
@@ -365,7 +359,7 @@ class DPDIControllerModel(QObject):
 
     def removeController(self, c: DPDIController):
         if c in self.mController:
-            i = self.mController.index(c)
+            # i = self.mController.index(c)
             self.mController.remove(c)
             derived_items = self.removeControllerItems(c)
             self.controllerRemoved.emit(c)
@@ -377,8 +371,10 @@ DEFAULT_CODE = \
 import numpy as np
 
 global x, y
-assert isinstance(x, np.ndarray)
-assert isinstance(y, np.ndarray)
+if not isinstance(x, np.ndarray):
+    raise TypeError('Expected x to be np.ndarray')
+if not isinstance(y, np.ndarray):
+    raise TypeError('Expected y to be np.ndarray')
 # x = time stamps (float) used for plotting
 # y = profile values, e.g., calculated NDVI values
 # dates = the time as numpy np.ndarray
@@ -408,13 +404,13 @@ class DPDIControllerSettingsWidget(QWidget):
         self.cbShow.setToolTip('Show/hide in plot')
         self.messageBar: QgsMessageBar = QgsMessageBar(parent=self)
 
-        l = QHBoxLayout()
-        l.addWidget(self.cbShow)
-        l.addWidget(QLabel('Name'))
-        l.addWidget(self.tbTitle)
+        layout = QHBoxLayout()
+        layout.addWidget(self.cbShow)
+        layout.addWidget(QLabel('Name'))
+        layout.addWidget(self.tbTitle)
 
         v = QVBoxLayout()
-        v.addLayout(l)
+        v.addLayout(layout)
         v.addWidget(self.messageBar)
         v.addWidget(self.codeEditor)
         self.setLayout(v)
@@ -501,13 +497,14 @@ class DPDIControllerSettingsDialog(QDialog):
     def __init__(self, model: DPDIControllerModel, udf_folder: Union[str, Path, None] = None, parent=None):
         super().__init__(parent)
 
-        assert isinstance(model, DPDIControllerModel)
+        if not isinstance(model, DPDIControllerModel):
+            raise TypeError(f'Expected model to be DPDIControllerModel, got {type(model).__name__}')
 
         UI_DIR = Path(__file__).parent
 
         loadUi(UI_DIR / 'dpdicontrollersettingsdialog.ui', self)
         self.setWindowTitle('Derived Plot Data Item Settings')
-        self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
 
         path_help = UI_DIR / 'controllerhelp.md'
         if path_help.is_file():
@@ -527,7 +524,8 @@ class DPDIControllerSettingsDialog(QDialog):
         self.actionSaveUDF.triggered.connect(self.saveUDF)
 
         self.mTabWidget: QTabWidget
-        assert isinstance(self.mTabWidget, QTabWidget)
+        if not isinstance(self.mTabWidget, QTabWidget):
+            raise TypeError('Expected self.mTabWidget to be QTabWidget')
         self.mUDFFolder: Optional[Path] = None
         self.mCodeWidgets: List[DPDIControllerSettingsWidget] = []
 
@@ -536,7 +534,7 @@ class DPDIControllerSettingsDialog(QDialog):
 
         self.buttonBox.accepted.connect(self.accept)
         self.buttonBox.rejected.connect(self.reject)
-        self.buttonBox.button(QDialogButtonBox.Apply).clicked.connect(self.controllerChanged)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Apply).clicked.connect(self.controllerChanged)
 
         self.connectControllerModel(model)
 
@@ -607,10 +605,10 @@ class DPDIControllerSettingsDialog(QDialog):
                 a: QAction = menu.addAction(udf_file.name)
                 a.setToolTip(f'Load {udf_file}')
                 a.triggered.connect(lambda *args, f=udf_file: self.loadUDF(f))
-            self.btnLoadUDF.setPopupMode(QToolButton.MenuButtonPopup)
+            self.btnLoadUDF.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
             self.btnLoadUDF.setMenu(menu)
         else:
-            self.btnLoadUDF.setPopupMode(QToolButton.DelayedPopup)
+            self.btnLoadUDF.setPopupMode(QToolButton.ToolButtonPopupMode.DelayedPopup)
 
     def currentUDFWidget(self) -> Optional[DPDIControllerSettingsWidget]:
         w = self.mTabWidget.currentWidget()
@@ -647,7 +645,8 @@ class DPDIControllerSettingsDialog(QDialog):
     def updateModel(self, model: Optional[DPDIControllerModel] = None):
         if model is None:
             model = self.mModel
-        assert isinstance(model, DPDIControllerModel)
+        if not isinstance(model, DPDIControllerModel):
+            raise TypeError(f'Expected model to be DPDIControllerModel, got {type(model).__name__}')
         model.clearController()
         model.setShowSelectedOnly(self.showSelectedOnly())
 
@@ -693,7 +692,8 @@ class DPDIControllerSettingsDialog(QDialog):
             self.addControllerSettingsWidget(w)
 
     def addControllerSettingsWidget(self, w: DPDIControllerSettingsWidget):
-        assert isinstance(w, DPDIControllerSettingsWidget)
+        if not isinstance(w, DPDIControllerSettingsWidget):
+            raise TypeError(f'Expected w to be DPDIControllerSettingsWidget, got {type(w).__name__}')
         w.nameChanged.connect(self.onNameChanged)
         idx = self.mTabWidget.addTab(w, w.name())
         self.mCodeWidgets.append(w)
@@ -753,7 +753,8 @@ class DPDIControllerSettingsDialog(QDialog):
         :param w:
         :return:
         """
-        assert isinstance(w, DPDIControllerSettingsWidget)
+        if not isinstance(w, DPDIControllerSettingsWidget):
+            raise TypeError(f'Expected w to be DPDIControllerSettingsWidget, got {type(w).__name__}')
         if w in self.mCodeWidgets:
             self.mTabWidget.removeTab(self.mTabWidget.indexOf(w))
             self.mCodeWidgets.remove(w)

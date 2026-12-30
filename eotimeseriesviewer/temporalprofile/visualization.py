@@ -21,29 +21,31 @@
 import logging
 import os
 import sys
+import weakref
 from itertools import chain
 from typing import Dict, List, Optional, Tuple, Union
 
 import numpy as np
-
-from eotimeseriesviewer import DIR_UI
-from eotimeseriesviewer.timeseries.timeseries import TimeSeries
+import pyqtgraph as pg
+from pyqtgraph import mkBrush, mkPen, SignalProxy
 from qgis.PyQt.QtCore import QMetaObject
 from qgis.PyQt.QtCore import pyqtSignal, QAbstractItemModel, QDateTime, QItemSelectionModel, QModelIndex, QObject, \
     QPoint, Qt
 from qgis.PyQt.QtGui import QColor, QPen
 from qgis.PyQt.QtWidgets import QAction, QMenu, QProgressBar, QSlider, QTableView, QToolButton, QWidgetAction
-from qgis.core import QgsApplication, QgsCoordinateTransform, QgsExpression, QgsExpressionContext, \
-    QgsExpressionContextUtils, QgsFeature, QgsFeatureRequest, QgsField, QgsFields, QgsGeometry, QgsMapLayer, QgsPointXY, \
-    QgsProject, QgsTaskManager, QgsVectorLayer, QgsVectorLayerUtils
+from qgis.core import (QgsApplication, QgsCoordinateTransform, QgsExpression, QgsExpressionContext,
+                       QgsExpressionContextUtils, QgsFeature, QgsFeatureRequest, QgsField, QgsFields, QgsGeometry,
+                       QgsMapLayer, QgsPointXY, QgsProject, QgsTaskManager, QgsVectorLayer, QgsVectorLayerUtils)
 from qgis.gui import QgsDockWidget, QgsFilterLineEdit
+
+from eotimeseriesviewer import DIR_UI
+from eotimeseriesviewer.timeseries.timeseries import TimeSeries
 from .datetimeplot import DateTimePlotDataItem, DateTimePlotWidget
+from .export import SaveTemporalProfilesDialog
 from .plotsettings import PlotSettingsProxyModel, PlotSettingsTreeModel, PlotSettingsTreeView, \
     PlotSettingsTreeViewDelegate, TPVisGroup
 from .temporalprofile import LoadTemporalProfileTask, TemporalProfileUtils
 from ..qgispluginsupport.qps.plotstyling.plotstyling import PlotStyle
-from ..qgispluginsupport.qps.pyqtgraph import pyqtgraph as pg
-from ..qgispluginsupport.qps.pyqtgraph.pyqtgraph import mkBrush, mkPen, SignalProxy
 from ..qgispluginsupport.qps.signalproxy import SignalProxyUndecorated
 from ..qgispluginsupport.qps.utils import loadUi, SpatialPoint
 from ..qgispluginsupport.qps.vectorlayertools import VectorLayerTools
@@ -65,7 +67,8 @@ except ModuleNotFoundError as ex:
 
 
 def getTextColorWithContrast(c):
-    assert isinstance(c, QColor)
+    if not isinstance(c, QColor):
+        raise TypeError(f'Expected c to be QColor, got {type(c).__name__}')
     if c.lightness() < 0.5:
         return QColor('white')
     else:
@@ -73,14 +76,16 @@ def getTextColorWithContrast(c):
 
 
 def selectedModelIndices(tableView):
-    assert isinstance(tableView, QTableView)
+    if not isinstance(tableView, QTableView):
+        raise TypeError(f'Expected tableView to be QTableView, got {type(tableView).__name__}')
     result = {}
 
     sm = tableView.selectionModel()
     m = tableView.model()
     if isinstance(sm, QItemSelectionModel) and isinstance(m, QAbstractItemModel):
         for idx in sm.selectedIndexes():
-            assert isinstance(idx, QModelIndex)
+            if not isinstance(idx, QModelIndex):
+                raise TypeError(f'Expected idx to be QModelIndex, got {type(idx).__name__}')
             if idx.row() not in result.keys():
                 result[idx.row()] = idx
     return result.values()
@@ -101,7 +106,7 @@ class _SensorPoints(pg.PlotDataItem):
 
     # On right-click, raise the context menu
     def mouseClickEvent(self, ev):
-        if ev.button() == Qt.RightButton:
+        if ev.button() == Qt.MouseButton.RightButton:
             if self.raiseContextMenu(ev):
                 ev.accept()
 
@@ -135,7 +140,7 @@ class _SensorPoints(pg.PlotDataItem):
 
             alpha = QWidgetAction(self.menu)
             alphaSlider = QSlider()
-            alphaSlider.setOrientation(Qt.Horizontal)
+            alphaSlider.setOrientation(Qt.Orientation.Horizontal)
             alphaSlider.setMaximum(255)
             alphaSlider.setValue(255)
             alphaSlider.valueChanged.connect(self.setAlpha)
@@ -167,18 +172,18 @@ class TemporalProfileVisualization(QObject):
         self.mPreUpdateTasks = list()
 
         # self.mLayerConnections: List[QgsVectorLayer] = []
-        self.mLayerConnectionSignalProxys: Dict[str, List[pg.SignalProxy]] = dict()
+        self.mLayerConnectionSignalProxys: Dict[str, List[Union[SignalProxy, QMetaObject.Connection]]] = dict()
 
         self.mModel = PlotSettingsTreeModel()
         self.mModel.setPlotWidget(self.mPlotWidget)
         self.mModel.itemChanged.connect(self.updatePlotIfChanged)
         self.mModel.updateLayerRequest.connect(self.updateLayerConnections)
 
-        settingsActions = [
-            self.mPlotWidget.dateTimeViewBox().mActionShowMapViewRange,
-            self.mPlotWidget.dateTimeViewBox().mActionShowCrosshair,
-            self.mPlotWidget.dateTimeViewBox().mActionShowCursorValues,
-        ]
+        # settingsActions = [
+        #     self.mPlotWidget.dateTimeViewBox().mActionShowMapViewRange,
+        #     self.mPlotWidget.dateTimeViewBox().mActionShowCrosshair,
+        #     self.mPlotWidget.dateTimeViewBox().mActionShowCursorValues,
+        # ]
         # for a in settingsActions:
         #    self.mModel.mSettingsNode.createActionItem(a)
 
@@ -209,7 +214,7 @@ class TemporalProfileVisualization(QObject):
             for proxySignal in proxySignals:
                 if isinstance(proxySignal, SignalProxy):
                     proxySignal.flush()
-        s = ""
+        # s = ""
 
     def removeAllLayerConnections(self):
         for lid in list(self.mLayerConnectionSignalProxys.keys()):
@@ -245,7 +250,7 @@ class TemporalProfileVisualization(QObject):
         """
         old_lids = list(self.mLayerConnectionSignalProxys.keys())
         layers = self.mModel.layers()
-        new_lids = [l.id() for l in layers]
+        new_lids = [layer.id() for layer in layers]
 
         for lyr in layers:
             lid = lyr.id()
@@ -253,8 +258,12 @@ class TemporalProfileVisualization(QObject):
                 # register signals
                 rl = 60
 
+                def on_layer_deleted(*args, layer_id=lid, ref=weakref.ref(self)):
+                    if (vis := ref()) is not None:
+                        vis.removeLayerConnection(layer_id)
+
                 proxies = [
-                    # lyr.willBeDeleted.connect(lambda *args, _lid=lid: self.removeLayerConnection(_lid)),
+                    lyr.willBeDeleted.connect(on_layer_deleted),
                     # lyr.attributeValueChanged.connect(lambda *args: self.updatePlot()),
                     # lyr.selectionChanged.connect(lambda *args: self.onLayerFeatureSelectionChanged()),
                     # lyr.selectionChanged.connect(lambda *args: self.updatePlot()),
@@ -271,7 +280,6 @@ class TemporalProfileVisualization(QObject):
 
                 ]
                 self.mLayerConnectionSignalProxys[lid] = proxies
-                lyr.willBeDeleted.connect(lambda *args, fid=lyr.id(): self.removeLayerConnection(fid))
 
         for lid in old_lids:
             if lid not in new_lids:
@@ -341,13 +349,14 @@ class TemporalProfileVisualization(QObject):
         :param run_async: bool, set True (default) to load the temporal profile using the QgsTaskManager
         :return: bool, True, if loading was started.
         """
-        assert isinstance(point, SpatialPoint)
+        if not isinstance(point, SpatialPoint):
+            raise TypeError(f'Expected point to be SpatialPoint, got {type(point).__name__}')
 
         ts: TimeSeries = self.timeSeries()
         if not isinstance(ts, TimeSeries):
             return False
 
-        generalSettings = self.mModel.mSettingsNode.settingsMap()
+        # generalSettings = self.mModel.mSettingsNode.settingsMap()
 
         if not isinstance(layer, QgsVectorLayer):
             for (lyr, fn) in self.layerFields():
@@ -358,9 +367,9 @@ class TemporalProfileVisualization(QObject):
         if isinstance(field, QgsField):
             field = field.name()
 
-        if not (isinstance(layer, QgsVectorLayer)
-                and field in layer.fields().names()
-                and TemporalProfileUtils.isProfileField(layer.fields()[field])):
+        if not isinstance(layer, QgsVectorLayer) or field not in layer.fields().names():
+            return False
+        if not TemporalProfileUtils.isProfileField(layer.fields()[field]):
             return False
 
         crs_pt = point.crs()
@@ -433,7 +442,8 @@ class TemporalProfileVisualization(QObject):
             self.mTasks.append(task)
             if run_async:
                 tm: QgsTaskManager = QgsApplication.instance().taskManager()
-                tid = tm.addTask(task)
+                # tid = tm.addTask(task)
+                tm.addTask(task)
             else:
                 task.finished(task.run_serial())
         self.candidatesChanged.emit()
@@ -457,7 +467,8 @@ class TemporalProfileVisualization(QObject):
 
     def onInterimResults(self, *args):
 
-        s = ""
+        # s = ""
+        pass
 
     def onTaskFinished(self):
         task = self.sender()
@@ -503,7 +514,7 @@ class TemporalProfileVisualization(QObject):
             except Exception as ex:
                 logger.warning(f'Failed to load temporal profile: {ex}\n{task.info()}')
 
-        s = ""
+        # s = ""
 
     def setFilter(self, filter: str):
         self.mProxyModel.setFilterWildcard(filter)
@@ -528,9 +539,9 @@ class TemporalProfileVisualization(QObject):
             lyr = v.layer()
             field = v.field()
 
-            if (TemporalProfileUtils.isProfileLayer(lyr)
-                    and field in lyr.fields().names()
-                    and TemporalProfileUtils.isProfileField(lyr.fields()[field])):
+            if TemporalProfileUtils.isProfileLayer(lyr) and field in lyr.fields().names() and (
+                TemporalProfileUtils.isProfileField(lyr.fields()[field])
+            ):
                 vis.setLayer(lyr)
                 vis.setField(field)
                 # other settings to copy?
@@ -540,8 +551,8 @@ class TemporalProfileVisualization(QObject):
         for lyr in self.mModel.project().mapLayers().values():
             if TemporalProfileUtils.isProfileLayer(lyr):
                 field = TemporalProfileUtils.profileFields(lyr).field(0)
-                # assert lyr.project() == self.project()
-                assert lyr.id() in self.project().mapLayers()
+                if lyr.id() not in self.project().mapLayers():
+                    raise ValueError('Layer is missing from the project')
                 # vis.setProject(lyr.project())
                 vis.setLayer(lyr)
                 vis.setField(field)
@@ -569,7 +580,7 @@ class TemporalProfileVisualization(QObject):
             m = self.mTreeView.model()
             for r in range(m.rowCount()):
                 idx = m.index(r, 0)
-                item = m.data(idx, Qt.UserRole)
+                item = m.data(idx, Qt.ItemDataRole.UserRole)
                 if isinstance(item, TPVisGroup) and item.mLayerID == lid:
                     sm: QItemSelectionModel = self.mTreeView.selectionModel()
                     sm.select(idx,
@@ -596,7 +607,7 @@ class TemporalProfileVisualization(QObject):
         indices = self.mTreeView.selectedIndexes()
         selected = []
         for idx in indices:
-            item = idx.data(Qt.UserRole)
+            item = idx.data(Qt.ItemDataRole.UserRole)
             if isinstance(item, TPVisGroup) and item not in selected:
                 selected.append(item)
         return selected
@@ -624,7 +635,7 @@ class TemporalProfileVisualization(QObject):
         if settings != self.mLastSettings:
 
             update_heavy = False
-            update_stats = False
+            # update_stats = False
 
             g_new = settings.get('general', {})
             g_old = self.mLastSettings.get('general', {})
@@ -650,7 +661,8 @@ class TemporalProfileVisualization(QObject):
         def settingsValue(key: Union[str, List[str]], default=None):
             if isinstance(key, str):
                 key = key.split('/')
-            assert isinstance(key, list)
+            if not isinstance(key, list):
+                raise TypeError(f'Expected key to be list, got {type(key).__name__}')
             item = settings
             for k in key:
                 if isinstance(item, dict) and k in item:
@@ -659,7 +671,7 @@ class TemporalProfileVisualization(QObject):
                     return default
             return item
 
-        pw = self.mPlotWidget
+        # pw = self.mPlotWidget
         #
         # cand_target_layer, cand_target_field = settings.get('candidates', {}).get('candidate_target', (None, None))
         cand_linestyle = settingsValue('general/candidates/line_style')
@@ -670,7 +682,8 @@ class TemporalProfileVisualization(QObject):
         elif isinstance(cand_linestyle, dict):
             cand_linestyle = PlotStyle.fromMap(cand_linestyle)
 
-        assert isinstance(cand_linestyle, PlotStyle)
+        if not isinstance(cand_linestyle, PlotStyle):
+            raise TypeError(f'Expected cand_linestyle to be PlotStyle, got {type(cand_linestyle).__name__}')
 
         antialias = settingsValue('general/antialias', False)
 
@@ -678,14 +691,9 @@ class TemporalProfileVisualization(QObject):
         project = self.project()
         PROFILE_CANDIDATES = self.profileCandidates()
 
-        # collects information required to calculate the x and y values for each sensor
-        # using use-defined expressions
-
-        # Lookup for sensor specifications
         SENSOR_SPECS: Dict[str, Dict] = dict()
         SID2MATCH = dict()
-
-        selectedProfiles = dict()
+        sensor_settings = [view['sensors'] for view in settings['visualizations']]
         layers = []
         for i, vis in enumerate(settings['visualizations']):
             vis: dict
@@ -739,13 +747,11 @@ class TemporalProfileVisualization(QObject):
             selected_fids: List[int] = lyr.selectedFeatureIds()
             if self.showSelectedOnly():
                 request.setFilterFids(selected_fids)
-                selected_fids.clear()
 
             BAND_EXPRESSIONS = dict()
             SENSOR_VISUALS = dict()
             LABEL_EXPRESSION = QgsExpression(vis.get('label', lyr.displayExpression()))
-            s = ""
-            vis_sensors = vis['sensors']
+            # s = ""
 
             fid_done = set()
             for feature in chain(candidateFeatures, lyr.getFeatures(request)):
@@ -764,9 +770,9 @@ class TemporalProfileVisualization(QObject):
                 if not isinstance(tpData, dict):
                     continue
 
-                missing_sensor_settings = []
+                # missing_sensor_settings = []
                 # collect for each sensor some specifications that we use to calculate the x and y values
-                added_sensor_settings: bool = False
+                # added_sensor_settings: bool = False
 
                 for i_sid, sid in enumerate(tpData[TemporalProfileUtils.SensorIDs]):
 
@@ -788,35 +794,29 @@ class TemporalProfileVisualization(QObject):
                             # the sensor does not exist in the time series and has no matching sensor
                             # add it to the list of all available sensors
                             sensor = SensorInstrument(sid)
-                            added = self.timeSeries().addSensors(sensor)
+                            # added = self.timeSeries().addSensors(sensor)
+                            self.timeSeries().addSensors(sensor)
                             SENSOR_SPECS[sid] = TemporalProfileUtils.sensorSpecs(sid)
                             SENSOR_SPECS[sensor.id()] = SENSOR_SPECS[sid]
                             SID2MATCH[sid] = sensor.id()
-                            # we added new sensor node(s)
-                            # -> update the visualization settings for sensors
-                            settings2 = self.settings()
-                            vis_sensors = settings2.get('visualizations')[i]['sensors']
+                            # Adding a sensor creates settings for subsequent views too.
+                            sensor_settings = [view['sensors'] for view in self.settings()['visualizations']]
 
-                        # prepare the band expression
-                        # and visualization properties for the new sid
+                    # Each view prepares its own expressions, even for sensors shared with other views.
+                    if sid not in BAND_EXPRESSIONS:
+                        match_id = SID2MATCH.get(sid, sid)
+                        if match_id not in BAND_EXPRESSIONS:
+                            SID2VIS = {v['sensor_id']: v for v in sensor_settings[i]}
+                            vis_sensor = SID2VIS[match_id]
+                            prepared_expr = None
+                            if vis_sensor['show']:
+                                prepared_expr, error = TemporalProfileUtils.prepareBandExpression(
+                                    vis_sensor['expression'])
+                            BAND_EXPRESSIONS[match_id] = prepared_expr
+                            SENSOR_VISUALS[match_id] = vis_sensor
 
-                        if sid not in BAND_EXPRESSIONS:
-                            match_id = SID2MATCH[sid]
-
-                            if match_id not in BAND_EXPRESSIONS:
-                                SID2VIS = {v['sensor_id']: v for v in vis_sensors}
-                                vis_sensor = SID2VIS[match_id]
-                                if vis_sensor['show']:
-                                    prepared_expr, error = TemporalProfileUtils.prepareBandExpression(
-                                        vis_sensor['expression'])
-                                else:
-                                    # skip values of this sensor
-                                    prepared_expr = None
-                                BAND_EXPRESSIONS[match_id] = prepared_expr
-                                SENSOR_VISUALS[match_id] = vis_sensor
-
-                            BAND_EXPRESSIONS[sid] = BAND_EXPRESSIONS[match_id]
-                            SENSOR_VISUALS[sid] = SENSOR_VISUALS[match_id]
+                        BAND_EXPRESSIONS[sid] = BAND_EXPRESSIONS[match_id]
+                        SENSOR_VISUALS[sid] = SENSOR_VISUALS[match_id]
 
                 # get the x and y values to show
                 try:
@@ -848,8 +848,8 @@ class TemporalProfileVisualization(QObject):
                         all_symbol_pens[is_sensor] = mkPen(symbol_style.markerPen)
                         all_symbol_brushes[is_sensor] = mkBrush(symbol_style.markerBrush)
                         all_symbol_sizes[is_sensor] = symbol_style.markerSize
-                    else:
-                        s = ""
+                    # else:
+                    #     s = ""
 
                 # data = {'x': timestamps,
                 #        'y': all_y.astype(float)}
@@ -865,9 +865,11 @@ class TemporalProfileVisualization(QObject):
                         expr = QgsExpression(LABEL_EXPRESSION)
                         result = expr.evaluate(feature_context)
                         if expr.hasParserError():
-                            s = ""
+                            # s = ""
+                            pass
                         elif expr.hasEvalError():
-                            s = ""
+                            # s = ""
+                            pass
                         else:
                             if result is None:
                                 name = None
@@ -910,6 +912,7 @@ class TemporalProfileVisualization(QObject):
                     # pdi.curve.setAcceptHoverEvents(True)
                     # pdi.setAcceptTouchEvents(True)
                     pdi.mLayerId = lyr.id()
+                    pdi.mVisualizationIndex = i
                     pdi.mFeatureID = feature.id()
                     if is_candidate:
                         pdi.setZValue(999998)
@@ -935,13 +938,14 @@ class TemporalProfileVisualization(QObject):
             print('\n'.join(info), file=sys.stderr)
 
     def onTip(self, *args, **kwds) -> str:
-        return None
+        return ''
 
     def initPlot(self):
 
         # create a visualization for each known temporal profile layer
         project = self.project()
-        assert isinstance(project, QgsProject)
+        if not isinstance(project, QgsProject):
+            raise TypeError(f'Expected project to be QgsProject, got {type(project).__name__}')
 
         for lyr in TemporalProfileUtils.profileLayers(project):
             fields: QgsFields = TemporalProfileUtils.profileFields(lyr)
@@ -960,10 +964,11 @@ class TemporalProfileVisualization(QObject):
             self.mModel.addVisualizations(vis)
 
         if len(self.mModel.visualizations()) > 0:
-            try:
-                project.layersAdded.disconnect(self.initPlot)
-            except Exception as ex:
-                pass
+            # try:
+            #     project.layersAdded.disconnect(self.initPlot)
+            # # except Exception as ex:
+            # except Exception:
+            #     pass
 
             self.updatePlot()
 
@@ -1001,6 +1006,7 @@ class TemporalProfileDock(QgsDockWidget):
 
         self.mVis = TemporalProfileVisualization(self.mTreeView, self.mPlotWidget)
         self.mVis.candidatesChanged.connect(self.updateActions)
+        self.mVis.mModel.updateLayerRequest.connect(self.updateActions)
         self.mTreeView.selectionModel().selectionChanged.connect(self.updateActions)
 
         self.mVis.loadingProgress.connect(self.setProgress)
@@ -1014,6 +1020,7 @@ class TemporalProfileDock(QgsDockWidget):
         self.actionRemoveVisualization.triggered.connect(self.mVis.removeSelectedVisualizations)
         self.actionAcceptCandidate.triggered.connect(self.mVis.acceptCandidates)
         self.actionDeselect.triggered.connect(self.deselect)
+        self.actionSaveTemporalProfiles.triggered.connect(self.saveTemporalProfiles)
         self.actionPanToSelected.triggered.connect(self.panToSelected)
         self.actionZoomToSelected.triggered.connect(self.zoomToSelected)
         self.actionShowAttributeTable.setEnabled(False)
@@ -1027,13 +1034,29 @@ class TemporalProfileDock(QgsDockWidget):
 
         self.updateActions()
 
+    def saveTemporalProfiles(self):
+        selected = self.mTreeView.selectedProfileVisualizations()
+        sources = []
+        for index, view in enumerate(self.mVis.mModel.visualizations()):
+            layer = view.layer()
+            if isinstance(layer, QgsVectorLayer) and layer.isValid():
+                items = [item for item in self.mPlotWidget.plotItem.dateTimePlotDataItems()
+                         if item.mVisualizationIndex == index and item.mLayerId == layer.id() and item.isVisible()]
+                if not selected or view in selected or any(item.isSelected() for item in items):
+                    sources.append((f'{index + 1}. {layer.name()} ({view.field()})', layer, items))
+        if sources:
+            dialog = SaveTemporalProfilesDialog(sources, self)
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            dialog.open()
+
     def updateActions(self):
 
-        self.mTreeView.selectedLayers()
         self.actionAcceptCandidate.setEnabled(self.mVis.hasCandidates())
         selectedLayers = self.mTreeView.selectedLayers()
 
-        self.actionShowAttributeTable.setEnabled(len(selectedLayers) > 0)
+        has_selected_layers = len(selectedLayers) > 0
+        self.actionShowAttributeTable.setEnabled(has_selected_layers)
+        self.actionSaveTemporalProfiles.setEnabled(bool(self.mVis.mModel.layers()))
         b = False
         for lyr in selectedLayers:
             lyr: QgsVectorLayer

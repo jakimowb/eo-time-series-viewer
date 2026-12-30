@@ -5,11 +5,11 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PyQt5.QtCore import QDateTime, QMetaType, Qt
-from PyQt5.QtWidgets import QDockWidget, QListWidget
+from qgis.PyQt.QtCore import QDateTime, QMetaType, Qt
 from qgis.PyQt.QtCore import QSize
 from qgis.PyQt.QtWidgets import QApplication, QWidget
-from qgis._core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsField, QgsFields, \
+from qgis.PyQt.QtWidgets import QDockWidget, QListWidget
+from qgis.core import Qgis, QgsApplication, QgsCoordinateReferenceSystem, QgsField, QgsFields, \
     QgsMultiBandColorRenderer, QgsRasterLayer, QgsRectangle, QgsVectorLayer
 from qgis.core import edit
 
@@ -38,7 +38,8 @@ class CreateScreenshots(EOTSVTestCase):
 
         s = ""
         for sensor in eotsv.sensors():
-            assert isinstance(sensor, SensorInstrument)
+            if not isinstance(sensor, SensorInstrument):
+                raise TypeError(f'Expected SensorInstrument, got {type(sensor).__name__}')
             sid = json.loads(sensor.id())
             if sid['nb'] == 6:
                 sensor.setName('Landsat')
@@ -48,7 +49,7 @@ class CreateScreenshots(EOTSVTestCase):
                 sensorRE = sensor
 
     def test_main_gui(self):
-        DOI = QDateTime.fromString('2014-06-24', Qt.ISODate)
+        DOI = QDateTime.fromString('2014-06-24', Qt.DateFormat.ISODate)
         EOI = QgsRectangle(681557.9600758770247921, -752579.3792036195518449,
                            682637.9600758770247921, -751717.1211391034303233)
         SOI = QSize(1200, 650)
@@ -102,7 +103,8 @@ class CreateScreenshots(EOTSVTestCase):
         sidLS = sidRE = None
         self.taskManagerProcessEvents()
         for sensor in TSV.sensors():
-            assert isinstance(sensor, SensorInstrument)
+            if not isinstance(sensor, SensorInstrument):
+                raise TypeError(f'Expected SensorInstrument, got {type(sensor).__name__}')
             sid = json.loads(sensor.id())
             if sid['nb'] == 6:
                 sidLS = sensor.id()
@@ -116,7 +118,7 @@ class CreateScreenshots(EOTSVTestCase):
 
     def test_quick_labeling(self):
 
-        DOI = QDateTime.fromString('2014-06-24', Qt.ISODate)
+        DOI = QDateTime.fromString('2014-06-24', Qt.DateFormat.ISODate)
         eotsv = EOTimeSeriesViewer()
         eotsv.loadExampleTimeSeries(loadAsync=False)
 
@@ -143,7 +145,7 @@ class CreateScreenshots(EOTSVTestCase):
 
     def test_quick_labeling_tp(self):
 
-        DOI = QDateTime.fromString('2014-06-24', Qt.ISODate)
+        DOI = QDateTime.fromString('2014-06-24', Qt.DateFormat.ISODate)
         eotsv = EOTimeSeriesViewer()
         eotsv.loadExampleTimeSeries(loadAsync=False)
 
@@ -169,7 +171,7 @@ class CreateScreenshots(EOTSVTestCase):
         eotsv.close()
 
     def test_quick_labeling_label_groups(self):
-        DOI = QDateTime.fromString('2014-06-24', Qt.ISODate)
+        DOI = QDateTime.fromString('2014-06-24', Qt.DateFormat.ISODate)
         eotsv = EOTimeSeriesViewer()
         eotsv.loadExampleTimeSeries(loadAsync=False)
         eotsv.setMapsPerMapView(4, 1)
@@ -198,24 +200,24 @@ class CreateScreenshots(EOTSVTestCase):
         lyr.setName('land_clearing')
         with edit(lyr):
             lyr.addAttribute(createQuickLabelField(
-                LabelShortcutType.Date, 'def_date', QMetaType.QDate,
+                LabelShortcutType.Date, 'def_date', QMetaType.Type.QDate,
                 group='deforestation'))
             lyr.addAttribute(createQuickLabelField(
-                LabelShortcutType.SourceImage, 'def_img', QMetaType.QString,
+                LabelShortcutType.SourceImage, 'def_img', QMetaType.Type.QString,
                 group='deforestation'))
             lyr.addAttribute(createQuickLabelField(
-                LabelShortcutType.Date, 'bur_date', QMetaType.QDate,
+                LabelShortcutType.Date, 'bur_date', QMetaType.Type.QDate,
                 group='burning'))
             lyr.addAttribute(createQuickLabelField(
-                LabelShortcutType.SourceImage, 'bur_img', QMetaType.QString,
+                LabelShortcutType.SourceImage, 'bur_img', QMetaType.Type.QString,
                 group='burning'))
             lyr.addAttribute(createQuickLabelField(
-                LabelShortcutType.Date, 'til_date', QMetaType.QDate,
+                LabelShortcutType.Date, 'til_date', QMetaType.Type.QDate,
                 group='tilling'))
             lyr.addAttribute(createQuickLabelField(
-                LabelShortcutType.SourceImage, 'til_img', QMetaType.QString,
+                LabelShortcutType.SourceImage, 'til_img', QMetaType.Type.QString,
                 group='tilling'))
-            lyr.addAttribute(QgsField('note', QMetaType.QString))
+            lyr.addAttribute(QgsField('note', QMetaType.Type.QString))
 
         eotsv.addMapLayers([lyr])
 
@@ -231,7 +233,7 @@ class CreateScreenshots(EOTSVTestCase):
 
     def test_FORCE_Data(self):
 
-        DOI = QDateTime.fromString('2017-07-18', Qt.ISODate)
+        DOI = QDateTime.fromString('2017-07-18', Qt.DateFormat.ISODate)
         EOI = QgsRectangle(4328373.3628286831080914, 3192912.9115299843251705,
                            4330201.7091372087597847, 3194741.2578385099768639)
         SOI = QSize(1200, 650)
@@ -248,7 +250,8 @@ class CreateScreenshots(EOTSVTestCase):
 
         sidLS = None
         for sensor in TSV.sensors():
-            assert isinstance(sensor, SensorInstrument)
+            if not isinstance(sensor, SensorInstrument):
+                raise TypeError(f'Expected SensorInstrument, got {type(sensor).__name__}')
             sid = json.loads(sensor.id())
             # '6bands@30.0m'
             if sid['nb'] == 6:
@@ -288,7 +291,8 @@ class CreateScreenshots(EOTSVTestCase):
         makePNG(widget, 'mapViews')
 
         for dockWidget in TSV.ui.findChildren(QDockWidget):
-            assert isinstance(dockWidget, QDockWidget)
+            if not isinstance(dockWidget, QDockWidget):
+                raise TypeError(f'Expected QDockWidget, got {type(dockWidget).__name__}')
             # dockWidget.setFloating(True)
             name = dockWidget.objectName()
             dSize = dockWidget.size()
@@ -321,8 +325,9 @@ class CreateScreenshots(EOTSVTestCase):
 
             if name == 'temporalProfilePanel':
                 dockWidget.resize(QSize(800, 250))
+                if not isinstance(dockWidget.listWidget, QListWidget):
+                    raise TypeError(f'Expected QListWidget, got {type(dockWidget.listWidget).__name__}')
                 for i in range(dockWidget.listWidget.count()):
-                    assert isinstance(dockWidget.listWidget, QListWidget)
                     dockWidget.listWidget.setCurrentRow(i)
                     page = dockWidget.stackedWidget.currentWidget()
                     pageName = page.objectName()
@@ -345,10 +350,8 @@ class CreateScreenshots(EOTSVTestCase):
             # dockWidget.setFloating(False)
 
 
-def widgetScreenshot(widget, path):
-    assert isinstance(widget, QWidget)
-
-    rect = widget.rect()
+def widgetScreenshot(widget: QWidget, path):
+    # rect = widget.rect()
     pixmap = widget.grab()
     # pixmap = QPixmap(rect.size())
     # widget.render(pixmap, QPoint(), QRegion(rect))
@@ -356,9 +359,8 @@ def widgetScreenshot(widget, path):
 
     def widgetScreenshot(widget, path):
         path = Path(path)
-        assert isinstance(widget, QWidget)
         QgsApplication.processEvents()
-        rect = widget.rect()
+        # rect = widget.rect()
         pixmap = widget.grab()
 
         # pixmap = QPixmap(rect.size())
@@ -380,11 +382,11 @@ def stretchToExtent(mv: MapView):
 
 
 def setBandCombination(mv: MapView, sid, r, g, b):
-    assert isinstance(mv, MapView)
     for lyr in mv.layers():
         if isinstance(lyr, QgsRasterLayer) and sid == lyr.customProperty('eotsv/sensor'):
             renderer = lyr.renderer()
-            assert isinstance(renderer, QgsMultiBandColorRenderer)
+            if not isinstance(renderer, QgsMultiBandColorRenderer):
+                raise TypeError(f'Not a QgsMultiBandColorRenderer: {renderer}')
             renderer.setRedBand(r)
             renderer.setGreenBand(g)
             renderer.setBlueBand(b)

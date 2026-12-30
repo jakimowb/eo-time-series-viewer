@@ -1,9 +1,9 @@
 from typing import Tuple
 
+import pyqtgraph as pg
 from qgis.PyQt.QtCore import pyqtSignal, QDateTime
 
 from eotimeseriesviewer.dateparser import ImageDateUtils
-from eotimeseriesviewer.qgispluginsupport.qps.pyqtgraph import pyqtgraph as pg
 
 
 class MapDateRangeItem(pg.LinearRegionItem):

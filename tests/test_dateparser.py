@@ -1,5 +1,6 @@
 import datetime
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from osgeo import gdal, gdal_array
@@ -18,8 +19,8 @@ class TestDateParser(EOTSVTestCase):
     def test_timestamp(self):
 
         inputs = [
-            QDateTime.fromString('2014-06-08T12:24:30', Qt.ISODateWithMs),
-            QDate.fromString('2014-06-08', Qt.ISODate),
+            QDateTime.fromString('2014-06-08T12:24:30', Qt.DateFormat.ISODateWithMs),
+            QDate.fromString('2014-06-08', Qt.DateFormat.ISODate),
             datetime.datetime(2014, 6, 8, 12, 24, 30),
             datetime.date(2014, 6, 8),
         ]
@@ -53,7 +54,7 @@ class TestDateParser(EOTSVTestCase):
 
         for i, example in enumerate(expected):
             year = int(example[0:4])
-            dt = QDateTime.fromString(example, Qt.ISODateWithMs)
+            dt = QDateTime.fromString(example, Qt.DateFormat.ISODateWithMs)
             self.assertIsInstance(dt, QDateTime)
             self.assertTrue(dt.isValid())
             dyr = ImageDateUtils.decimalYear(dt)
@@ -63,13 +64,14 @@ class TestDateParser(EOTSVTestCase):
     def test_date_extraction(self):
 
         pathTmp = '/vsimem/nothing.tif'
-        ds0 = TestObjects.createRasterDataset(path=pathTmp, drv='GTiff')
+        # ds0 = TestObjects.createRasterDataset(path=pathTmp, drv='GTiff')
+        TestObjects.createRasterDataset(path=pathTmp, drv='GTiff')
 
         examples = [
             (pathTmp, None),
-            (exampleNoDataImage, QDateTime.fromString('2014-01-08', Qt.ISODate)),
-            (exampleRapidEye, QDateTime.fromString('2014-06-25', Qt.ISODate)),
-            (exampleLandsat8, QDateTime.fromString('2014-01-15', Qt.ISODate)),
+            (exampleNoDataImage, QDateTime.fromString('2014-01-08', Qt.DateFormat.ISODate)),
+            (exampleRapidEye, QDateTime.fromString('2014-06-25', Qt.DateFormat.ISODate)),
+            (exampleLandsat8, QDateTime.fromString('2014-01-15', Qt.DateFormat.ISODate)),
         ]
 
         for (uri, expected) in examples:
@@ -90,7 +92,17 @@ class TestDateParser(EOTSVTestCase):
 
         dt2 = QDateTime(QDate(2024, 12, 31), QTime())
         self.assertTrue(ImageDateUtils.doiFromDateTime(dt2), 366)
-        s = ""
+        # s = ""
+
+    def test_vrt_date_without_tile_enumeration(self):
+        path = '/vsimem/20210609_LEVEL2_LND08_BOA.vrt'
+        ds = gdal.GetDriverByName('VRT').Create(path, 2, 2, 1)
+        self.addCleanup(gdal.Unlink, path)
+        with patch.object(ds, 'GetFileList') as files:
+            self.assertEqual(ImageDateUtils.dateTimeFromGDALDataset(ds).date(), QDate(2021, 6, 9))
+            ds.SetMetadataItem('ACQUISITIONDATETIME', '2020-03-02', 'IMAGERY')
+            self.assertEqual(ImageDateUtils.dateTimeFromGDALDataset(ds).date(), QDate(2020, 3, 2))
+            files.assert_not_called()
 
     def test_gdal_domains(self):
 
@@ -99,6 +111,7 @@ class TestDateParser(EOTSVTestCase):
         arr = np.ones((2, 2))
 
         ds: gdal.Dataset = gdal_array.SaveArray(arr, path, format='GTiff')
+        ds.SetGeoTransform((0, 1, 0, 2, 0, -1))
         ds.SetMetadataItem('ACQUISITIONDATETIME', '2024-03-02', 'IMAGERY')
         ds.FlushCache()
         del ds
@@ -112,6 +125,7 @@ class TestDateParser(EOTSVTestCase):
         arr = np.ones((2, 2))
 
         ds: gdal.Dataset = gdal_array.SaveArray(arr, path, format='ENVI')
+        ds.SetGeoTransform((0, 1, 0, 2, 0, -1))
         ds.SetMetadataItem('acquisition time', '2025-01-02', 'ENVI')
         ds.FlushCache()
         del ds
@@ -130,19 +144,20 @@ class TestDateParser(EOTSVTestCase):
         ]
 
         for path in examples:
-            print(f'{path} -> {ImageDateUtils.dateTimeFromString(path).toString(Qt.ISODate)}')
+            print(f'{path} -> {ImageDateUtils.dateTimeFromString(path).toString(Qt.DateFormat.ISODate)}')
 
         path = '/vsimem/myimage.tif'
         arr = np.ones((2, 2))
 
         ds: gdal.Dataset = gdal_array.SaveArray(arr, path, format='GTiff')
+        ds.SetGeoTransform((0, 1, 0, 2, 0, -1))
         ds.SetMetadataItem('ACQUISITIONDATETIME', '2024-03-02', 'IMAGERY')
         ds.FlushCache()
         del ds
 
         dtg = ImageDateUtils.dateTimeFromLayer(path)
-        assert isinstance(dtg, QDateTime)
-        print(dtg.toString(Qt.ISODate))
+        self.assertIsInstance(dtg, QDateTime)
+        print(dtg.toString(Qt.DateFormat.ISODate))
 
         self.assertIsInstance(dtg, QDateTime)
         print(dtg)
@@ -152,28 +167,24 @@ class TestDateParser(EOTSVTestCase):
         example = QDateTime(QDate(2023, 4, 3), QTime(0, 8, 15))
         inputs = [
             example,
-            example.toString(Qt.ISODate),
+            example.toString(Qt.DateFormat.ISODate),
             example.toPyDateTime(),
             str(example.toPyDateTime()),
             example.toPyDateTime().timestamp(),
-            example.date(),
         ]
 
-        for input in inputs:
-            dt = ImageDateUtils.datetime(input)
+        for value in inputs:
+            dt = ImageDateUtils.datetime(value)
             self.assertIsInstance(dt, QDateTime)
-            if isinstance(input, QDate):
-                self.assertEqual(dt, QDateTime(input, QTime()))
-            else:
-                self.assertEqual(dt, example)
+            self.assertEqual(dt, example)
 
-        d = example.date().toPyDate()
-        d2 = ImageDateUtils.datetime(d)
-        self.assertIsInstance(d2, QDateTime)
-        self.assertEqual(d2.date(), d)
+        for value in (example.date(), example.date().toPyDate()):
+            dt = ImageDateUtils.datetime(value)
+            self.assertIsInstance(dt, QDateTime)
+            self.assertEqual(dt, QDateTime(example.date(), QTime(0, 0)))
 
     def test_date_precission(self):
-        s = ""
+        # s = ""
         examples = [
             # date , expected begin / end of date range, precission
             ('2024-12-02T12:34:23', '2024-12-02T12:34:23.000', '2024-12-02T12:34:23.999', DateTimePrecision.Second),
@@ -187,21 +198,21 @@ class TestDateParser(EOTSVTestCase):
         ]
 
         for i, (srcStr, exp0, exp1, prec) in enumerate(examples):
-            dtSrc = QDateTime.fromString(srcStr, Qt.ISODate)
+            dtSrc = QDateTime.fromString(srcStr, Qt.DateFormat.ISODate)
             date_range = ImageDateUtils.dateRange(dtSrc, prec)
             self.assertIsInstance(date_range, QgsDateTimeRange)
             self.assertFalse(date_range.isInfinite())
             self.assertTrue(date_range.contains(dtSrc))
-            expected_d0 = QDateTime.fromString(exp0, Qt.ISODateWithMs)
-            expected_d1 = QDateTime.fromString(exp1, Qt.ISODateWithMs)
+            expected_d0 = QDateTime.fromString(exp0, Qt.DateFormat.ISODateWithMs)
+            expected_d1 = QDateTime.fromString(exp1, Qt.DateFormat.ISODateWithMs)
             d0, d1 = date_range.begin(), date_range.end()
             self.assertEqual(expected_d0, d0, msg=f'Failed start "{prec}"')
             self.assertEqual(expected_d1, d1, msg=f'Failed end "{prec}"')
 
     def test_dateRangeString(self):
 
-        dtg = QDateTime.fromString('2024-12-02T12:34:23.999', Qt.ISODateWithMs)
-        assert dtg.isValid()
+        dtg = QDateTime.fromString('2024-12-02T12:34:23.999', Qt.DateFormat.ISODateWithMs)
+        self.assertTrue(dtg.isValid())
 
         examples = [
             # date , expected begin / end of date range, precission

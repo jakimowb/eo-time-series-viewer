@@ -63,7 +63,7 @@ class TestFileFormatLoading(EOTSVTestCase):
         self.TS.addSourceInputs(files, runAsync=False)
 
         self.assertEqual(len(files), len(self.TS))
-        s = ""
+        # s = ""
 
     @unittest.skipIf(not PATH_S2_SAFE.is_file(), "S2_SAFE not found")
     def test_load_S2_SAFE(self):
@@ -115,15 +115,16 @@ class TestFileFormatLoading(EOTSVTestCase):
                 sensor = self.TS[0].sensor()
                 self.assertIsInstance(sensor, SensorInstrument)
 
-            s = ""
+            # s = ""
 
     def test_badtimeformat(self):
 
         p = r'C:\Users\geo_beja\Desktop\23042014_LEVEL2_LND08_VZN.tif'
 
         if os.path.isfile(p):
-            tss = TimeSeriesSource.create(p)
-            s = ""
+            # tss = TimeSeriesSource.create(p)
+            TimeSeriesSource.create(p)
+            # s = ""
 
     def test_nestedVRTs(self):
         # load VRTs pointing to another VRT pointing to Landsat imagery

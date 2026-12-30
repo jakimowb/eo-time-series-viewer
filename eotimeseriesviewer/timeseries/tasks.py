@@ -1,14 +1,16 @@
 import datetime
 import math
 import warnings
+from queue import Empty, SimpleQueue
+from time import monotonic
 from typing import Dict, List, Tuple
 
 from osgeo import gdal
 
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialExtent, geo2px
 from eotimeseriesviewer.tasks import EOTSVTask
-from eotimeseriesviewer.timeseries.source import TimeSeriesSource, datasetExtent
-from qgis.PyQt.QtCore import pyqtSignal, QDateTime
+from eotimeseriesviewer.timeseries.source import SourceLoadingContext, TimeSeriesSource, datasetExtent
+from qgis.PyQt.QtCore import pyqtSignal, QDateTime, Qt, QTimer
 from qgis.core import Qgis, QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsCoordinateTransformContext, \
     QgsProject, QgsRasterBandStats, QgsRasterLayer, QgsRectangle, QgsTask
 from qgis.core import QgsRasterDataProvider, QgsPointXY
@@ -64,7 +66,7 @@ def hasValidPixel(source: str,
             return True, ''
 
         # sample within overlap
-        w, h = inter.width(), inter.height()
+        # w, h = inter.width(), inter.height()
         gt = ds.GetGeoTransform()
         ul = geo2px(QgsPointXY(inter.xMinimum(), inter.yMaximum()), gt)
         lr = geo2px(QgsPointXY(inter.xMaximum(), inter.yMinimum()), gt)
@@ -93,7 +95,8 @@ def hasValidPixel(source: str,
         if crs != lyr.crs():
             trans = QgsCoordinateTransform(crs, lyr.crs(), transform_context)
             if not trans.isValid():
-                error = f'Unable to get coordinate transformation from {crs.description()} to {lyr.crs().description()}: {lyr.source()}'
+                error = (f'Unable to get coordinate transformation from {crs.description()} '
+                         f'to {lyr.crs().description()}: {lyr.source()}')
                 return False, error
             ext = trans.transformBoundingBox(ext)
 
@@ -134,11 +137,17 @@ class TimeSeriesFindOverlapSubTask(QgsTask):
                  sources: List[str],
                  progress_interval: int = 5,
                  sample_size: int = 16):
-        super().__init__(flags=QgsTask.CancelWithoutPrompt)
-        assert isinstance(extent, QgsRectangle)
-        assert isinstance(crs, QgsCoordinateReferenceSystem)
-        assert isinstance(sources, list)
-        assert isinstance(sample_size, int) and sample_size > 0
+        super().__init__(flags=QgsTask.Flag.CancelWithoutPrompt)
+        if not isinstance(extent, QgsRectangle):
+            raise TypeError(f'Expected extent to be QgsRectangle, got {type(extent).__name__}')
+        if not isinstance(crs, QgsCoordinateReferenceSystem):
+            raise TypeError(f'Expected crs to be QgsCoordinateReferenceSystem, got {type(crs).__name__}')
+        if not isinstance(sources, list):
+            raise TypeError(f'Expected sources to be list, got {type(sources).__name__}')
+        if not isinstance(sample_size, int):
+            raise TypeError(f'Expected sample_size to be int, got {type(sample_size).__name__}')
+        if sample_size <= 0:
+            raise ValueError('Sample size must be a positive integer')
 
         self.progress_interval = progress_interval
         self.extent = extent
@@ -179,8 +188,10 @@ class TimeSeriesFindOverlapSubTask(QgsTask):
                 intersections.clear()
                 t0 = datetime.datetime.now()
 
-        assert len(intersections) == 0
-        assert len(self.intersections) == len(self.sources)
+        if intersections:
+            raise RuntimeError('Unprocessed intersections remain')
+        if len(self.intersections) != len(self.sources):
+            raise RuntimeError('Expected one intersection per source')
         self.executed.emit(True, self.intersections)
         return True
 
@@ -212,9 +223,11 @@ class TimeSeriesFindOverlapTask(EOTSVTask):
                 description = 'Find image overlap'
 
         super().__init__(description=description,
-                         flags=QgsTask.CancelWithoutPrompt | QgsTask.Silent)
-        assert sample_size >= 1
-        assert isinstance(extent, SpatialExtent)
+                         flags=QgsTask.Flag.CancelWithoutPrompt | QgsTask.Flag.Silent)
+        if sample_size < 1:
+            raise ValueError('Sample size must be positive')
+        if not isinstance(extent, SpatialExtent):
+            raise TypeError(f'Expected extent to be SpatialExtent, got {type(extent).__name__}')
 
         sources = list(time_series_sources)
 
@@ -296,93 +309,136 @@ class TimeSeriesLoadingSubTask(QgsTask):
     def __init__(self,
                  sources: List[str], *args,
                  progress_interval: int = 5,
-                 report_block_size: int = 25, **kwds):
+                 report_block_size: int = 25,
+                 work: SimpleQueue = None, **kwds):
         super().__init__(*args, **kwds)
-        assert 0 < report_block_size
+        if report_block_size <= 0:
+            raise ValueError('Report block size must be positive')
         self.report_block_size = report_block_size
         self.sources = [str(s) for s in sources]
+        self.work = work
         self.progress_interval = progress_interval
         self.invalid_sources: List[Tuple[str, Exception]] = []
         self.valid_sources: List[TimeSeriesSource] = []
+        # Snapshot the project settings on the GUI thread before the worker starts.
+        self.transformContext = QgsProject.instance().transformContext()
 
     def canCancel(self):
         return True
 
-    def run(self):
-
-        n_total = len(self.sources)
-        block: List[TimeSeriesSource] = []
-
-        t0 = datetime.datetime.now()
-
-        for i, source in enumerate(self.sources):
-            if self.isCanceled():
-                return False
-
+    def _packages(self):
+        yield self.sources
+        while self.work is not None and not self.isCanceled():
             try:
-                tss = TimeSeriesSource.create(source)
-                assert isinstance(tss, TimeSeriesSource), f'Unable to open {source} as TimeSeriesSource'
-                # self.mSources.append(tss)
-                self.valid_sources.append(tss)
-                block.append(tss)
-                del tss
-            except Exception as ex:
-                self.invalid_sources.append((source, ex))
+                yield self.work.get_nowait()
+            except Empty:
+                return
 
-            dts = (datetime.datetime.now() - t0).seconds
-            if dts > self.progress_interval:
-                self.setProgress(100 * (i + 1) / n_total)
-                t0 = datetime.datetime.now()
+    def run(self):
+        context = SourceLoadingContext(self.transformContext)
+        last_progress = last_report = monotonic()
+        block = []
+        for package in self._packages():
+            for i, source in enumerate(package):
+                if self.isCanceled():
+                    return False
+                try:
+                    tss = TimeSeriesSource.create(source, context=context)
+                except Exception as ex:
+                    self.invalid_sources.append((source, ex))
+                else:
+                    self.valid_sources.append(tss)
+                    block.append(tss)
 
-            if len(block) >= self.report_block_size:
-                self.imagesLoaded.emit(block[:])
-                block.clear()
+                now = monotonic()
+                if self.work is None and now - last_progress >= self.progress_interval:
+                    self.setProgress(100 * (i + 1) / len(package))
+                    last_progress = now
+                if len(block) >= self.report_block_size or (block and now - last_report >= 0.1):
+                    self.imagesLoaded.emit(block)
+                    block = []
+                    last_report = now
 
-        if len(block) > 0:
+        if block:
             self.imagesLoaded.emit(block)
         self.setProgress(100.0)
-        return True
+        return not self.isCanceled()
 
 
 class TimeSeriesLoadingTask(EOTSVTask):
-    imagesLoaded = pyqtSignal(object)
+    """Distribute small file packages across workers and commit results on the GUI thread."""
 
+    imagesLoaded = pyqtSignal(object)
     executed = pyqtSignal(bool, EOTSVTask)
 
     def __init__(self,
                  files: List[str],
                  description: str = "Load Images",
-                 report_block_size=500,
+                 report_block_size: int = 500,
                  n_threads: int = 4,
                  progress_interval: int = 5):
-        """
-        :param files: list of files to load
-        :param description:
-        :param report_block_size: number of images to load before emitting them via the sigFoundSources signal.
-        :param n_threads: number of loading threads running in parallel.
-        :param progress_interval:
-        """
         super().__init__(description=description,
-                         flags=QgsTask.Silent | QgsTask.CanCancel | QgsTask.CancelWithoutPrompt)
+                         flags=QgsTask.Flag.Silent | QgsTask.Flag.CanCancel | QgsTask.Flag.CancelWithoutPrompt)
 
-        assert progress_interval >= 1
-
-        n_badge = math.ceil(len(files) / n_threads)
-
-        badge = []
-        n_files = len(files)
-        for i, file in enumerate(files):
-            badge.append(file)
-            if len(badge) >= n_badge or i == (n_files - 1):
-                subTask = TimeSeriesLoadingSubTask(badge[:],
-                                                   report_block_size=report_block_size,
-                                                   description=self.description())
-                subTask.imagesLoaded.connect(self.imagesLoaded)
-                badge.clear()
-                self.addSubTask(subTask, subTaskDependency=QgsTask.SubTaskDependency.ParentDependsOnSubTask)
+        if progress_interval < 1:
+            raise ValueError('Progress interval must be positive')
+        if n_threads < 1:
+            raise ValueError('Number of loading threads must be positive')
+        if report_block_size < 1:
+            raise ValueError('Report block size must be positive')
 
         self.mInvalidSources: List[Tuple[str, Exception]] = []
         self.mValidSources: List[TimeSeriesSource] = []
+        self._blockSize = report_block_size
+        self._total = len(files)
+        self._progressInterval = progress_interval
+        self._lastProgress = monotonic()
+        self._results = SimpleQueue()
+        self._timer = QTimer(self)
+        self._timer.setInterval(250)
+        self._timer.timeout.connect(self._reportProgress)
+
+        # Keep several packages per worker so slow files do not hold up an entire partition.
+        size = min(64, max(1, math.ceil(len(files) / (4 * n_threads))))
+        work = SimpleQueue()
+        for start in range(0, len(files), size):
+            work.put([str(path) for path in files[start:start + size]])
+        for _ in range(min(n_threads, work.qsize())):
+            worker = TimeSeriesLoadingSubTask(work.get_nowait(), work=work,
+                                              report_block_size=min(64, report_block_size),
+                                              progress_interval=progress_interval,
+                                              description=self.description())
+            # Publish to a thread-safe queue synchronously so finished() can drain
+            # even the last results before emitting executed.
+            worker.imagesLoaded.connect(self._results.put, Qt.ConnectionType.DirectConnection)
+            worker.begun.connect(self._startTimer)
+            self.addSubTask(worker, subTaskDependency=QgsTask.SubTaskDependency.ParentDependsOnSubTask)
+
+    def _startTimer(self):
+        if not self._timer.isActive():
+            self._timer.start()
+
+    def _reportProgress(self):
+        if self.isCanceled():
+            self._timer.stop()
+            return
+        now = monotonic()
+        if now - self._lastProgress >= self._progressInterval:
+            count = sum(len(w.valid_sources) + len(w.invalid_sources) for w in self._sub_tasks)
+            self.setProgress(100 * count / self._total)
+            self._lastProgress = now
+        self._flushResults()
+
+    def _flushResults(self):
+        batch = []
+        # Process a snapshot so workers cannot indefinitely extend this GUI update.
+        for _ in range(self._results.qsize()):
+            batch.extend(self._results.get_nowait())
+            if len(batch) >= self._blockSize:
+                self.imagesLoaded.emit(batch[:self._blockSize])
+                batch = batch[self._blockSize:]
+        if batch:
+            self.imagesLoaded.emit(batch)
 
     def canCancel(self) -> bool:
         return True
@@ -394,9 +450,15 @@ class TimeSeriesLoadingTask(EOTSVTask):
         return self.mInvalidSources[:]
 
     def run(self) -> bool:
-        for subTask in self._sub_tasks:
-            assert isinstance(subTask, TimeSeriesLoadingSubTask)
-            self.mInvalidSources.extend(subTask.invalid_sources)
-            self.mValidSources.extend(subTask.valid_sources)
-        self.executed.emit(True, self)
-        return True
+        for worker in self._sub_tasks:
+            self.mInvalidSources.extend(worker.invalid_sources)
+            self.mValidSources.extend(worker.valid_sources)
+        return not self.isCanceled()
+
+    def finished(self, result: bool):
+        self._timer.stop()
+        if result:
+            self._flushResults()
+            self.setProgress(100)
+        self.executed.emit(result, self)
+        super().finished(result)

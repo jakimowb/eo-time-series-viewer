@@ -22,11 +22,13 @@ from example import examplePoints
 from qgis.core import QgsApplication, QgsCoordinateReferenceSystem, QgsMapToPixel, QgsProject, QgsRectangle, \
     QgsVectorLayer
 from qgis.gui import QgisInterface, QgsMapCanvas
+from eotimeseriesviewer import initAll
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialExtent, SpatialPoint
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app
 
 start_app()
+initAll()
 
 
 class TestQGISInteraction(EOTSVTestCase):
@@ -59,11 +61,11 @@ class TestQGISInteraction(EOTSVTestCase):
 
         def moveCanvasToCorner(canvas: QgsMapCanvas, pos: str) -> SpatialPoint:
             pos = pos.upper()
-            assert pos in ['UL', 'LR', 'UR', 'LL']
-            assert isinstance(canvas, QgsMapCanvas)
+            self.assertIn(pos, ['UL', 'LR', 'UR', 'LL'])
+            self.assertIsInstance(canvas, QgsMapCanvas)
             m2p: QgsMapToPixel = canvas.mapSettings().mapToPixel()
             tol = m2p.toMapCoordinates(0, 0) - m2p.toMapCoordinates(1, 1)
-            center = canvas.center()
+            # center = canvas.center()
             crs: QgsCoordinateReferenceSystem = canvas.mapSettings().destinationCrs()
             bounds: QgsRectangle = crs.bounds()
             w = canvas.width()
@@ -80,14 +82,14 @@ class TestQGISInteraction(EOTSVTestCase):
                 raise NotImplementedError()
 
             if newCenter.x() < bounds.xMinimum():
-                newCenter.setX(bounds.xMinimum() + tol.x())
+                newCenter.setX(bounds.xMinimum() + abs(tol.x()))
             elif newCenter.x() > bounds.xMaximum():
-                newCenter.setX(bounds.xMaximum() - tol.x())
+                newCenter.setX(bounds.xMaximum() - abs(tol.x()))
 
             if newCenter.y() < bounds.yMinimum():
-                newCenter.setX(bounds.yMinimum() + tol.y())
+                newCenter.setY(bounds.yMinimum() + tol.y())
             elif newCenter.y() > bounds.yMaximum():
-                newCenter.setX(bounds.yMaximum() - tol.y())
+                newCenter.setY(bounds.yMaximum() - tol.y())
 
             canvas.setCenter(newCenter)
             return SpatialPoint.fromMapCanvasCenter(canvas)
@@ -95,14 +97,15 @@ class TestQGISInteraction(EOTSVTestCase):
         TSV.ui.optionSyncMapCenter.setChecked(True)
         TSV.mapWidget().timedRefresh()
         # 1. move QGIS
-        pt = moveCanvasToCorner(qgisCanvas, 'UL')
+        # pt = moveCanvasToCorner(qgisCanvas, 'UL')
+        moveCanvasToCorner(qgisCanvas, 'UL')
         self.assertTrue(qgisCanvas.mapSettings().destinationCrs().isValid())
         self.assertIsInstance(qgisCanvas, QgsMapCanvas)
 
         TSV.mapWidget().timedRefresh()
-        pt2 = TSV.spatialCenter().toCrs(pt.crs())
+        # pt2 = TSV.spatialCenter().toCrs(pt.crs())
 
-        s = ""
+        # s = ""
 
         extent = TSV.spatialExtent()
         self.assertIsInstance(extent, SpatialExtent)

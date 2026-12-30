@@ -10,15 +10,14 @@ from typing import Any, List, Optional
 from osgeo import gdal
 from qgis.gui import QgsColorButton, QgsFileWidget, QgsFilterLineEdit, QgsOptionsPageWidget, QgsOptionsWidgetFactory
 from qgis.PyQt.QtCore import pyqtSignal, QAbstractTableModel, QItemSelection, QItemSelectionModel, QModelIndex, \
-    QSortFilterProxyModel, Qt
+    QSortFilterProxyModel, Qt, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QIcon
 # PyQGIS
 from qgis.core import QgsApplication
-from qgis.PyQt.Qt import QUrl
 
 from eotimeseriesviewer.spectralindices import SpectralIndexBandIdentifierModel, SpectralIndexConstantModel, \
     SpectralIndexModel, SpectralIndexProxyModel
-from eotimeseriesviewer import __version__, HOMEPAGE, icon, ISSUE_TRACKER, TITLE
+from eotimeseriesviewer import __version__, HOMEPAGE, icon, ISSUE_TRACKER, TITLE, spectralindices
 from eotimeseriesviewer.dateparser import DateTimePrecision
 from eotimeseriesviewer.qgispluginsupport.qps.utils import loadUi
 from eotimeseriesviewer.settings.settings import EOTSVSettings, EOTSVSettingsManager
@@ -60,9 +59,9 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
         self.cbSensorMatchingWavelength.setToolTip(SensorMatching.tooltip(SensorMatching.WL))
         self.cbSensorMatchingSensorName.setToolTip(SensorMatching.tooltip(SensorMatching.NAME))
 
-        self.mFileWidgetScreenshots.setStorageMode(QgsFileWidget.GetDirectory)
-        self.mFileWidgetRasterSources.setStorageMode(QgsFileWidget.GetDirectory)
-        self.mFileWidgetVectorSources.setStorageMode(QgsFileWidget.GetDirectory)
+        self.mFileWidgetScreenshots.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
+        self.mFileWidgetRasterSources.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
+        self.mFileWidgetVectorSources.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
 
         self.mSensorSpecsModel = SensorSettingsTableModel()
         self.mSensorSpecsProxyModel = QSortFilterProxyModel()
@@ -70,7 +69,8 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
 
         self.tableViewSensorSettings.setModel(self.mSensorSpecsProxyModel)
         sm = self.tableViewSensorSettings.selectionModel()
-        assert isinstance(sm, QItemSelectionModel)
+        if not isinstance(sm, QItemSelectionModel):
+            raise TypeError(f'Expected sm to be QItemSelectionModel, got {type(sm).__name__}')
         sm.selectionChanged.connect(self.onSensorSettingsSelectionChanged)
 
         self.btnDeleteSelectedSensors.setDefaultAction(self.actionDeleteSelectedSensors)
@@ -84,6 +84,10 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
         self.mCanvasColorButton: QgsColorButton
         self.mCanvasColorButton.colorChanged.connect(
             lambda c: setFontButtonPreviewBackgroundColor(c, self.mMapTextFormatButton))
+
+        self.labelSpyndex.setText(spectralindices.SPYNDEX_MESSAGE)
+        self.labelSpyndex.setVisible(not spectralindices.has_spyndex)
+        self.tabWidget.setVisible(spectralindices.has_spyndex)
 
         self.bandIdentifierModel = SpectralIndexBandIdentifierModel.instance()
         self.tvBandIdentifiers.setModel(self.bandIdentifierModel)
@@ -103,7 +107,7 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
 
         # load previously saved settings
         self.loadSettings()
-        self.listWidget.setCurrentRow(0, QItemSelectionModel.Select)
+        self.listWidget.setCurrentRow(0, QItemSelectionModel.SelectionFlag.Select)
 
     def updateShortcutsLabel(self):
         shortcuts = self.spectralIndexModel.shortcuts()
@@ -118,7 +122,8 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
         if filter is None:
             filter = self.mSpectralIndexFilter.text()
 
-        caseSense = Qt.CaseSensitive if self.btnSpectralIndexFilterCaseSensitive.isChecked() else Qt.CaseInsensitive
+        case_sensitive = self.btnSpectralIndexFilterCaseSensitive.isChecked()
+        caseSense = Qt.CaseSensitivity.CaseSensitive if case_sensitive else Qt.CaseSensitivity.CaseInsensitive
         self.spectralIndexProxyModel.setFilterCaseSensitivity(caseSense)
 
         if self.btnSpectralIndexFilterUseRegEx.isChecked():
@@ -129,12 +134,13 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
     def onRemoveSelectedSensors(self):
 
         sm = self.tableViewSensorSettings.selectionModel()
-        assert isinstance(sm, QItemSelectionModel)
+        if not isinstance(sm, QItemSelectionModel):
+            raise TypeError(f'Expected sm to be QItemSelectionModel, got {type(sm).__name__}')
 
         toRemove = []
         for r in sm.selectedRows():
             srcIdx = self.tableViewSensorSettings.model().mapToSource(r)
-            sensor = srcIdx.data(role=Qt.UserRole)
+            sensor = srcIdx.data(role=Qt.ItemDataRole.UserRole)
             if isinstance(sensor, SensorInstrument):
                 toRemove.append(sensor)
         if len(toRemove) > 0:
@@ -202,7 +208,8 @@ class EOTSVSettingsWidget(QgsOptionsPageWidget):
         self.mFileWidgetVectorSources.setFilePath(str(settings.dirVectorSources))
 
         for e in DateTimePrecision:
-            assert isinstance(e, enum.Enum)
+            if not isinstance(e, enum.Enum):
+                raise TypeError(f'Expected e to be enum.Enum, got {type(e).__name__}')
             self.cbDateTimePrecission.addItem(e.name, e)
 
         i = self.cbDateTimePrecission.findData(settings.dateTimePrecision)
@@ -322,7 +329,8 @@ class SensorSettingsTableModel(QAbstractTableModel):
     def clear(self):
         """Removes all entries"""
         self.removeRows(0, self.rowCount())
-        assert len(self.mSensors) == 0
+        if self.mSensors:
+            raise RuntimeError('Expected an empty sensor list')
 
     def reload(self):
         """
@@ -353,10 +361,12 @@ class SensorSettingsTableModel(QAbstractTableModel):
         self.addSensors(sensors)
 
     def removeSensors(self, sensors: List[SensorInstrument]):
-        assert isinstance(sensors, list)
+        if not isinstance(sensors, list):
+            raise TypeError(f'Expected sensors to be list, got {type(sensors).__name__}')
 
         for sensor in sensors:
-            assert isinstance(sensor, SensorInstrument)
+            if not isinstance(sensor, SensorInstrument):
+                raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
             idx = self.sensor2idx(sensor)
             self.beginRemoveRows(QModelIndex(), idx.row(), idx.row())
             self.mSensors.remove(sensor)
@@ -370,7 +380,8 @@ class SensorSettingsTableModel(QAbstractTableModel):
         return self.createIndex(row, 0, sensor)
 
     def addSensors(self, sensors: List[SensorInstrument]):
-        assert isinstance(sensors, list)
+        if not isinstance(sensors, list):
+            raise TypeError(f'Expected sensors to be list, got {type(sensors).__name__}')
         n = len(sensors)
 
         if n > 0:
@@ -381,8 +392,10 @@ class SensorSettingsTableModel(QAbstractTableModel):
     def setSpecs(self, specs: dict):
         sensors = []
         for sid, sensorSpecs in specs.items():
-            assert isinstance(sid, str)
-            assert isinstance(sensorSpecs, dict)
+            if not isinstance(sid, str):
+                raise TypeError(f'Expected sid to be str, got {type(sid).__name__}')
+            if not isinstance(sensorSpecs, dict):
+                raise TypeError(f'Expected sensorSpecs to be dict, got {type(sensorSpecs).__name__}')
             sensor = SensorInstrument(sid)
             # apply specs to sensor instance
             sensor.setName(sensorSpecs.get('name', sensor.name()))
@@ -398,7 +411,8 @@ class SensorSettingsTableModel(QAbstractTableModel):
         """
         specs = dict()
         for sensor in self.mSensors:
-            assert isinstance(sensor, SensorInstrument)
+            if not isinstance(sensor, SensorInstrument):
+                raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
             s = {'name': sensor.name()}
             specs[sensor.id()] = s
         return specs
@@ -413,18 +427,19 @@ class SensorSettingsTableModel(QAbstractTableModel):
         return len(self.columnNames())
 
     def flags(self, index: QModelIndex):
-        flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+        flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
         cn = self.columnNames()[index.column()]
         if cn == self.mCNName:
-            flags = flags | Qt.ItemIsEditable
+            flags = flags | Qt.ItemFlag.ItemIsEditable
 
         return flags
 
     def headerData(self, section, orientation, role):
-        assert isinstance(section, int)
-        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
+        if not isinstance(section, int):
+            raise TypeError(f'Expected section to be int, got {type(section).__name__}')
+        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
             return self.columnNames()[section]
-        elif orientation == Qt.Vertical and role == Qt.DisplayRole:
+        elif orientation == Qt.Orientation.Vertical and role == Qt.ItemDataRole.DisplayRole:
             return section + 1
         else:
             return None
@@ -443,7 +458,8 @@ class SensorSettingsTableModel(QAbstractTableModel):
         :return:
         :rtype:
         """
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
 
         s = '{}band({})@{}m'.format(sensor.nb, gdal.GetDataTypeName(sensor.dataType), sensor.px_size_x)
         if sensor.wl is not None and sensor.wlu is not None:
@@ -461,22 +477,22 @@ class SensorSettingsTableModel(QAbstractTableModel):
         sensor = self.sensor(index)
         cn = self.columnNames()[index.column()]
 
-        if role in [Qt.DisplayRole, Qt.EditRole]:
+        if role in [Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole]:
             if cn == self.mCNName:
                 return sensor.name()
             if cn == self.mCNKey:
                 return self.sensorIDDisplayString(sensor)
 
-        if role in [Qt.ToolTipRole]:
+        if role in [Qt.ItemDataRole.ToolTipRole]:
             if cn == self.mCNName:
                 return sensor.name()
             if cn == self.mCNKey:
                 return sensor.id().replace(', "', '\n "')
 
-        if role == Qt.BackgroundColorRole and not (self.flags(index) & Qt.ItemIsEditable):
+        if role == Qt.ItemDataRole.BackgroundRole and not (self.flags(index) & Qt.ItemFlag.ItemIsEditable):
             return QColor('gray')
 
-        if role == Qt.UserRole:
+        if role == Qt.ItemDataRole.UserRole:
             return sensor
 
         return None

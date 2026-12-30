@@ -63,14 +63,14 @@ class EOTSVSettings(object):
 
         mapTextFormat = QgsTextFormat()
         mapTextFormat.setColor(QColor('black'))
-        mapTextFormat.setSizeUnit(QgsUnitTypes.RenderPoints)
+        mapTextFormat.setSizeUnit(QgsUnitTypes.RenderUnit.RenderPoints)
         mapTextFormat.setFont(QFont('Helvetica'))
         mapTextFormat.setSize(11)
 
         buffer = QgsTextBufferSettings()
         buffer.setColor(QColor('white'))
         buffer.setSize(5)
-        buffer.setSizeUnit(QgsUnitTypes.RenderPixels)
+        buffer.setSizeUnit(QgsUnitTypes.RenderUnit.RenderPixels)
         buffer.setEnabled(True)
         mapTextFormat.setBuffer(buffer)
         self.mapTextFormat = mapTextFormat
@@ -112,7 +112,8 @@ class EOTSVSettings(object):
         Takes value form a dictionary to update the settings variables.
         Types are mapped automatically (if not, we cannot store the value).
         """
-        assert isinstance(d, dict)
+        if not isinstance(d, dict):
+            raise TypeError(f'Expected d to be dict, got {type(d).__name__}')
 
         for k in self.keys():
             if k not in d:
@@ -127,7 +128,8 @@ class EOTSVSettings(object):
             if isinstance(defaultValue, enum.Enum):
                 try:
                     newValue = defaultValue.__class__(newValue)
-                except Exception as ex:
+                # except Exception as ex:
+                except Exception:
                     newValue = defaultValue.__class__(int(newValue))
             elif isinstance(defaultValue, str):
                 newValue = str(newValue)
@@ -215,7 +217,8 @@ class EOTSVSettingsManager(object):
         :param sensor: SensorInstrument
         :return:
         """
-        assert isinstance(sensor, SensorInstrument)
+        if not isinstance(sensor, SensorInstrument):
+            raise TypeError(f'Expected sensor to be SensorInstrument, got {type(sensor).__name__}')
 
         settings = cls.settings()
         sensorSpecs = settings.sensorSpecifications

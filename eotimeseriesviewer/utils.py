@@ -60,10 +60,11 @@ def settings():
 
 def fixMenuButtons(w: QWidget):
     for toolButton in w.findChildren(QToolButton):
-        assert isinstance(toolButton, QToolButton)
+        if not isinstance(toolButton, QToolButton):
+            raise TypeError(f'Expected toolButton to be QToolButton, got {type(toolButton).__name__}')
         if isinstance(toolButton.defaultAction(), QAction) and isinstance(toolButton.defaultAction().menu(), QMenu) \
                 or isinstance(toolButton.menu(), QMenu):
-            toolButton.setPopupMode(QToolButton.MenuButtonPopup)
+            toolButton.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
 
 
 def setFontButtonPreviewBackgroundColor(color: QColor, btn: QgsFontButton):
@@ -97,7 +98,8 @@ def copyMapLayerStyle(styleXml: Union[QgsMapLayer, str],
                       ):
     if isinstance(styleXml, QgsMapLayer):
         styleXml = layerStyleString(styleXml, categories=categories)
-    assert isinstance(styleXml, str)
+    if not isinstance(styleXml, str):
+        raise TypeError(f'Expected styleXml to be str, got {type(styleXml).__name__}')
 
     oldStyle = layerStyleString(layer, categories=categories)
     if oldStyle != styleXml:
@@ -114,7 +116,8 @@ def setLayerStyleString(layer: QgsMapLayer,
     :param styleXml:
     :return:
     """
-    assert isinstance(layer, QgsMapLayer)
+    if not isinstance(layer, QgsMapLayer):
+        raise TypeError(f'Expected layer to be QgsMapLayer, got {type(layer).__name__}')
     if isinstance(styleXml, str):
         doc = QDomDocument()
         doc.setContent(styleXml)
@@ -123,7 +126,8 @@ def setLayerStyleString(layer: QgsMapLayer,
     else:
         raise Exception()
 
-    assert isinstance(doc, QDomDocument)
+    if not isinstance(doc, QDomDocument):
+        raise TypeError(f'Expected doc to be QDomDocument, got {type(doc).__name__}')
     success, err = layer.importNamedStyle(doc, categories)
     layer.triggerRepaint()
     if not success:
@@ -135,11 +139,12 @@ def layerStyleString(layer: QgsMapLayer,
                      categories: QgsMapLayer.StyleCategory =
                      QgsMapLayer.StyleCategory.Symbology | QgsMapLayer.StyleCategory.Rendering) -> str:
     doc = QDomDocument()
-    err = layer.exportNamedStyle(doc, categories=categories)
+    # err = layer.exportNamedStyle(doc, categories=categories)
+    layer.exportNamedStyle(doc, categories=categories)
     ba = QByteArray()
     stream = QTextStream(ba)
-    stream.setCodec('utf-8')
     doc.documentElement().save(stream, 0)
+    stream.flush()
     xmlData = str(ba, 'utf-8')
     return xmlData
 
@@ -211,8 +216,8 @@ def index_window(target_index: int, n_indices: int, window_size: int, mode: str 
     if n_indices == 0 or window_size == 0:
         return []
 
-    assert 0 <= target_index < n_indices
-    assert mode in ['center', 'first', 'last', 'start', 'end']
+    if not 0 <= target_index < n_indices:
+        raise IndexError('Target index out of range')
 
     if mode == 'center':
         i0 = target_index - int(0.5 * window_size)
@@ -223,12 +228,12 @@ def index_window(target_index: int, n_indices: int, window_size: int, mode: str 
     elif mode in ['first', 'start']:
         i0 = target_index
         i1 = target_index + window_size - 1
-        s = ""
+        # s = ""
     elif mode in ['last', 'end']:
         i1 = target_index
         i0 = target_index - window_size + 1
     else:
-        raise NotImplementedError(f'Unknown mode: {mode}')
+        raise ValueError(f'Unknown window positioning mode: {mode}')
 
     if i0 < 0:
         i0 = 0
@@ -253,8 +258,8 @@ def findNearestDateIndex(target_date, date_items: List, exact_match: bool = Fals
     abs_diff = [abs(target_date.secsTo(toDateTime(item))) for item in date_items]
 
     closest = min(abs_diff)
-    if exact_match:
-        assert closest == 0
+    if exact_match and closest != 0:
+        raise ValueError('No exact date match')
     return abs_diff.index(closest)
 
 
@@ -263,7 +268,8 @@ def gotoFeature(attributeTable: AttributeTableWidget,
                 options: GotoFeatureOptions = GotoFeatureOptions.SelectFeature
 
                 ) -> int:
-    assert isinstance(attributeTable, AttributeTableWidget)
+    if not isinstance(attributeTable, AttributeTableWidget):
+        raise TypeError(f'Expected attributeTable to be AttributeTableWidget, got {type(attributeTable).__name__}')
 
     tv: QgsAttributeTableView = attributeTable.mMainView.tableView()
     model: QSortFilterProxyModel = tv.model()
@@ -271,7 +277,7 @@ def gotoFeature(attributeTable: AttributeTableWidget,
     FID_ORDER = []
 
     for r in range(model.rowCount()):
-        fid = model.data(model.index(r, 0), Qt.UserRole)
+        fid = model.data(model.index(r, 0), Qt.ItemDataRole.UserRole)
         FID_ORDER.append(fid)
 
     if len(FID_ORDER) > 0:
@@ -280,12 +286,12 @@ def gotoFeature(attributeTable: AttributeTableWidget,
             nextFID = FID_ORDER[0]
         elif goDown:
             row = FID_ORDER.index(sfids[-1])
-            nextFID = model.data(model.index(row + 1, 0), Qt.UserRole)
+            nextFID = model.data(model.index(row + 1, 0), Qt.ItemDataRole.UserRole)
             if nextFID is None:
                 nextFID = FID_ORDER[-1]
         else:
             row = FID_ORDER.index(sfids[0])
-            nextFID = model.data(model.index(row - 1, 0), Qt.UserRole)
+            nextFID = model.data(model.index(row - 1, 0), Qt.ItemDataRole.UserRole)
             if nextFID is None:
                 nextFID = FID_ORDER[0]
 

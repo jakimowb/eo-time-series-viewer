@@ -30,7 +30,7 @@
     <item>
      <widget class="QTableView" name="sensorView">
       <property name="frameShape">
-       <enum>QFrame::NoFrame</enum>
+       <enum>QFrame::Shape::NoFrame</enum>
       </property>
       <property name="sortingEnabled">
        <bool>true</bool>

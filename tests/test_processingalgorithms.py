@@ -2,30 +2,29 @@ import unittest
 from pathlib import Path
 from typing import Optional
 
-import processing.gui.ProcessingToolbox
-import qgis.utils
+from qgis.PyQt.QtCore import QMetaType
+from qgis.core import QgsRectangle
+from qgis.core import (edit, QgsApplication, QgsCoordinateReferenceSystem, QgsFeature, QgsField,
+                       QgsProcessingAlgorithm, QgsProcessingAlgRunnerTask, QgsProcessingParameterDefinition,
+                       QgsProcessingProvider, QgsProcessingRegistry, QgsProcessingUtils, QgsProject, QgsRasterLayer,
+                       QgsTaskManager, QgsVectorLayer, QgsMapLayer, QgsMapToPixel, QgsPointXY)
+
 from eotimeseriesviewer import initAll
 from eotimeseriesviewer.forceinputs import FindFORCEProductsTask
 from eotimeseriesviewer.main import EOTimeSeriesViewer
-from eotimeseriesviewer.processing.processingalgorithms import AddTemporalProfileField, CreateEmptyTemporalProfileLayer, \
-    EOTSVProcessingProvider, ReadTemporalProfiles
+from eotimeseriesviewer.processing.processingalgorithms import (AddTemporalProfileField,
+                                                                CreateEmptyTemporalProfileLayer,
+                                                                EOTSVProcessingProvider, ReadTemporalProfiles)
+from eotimeseriesviewer.qgispluginsupport.qps.reimplementation.algorithmwidget import AlgorithmWidget
+from eotimeseriesviewer.qgispluginsupport.qps.reimplementation.processingtoolboxdockwidget import \
+    ProcessingToolboxDockWidget
 from eotimeseriesviewer.qgispluginsupport.qps.utils import SpatialExtent, SpatialPoint
 from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileUtils
 from eotimeseriesviewer.tests import EOTSVTestCase, FORCE_CUBE, start_app, TestObjects
 from example import examplePoints
-from processing import AlgorithmDialog
-from processing.gui.ProcessingToolbox import ProcessingToolbox
-from qgis.PyQt.QtCore import QMetaType
-from qgis.core import QgsRectangle
-from qgis.core import edit, QgsApplication, QgsCoordinateReferenceSystem, QgsFeature, QgsField, QgsProcessingAlgorithm, \
-    QgsProcessingAlgRunnerTask, QgsProcessingParameterDefinition, QgsProcessingProvider, \
-    QgsProcessingRegistry, QgsProcessingUtils, QgsProject, QgsRasterLayer, QgsTaskManager, QgsVectorLayer, \
-    QgsMapLayer, QgsMapToPixel, QgsPointXY
 
 start_app()
 initAll()
-
-processing.gui.ProcessingToolbox.iface = getattr(qgis.utils, 'iface')
 
 
 class ProcessingAlgorithmTests(EOTSVTestCase):
@@ -80,25 +79,26 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
 
         # create with multiple fields
         parm = {alg.FIELD_NAMES: 'p1,p2 p3',
-                alg.OTHER_FIELDS: [{'name': 'myInt', 'type': QMetaType.Int},
-                                   {'name': 'myFloat', 'type': QMetaType.Double}]}
+                alg.OTHER_FIELDS: [{'name': 'myInt', 'type': QMetaType.Type.Int},
+                                   {'name': 'myFloat', 'type': QMetaType.Type.Double},
+                                   {'name': 'myText'},
+                                   {'name': 'myNumber', 'type': QMetaType.Type.Int.value,
+                                    'sub_type': QMetaType.Type.UnknownType.value}]}
         results, success = alg.run(parm, context, feedback)
         self.assertTrue(success)
         lyr = QgsProcessingUtils.mapLayerFromString(results[alg.OUTPUT], context)
         self.assertTrue(lyr.isValid())
         self.assertEqual(lyr.featureCount(), 0)
 
-        profiles = []
-
         for f in ['p1', 'p2', 'p3']:
             self.assertTrue(TemporalProfileUtils.isProfileField(lyr.fields()[f]))
 
-        for n, t in [('myInt', QMetaType.Int),
-                     ('myFloat', QMetaType.Double)]:
+        for n, t in [('myInt', QMetaType.Type.Int),
+                     ('myFloat', QMetaType.Type.Double),
+                     ('myText', QMetaType.Type.QString),
+                     ('myNumber', QMetaType.Type.Int)]:
             self.assertTrue(n in lyr.fields().names())
             field: QgsField = lyr.fields()[n]
-            if field.type() != t:
-                s = ""
             self.assertEqual(field.type(), t)
 
     def test_add_temporal_profile_field(self):
@@ -159,7 +159,8 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
                 alg.OUTPUT: path_out1.as_posix()
                 }
 
-        r = alg.run(parm, context, feedback)
+        # r = alg.run(parm, context, feedback)
+        alg.run(parm, context, feedback)
 
         results = success = None
 
@@ -201,8 +202,8 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
             self.assertTrue(wkt not in points)
             points.append(wkt)
 
-            if d in profiles:
-                s = ""
+            # if d in profiles:
+            #     s = ""
 
             self.assertTrue(d not in profiles)
             profiles.append(d)
@@ -228,7 +229,7 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
         project = QgsProject()
         context.setProject(project)
         alg = QgsApplication.processingRegistry().createAlgorithmById('native:randompointsinextent')
-        assert isinstance(alg, QgsProcessingAlgorithm)
+        self.assertIsInstance(alg, QgsProcessingAlgorithm)
         results, success = alg.run(par, context=context, feedback=feedback)
         self.assertTrue(success)
 
@@ -239,7 +240,7 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
         self.assertTrue(lyr.crs().isValid())
         return lyr
 
-        s = ""
+        # s = ""
 
     @unittest.skipIf(FORCE_CUBE is None, 'FORCE_CUBE is undefined')
     def test_read_temporal_profiles_force(self):
@@ -253,7 +254,7 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
             sources = sources[:n_max]
 
         lyr = QgsRasterLayer(sources[0])
-        assert lyr.isValid()
+        self.assertTrue(lyr.isValid())
 
         TEST_DIR = self.createTestOutputDirectory()
 
@@ -276,9 +277,9 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
             uri = "point?crs=epsg:4326&field=id:integer"
             vLyr = QgsVectorLayer(uri, "Scratch point layer", "memory")
         with edit(vLyr):
-            assert vLyr.addAttribute(QgsField('px_x', QMetaType.Int))
-            assert vLyr.addAttribute(QgsField('px_y', QMetaType.Int))
-            assert vLyr.addAttribute(QgsField('in_extent', QMetaType.Bool))
+            self.assertTrue(vLyr.addAttribute(QgsField('px_x', QMetaType.Type.Int)))
+            self.assertTrue(vLyr.addAttribute(QgsField('px_y', QMetaType.Type.Int)))
+            self.assertTrue(vLyr.addAttribute(QgsField('in_extent', QMetaType.Type.Bool)))
 
             mapUnitsPerPixel = lyr.rasterUnitsPerPixelX()
             extent = lyr.extent()
@@ -297,10 +298,10 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
                 pxPt: QgsPointXY = m2p.transform(gPt)
                 f.setAttribute('px_x', int(pxPt.x()))
                 f.setAttribute('Px_y', int(pxPt.y()))
-                in_extent = extent.contains(gPt)
-                if in_extent is False:
-                    s = ""
-                assert vLyr.updateFeature(f)
+                # in_extent = extent.contains(gPt)
+                # if in_extent is False:
+                #     s = ""
+                self.assertTrue(vLyr.updateFeature(f))
 
         path = TEST_DIR / 'testsample_ogr.gpkg'
         if True:
@@ -407,15 +408,15 @@ class ProcessingAlgorithmTests(EOTSVTestCase):
 
     def test_processing_toolbox(self):
 
-        def executeWithGui(aid, parent, in_place: bool, as_batch: bool):
+        def executeAlgo(aid):
             alg = QgsApplication.processingRegistry().algorithmById(aid)
             self.assertIsInstance(alg, QgsProcessingAlgorithm, msg=f'Algorithm {aid} is not a QgsProcessingAlgorithm')
-            d = AlgorithmDialog(alg)
-            d.exec_()
+            d = AlgorithmWidget(alg)
+            d.exec()
             d.close()
 
-        w = ProcessingToolbox()
-        w.executeWithGui.connect(executeWithGui)
+        w = ProcessingToolboxDockWidget()
+        w.executeAlgorithm.connect(executeAlgo)
         self.showGui(w)
 
     def test_algorithm_html_help(self):

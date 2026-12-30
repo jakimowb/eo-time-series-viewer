@@ -20,36 +20,33 @@ import random
 import re
 import unittest
 
+from qgis.PyQt.QtCore import NULL, QEvent, QMetaType, QPoint, QPointF, Qt
+from qgis.PyQt.QtGui import QMouseEvent, QStandardItem, QStandardItemModel
+from qgis.PyQt.QtTest import QAbstractItemModelTester
+from qgis.PyQt.QtWidgets import QAction, QComboBox, QLabel, QLineEdit, QListView, QMenu, QVBoxLayout, QWidget
+from qgis.core import (edit, QgsEditorWidgetSetup, QgsExpression, QgsExpressionContext, QgsExpressionContextScope,
+                       QgsFeature, QgsField, QgsFields, QgsGeometry, QgsMapLayer, QgsMarkerSymbol, QgsPointXY,
+                       QgsProject, QgsVectorLayer, QgsWkbTypes)
+from qgis.gui import QgsDualView, QgsFieldComboBox, QgsMapCanvas, QgsMapLayerStyleManagerWidget
+
 from eotimeseriesviewer import initAll
 from eotimeseriesviewer.docks import LabelDockWidget
 from eotimeseriesviewer.labeling.attributetable import QuickLabelAttributeTableWidget
 from eotimeseriesviewer.labeling.editorconfig import createWidgetSetup, LabelConfigurationKey, \
-    LabelShortcutEditorConfigWidget, LabelShortcutType, LabelShortcutTypeModel, \
+    LabelShortcutEditorConfigWidget, LabelShortcutEditorWidgetWrapper, LabelShortcutType, LabelShortcutTypeModel, \
     LabelShortcutWidgetFactory, shortcuts
-from eotimeseriesviewer.labeling.quicklabeling import addQuickLabelMenu, createQuickLabelField, isQuickLabelField, \
-    isQuickLabelLayer, quickLabelClassSchemes, quickLabelExpression, quickLabelExpressionContextScope, quickLabelLayers, \
-    setQuickClassInfo
+from eotimeseriesviewer.labeling.quicklabeling import (addQuickLabelMenu, createQuickLabelField, isQuickLabelField,
+                                                       isQuickLabelLayer, quickLabelClassSchemes,
+                                                       quickLabelExpression, quickLabelExpressionContextScope,
+                                                       quickLabelLayers, setQuickClassInfo)
 from eotimeseriesviewer.main import EOTimeSeriesViewer
 from eotimeseriesviewer.mapcanvas import MapCanvas
 from eotimeseriesviewer.mapvisualization import MapView
 from eotimeseriesviewer.qgispluginsupport.qps.classification.classificationscheme import ClassificationScheme, \
     ClassInfo, classSchemeToConfig, EDITOR_WIDGET_REGISTRY_KEY as CS_KEY
 from eotimeseriesviewer.qgispluginsupport.qps.fieldvalueconverter import GenericPropertyTransformer
-from eotimeseriesviewer.qgispluginsupport.qps.qgisenums import QMETATYPE_DOUBLE, QMETATYPE_INT, \
-    QMETATYPE_QDATE, \
-    QMETATYPE_QDATETIME, \
-    QMETATYPE_QSTRING, \
-    QMETATYPE_QTIME
 from eotimeseriesviewer.tests import EOTSVTestCase, start_app, TestObjects
 from eotimeseriesviewer.timeseries.source import TimeSeriesDate
-from qgis.PyQt.QtCore import NULL, QEvent, QMetaType, QPoint, QPointF, Qt
-from qgis.PyQt.QtGui import QMouseEvent, QStandardItem, QStandardItemModel
-from qgis.PyQt.QtTest import QAbstractItemModelTester
-from qgis.PyQt.QtWidgets import QAction, QComboBox, QLabel, QListView, QMenu, QVBoxLayout, QWidget
-from qgis.core import edit, QgsEditorWidgetSetup, QgsExpression, QgsExpressionContext, QgsExpressionContextScope, \
-    QgsFeature, QgsField, QgsFields, QgsGeometry, QgsMapLayer, QgsMarkerSymbol, QgsPointXY, QgsProject, QgsVectorLayer, \
-    QgsWkbTypes
-from qgis.gui import QgsDualView, QgsFieldComboBox, QgsMapCanvas, QgsMapLayerStyleManagerWidget
 
 start_app()
 initAll()
@@ -63,22 +60,36 @@ class TestLabeling(EOTSVTestCase):
         self.assertIsInstance(lyr, QgsVectorLayer)
         self.assertTrue(lyr.featureCount() > 0)
         lyr.startEditing()
-        lyr.addAttribute(QgsField('sensor', QMETATYPE_QSTRING, 'varchar'))
-        lyr.addAttribute(QgsField('date', QMETATYPE_QDATE, 'date'))
-        lyr.addAttribute(QgsField('dateGrp1', QMETATYPE_QDATE, 'date'))
-        lyr.addAttribute(QgsField('dateGrp2', QMETATYPE_QDATE, 'date'))
-        lyr.addAttribute(QgsField('datetime', QMETATYPE_QDATETIME, 'datetime'))
-        lyr.addAttribute(QgsField('time', QMETATYPE_QTIME, 'time'))
-        lyr.addAttribute(QgsField('DOY', QMETATYPE_INT, 'int'))
-        lyr.addAttribute(QgsField('decyr', QMETATYPE_DOUBLE, 'double'))
-        lyr.addAttribute(QgsField('class1l', QMETATYPE_INT, 'int'))
-        lyr.addAttribute(QgsField('class1n', QMETATYPE_QSTRING, 'varchar'))
-        lyr.addAttribute(QgsField('class2l', QMETATYPE_INT, 'int'))
-        lyr.addAttribute(QgsField('class2n', QMETATYPE_QSTRING, 'varchar'))
-        assert lyr.commitChanges()
-        names = lyr.fields().names()
+        lyr.addAttribute(QgsField('sensor', QMetaType.Type.QString, 'varchar'))
+        lyr.addAttribute(QgsField('date', QMetaType.Type.QDate, 'date'))
+        lyr.addAttribute(QgsField('dateGrp1', QMetaType.Type.QDate, 'date'))
+        lyr.addAttribute(QgsField('dateGrp2', QMetaType.Type.QDate, 'date'))
+        lyr.addAttribute(QgsField('datetime', QMetaType.Type.QDateTime, 'datetime'))
+        lyr.addAttribute(QgsField('time', QMetaType.Type.QTime, 'time'))
+        lyr.addAttribute(QgsField('DOY', QMetaType.Type.Int, 'int'))
+        lyr.addAttribute(QgsField('decyr', QMetaType.Type.Double, 'double'))
+        lyr.addAttribute(QgsField('class1l', QMetaType.Type.Int, 'int'))
+        lyr.addAttribute(QgsField('class1n', QMetaType.Type.QString, 'varchar'))
+        lyr.addAttribute(QgsField('class2l', QMetaType.Type.Int, 'int'))
+        lyr.addAttribute(QgsField('class2n', QMetaType.Type.QString, 'varchar'))
+        self.assertTrue(lyr.commitChanges())
+        # names = lyr.fields().names()
 
         return lyr
+
+    def test_date_text(self):
+        layer = self.createVectorLayer()
+        parent = QWidget()
+        for field in ('date', 'datetime'):
+            editor = QLineEdit(parent)
+            wrapper = LabelShortcutEditorWidgetWrapper(layer, layer.fields().lookupField(field), editor, parent)
+            for text in ('', 'NaT', 'not a date', '2024-02-31'):
+                with self.subTest(field=field, text=text):
+                    editor.setText(text)
+                    self.assertEqual(wrapper.value(), wrapper.defaultValue())
+            valid = '2024-02-29' if field == 'date' else '2024-02-29T12:34:56'
+            editor.setText(valid)
+            self.assertEqual(wrapper.value().toString(Qt.DateFormat.ISODate), valid)
 
     def test_optionModelCBox(self):
         m = QStandardItemModel()
@@ -87,7 +98,7 @@ class TestLabeling(EOTSVTestCase):
         # m.addOptions(['AA', 'BB'])
         w = QWidget()
         cb = QComboBox()
-        cb.setInsertPolicy(QComboBox.InsertAtTop)
+        cb.setInsertPolicy(QComboBox.InsertPolicy.InsertAtTop)
         cb.setEditable(True)
         cb.setModel(m)
         w.setLayout(QVBoxLayout())
@@ -109,7 +120,8 @@ class TestLabeling(EOTSVTestCase):
         vl.selectByIds([fid])
         self.setupEditWidgets(vl)
 
-        ql = addQuickLabelMenu(menu, [vl], tss)
+        # ql = addQuickLabelMenu(menu, [vl], tss)
+        addQuickLabelMenu(menu, [vl], tss)
         # menu.insertMenu(menu.actions()[0], ql)
 
         # self.showGui(menu)
@@ -157,7 +169,8 @@ class TestLabeling(EOTSVTestCase):
                 if a.text().startswith('Quick Labels'):
                     return a
 
-        m = findLabelAction(menu).menu()
+        # m = findLabelAction(menu).menu()
+        findLabelAction(menu).menu()
 
         self.showGui(menu)
 
@@ -170,7 +183,7 @@ class TestLabeling(EOTSVTestCase):
         eotsv = EOTimeSeriesViewer()
         eotsv.loadExampleTimeSeries(loadAsync=False)
 
-        vl = TestObjects.createEmptyMemoryLayer(QgsFields(), wkbType=QgsWkbTypes.Point)
+        vl = TestObjects.createEmptyMemoryLayer(QgsFields(), wkbType=QgsWkbTypes.Type.Point)
         vl.setName('My Labeling Layer')
         cs = ClassificationScheme()
         cs.insertClass(ClassInfo(label=1, name='classA', color='green'))
@@ -180,17 +193,17 @@ class TestLabeling(EOTSVTestCase):
         with edit(vl):
             # setup different classification schemes
             # EOTSV QuickLayer Classification Scheme
-            field = QgsField('my_class', QMetaType.QString)
+            field = QgsField('my_class', QMetaType.Type.QString)
             setup = createWidgetSetup(labelType=LabelShortcutType.Classification, classification=cs)
             field.setEditorWidgetSetup(setup)
             vl.addAttribute(field)
             vl.addAttribute(field)
 
-            field = QgsField('my_date', QMetaType.QString, 'varchar')
+            field = QgsField('my_date', QMetaType.Type.QString, 'varchar')
             field.setEditorWidgetSetup(createWidgetSetup(LabelShortcutType.Date))
             vl.addAttribute(field)
 
-            field = QgsField('my_datetime', QMetaType.QString, 'varchar')
+            field = QgsField('my_datetime', QMetaType.Type.QString, 'varchar')
             field.setEditorWidgetSetup(createWidgetSetup(LabelShortcutType.DateTime, group='grp2'))
             vl.addAttribute(field)
 
@@ -198,19 +211,19 @@ class TestLabeling(EOTSVTestCase):
             extent = eotsv.timeSeries()[0].spatialExtent().toCrs(vl.crs())
 
             for _ in range(3):
-                x = random.uniform(extent.xMinimum(), extent.xMaximum())
-                y = random.uniform(extent.yMinimum(), extent.yMaximum())
+                x = random.uniform(extent.xMinimum(), extent.xMaximum())  # nosec B311 # Test data, no security impact
+                y = random.uniform(extent.yMinimum(), extent.yMaximum())  # nosec B311 # Test data, no security impact
 
                 point = QgsPointXY(x, y)
                 geometry = QgsGeometry.fromPointXY(point)
 
                 feature = QgsFeature(vl.fields())
                 feature.setGeometry(geometry)
-                assert vl.addFeature(feature)
+                self.assertTrue(vl.addFeature(feature))
 
         eotsv.addMapLayers([vl])
         eotsv.showAttributeTable(vl)
-        assert vl.featureCount() > 0
+        self.assertGreater(vl.featureCount(), 0)
 
         vl.selectByIds([vl.allFeatureIds()[0]])
         self.showGui(eotsv.ui)
@@ -232,13 +245,13 @@ class TestLabeling(EOTSVTestCase):
             self.assertIsInstance(possibleTypes, LabelShortcutType)
 
             if re.search('string', field.typeName(), re.I):
-                assert LabelShortcutType.SourceImage in possibleTypes
+                self.assertIn(LabelShortcutType.SourceImage, possibleTypes)
 
             elif re.search('integer', field.typeName(), re.I):
-                assert LabelShortcutType.DOY in possibleTypes
+                self.assertIn(LabelShortcutType.DOY, possibleTypes)
 
             elif re.search('real', field.typeName(), re.I):
-                assert LabelShortcutType.DecimalYear in possibleTypes
+                self.assertIn(LabelShortcutType.DecimalYear, possibleTypes)
 
         QgsProject.instance().removeAllMapLayers()
 
@@ -276,9 +289,9 @@ class TestLabeling(EOTSVTestCase):
 
         vl = TestObjects.createVectorLayer()
         with edit(vl):
-            vl.addAttribute(QgsField('mytext', QMetaType.QString))
-            vl.addAttribute(QgsField('myint', QMetaType.Int))
-            vl.addAttribute(QgsField('myfloat', QMetaType.Float))
+            vl.addAttribute(QgsField('mytext', QMetaType.Type.QString))
+            vl.addAttribute(QgsField('myint', QMetaType.Type.Int))
+            vl.addAttribute(QgsField('myfloat', QMetaType.Type.Float))
 
         fields = vl.fields()
         i = fields.lookupField('mytext')
@@ -293,7 +306,8 @@ class TestLabeling(EOTSVTestCase):
 
                 cw.setConfig(conf1)
                 conf2 = cw.config()
-                dump = json.dumps(conf2)
+                # dump = json.dumps(conf2)
+                json.dumps(conf2)
                 self.assertEqual(cw.shortcutType(), labelType)
                 self.assertEqual(conf1, conf2)
 
@@ -340,7 +354,7 @@ class TestLabeling(EOTSVTestCase):
 
         fields = vl.fields()
         i = fields.lookupField('class1l')
-        field = fields.at(i)
+        # field = fields.at(i)
 
         dirXML = self.createTestOutputDirectory()
         pathXML = dirXML / 'test.qgs'
@@ -360,20 +374,21 @@ class TestLabeling(EOTSVTestCase):
 
         if vl not in quickLabelLayers():
             print(f'QuickLabelLayers: {len(quickLabelLayers())}')
-            for l in quickLabelLayers():
-                print(f'\t{l}')
+            for layer in quickLabelLayers():
+                print(f'\t{layer}')
             print(f'Project layers: {len(QgsProject.instance().mapLayers())}')
-            for l in QgsProject.instance().mapLayers().values():
-                if isinstance(l, QgsVectorLayer):
-                    print(f'-> {l}')
-                    for f in l.fields():
-                        print(f'=> {f.name()}: {f.editorWidgetSetup().type()}, {isQuickLabelLayer(l)}, {vl == l}')
+            for layer in QgsProject.instance().mapLayers().values():
+                if isinstance(layer, QgsVectorLayer):
+                    print(f'-> {layer}')
+                    for f in layer.fields():
+                        print(f'=> {f.name()}: {f.editorWidgetSetup().type()}, '
+                              f'{isQuickLabelLayer(layer)}, {vl == layer}')
 
             print(f'Missed: {vl}')
 
         self.assertTrue(vl in quickLabelLayers())
 
-        s = ""
+        # s = ""
         factory: LabelShortcutWidgetFactory = LabelShortcutWidgetFactory.instance()
         self.assertIsInstance(factory, LabelShortcutWidgetFactory)
 
@@ -390,9 +405,9 @@ class TestLabeling(EOTSVTestCase):
         canvas.setVisible(False)
 
         dv = QgsDualView(parent)
-        assert isinstance(dv, QgsDualView)
+        self.assertIsInstance(dv, QgsDualView)
         dv.init(vl, canvas)  # , context=self.mAttributeEditorContext)
-        dv.setView(QgsDualView.AttributeTable)
+        dv.setView(QgsDualView.ViewMode.AttributeTable)
 
         panel = QgsMapLayerStyleManagerWidget(vl, canvas, parent)
 
@@ -409,20 +424,21 @@ class TestLabeling(EOTSVTestCase):
         from random import randint
         for i in range(5):
             print('Test mouse press {}'.format(i + 1))
-            x = randint(0, w - 1)
-            y = randint(0, h - 1)
+            x = randint(0, w - 1)  # nosec B311 # Test data, no security impact
+            y = randint(0, h - 1)  # nosec B311 # Test data, no security impact
             localPos = QPointF(x, y)
-            event = QMouseEvent(QEvent.MouseButtonPress, localPos, Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+            event = QMouseEvent(QEvent.Type.MouseButtonPress, localPos, Qt.MouseButton.LeftButton,
+                                Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
             dv.mousePressEvent(event)
 
         vl.selectByIds([1, 2, 3])
         ts = TestObjects.createTimeSeries()
-        tsd = ts[5]
+        # tsd = ts[5]
 
         if len(quickLabelLayers()) > 0:
             print('Found QuickLabelLayers:')
-            for l in quickLabelLayers():
-                print('{}={}'.format(l.name(), l.source()))
+            for layer in quickLabelLayers():
+                print('{}={}'.format(layer.name(), layer.source()))
 
         self.showGui([dv, parent])
         self.assertTrue(vl.commitChanges())
@@ -484,7 +500,8 @@ class TestLabeling(EOTSVTestCase):
         canvas.setTSD(ts[0])
         size = canvas.size()
         pointCenter = QPointF(0.5 * size.width(), 0.5 * size.height())
-        event = QMouseEvent(QEvent.MouseButtonPress, pointCenter, Qt.RightButton, Qt.RightButton, Qt.NoModifier)
+        event = QMouseEvent(QEvent.Type.MouseButtonPress, pointCenter, Qt.MouseButton.RightButton,
+                            Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier)
         canvas.mousePressEvent(event)
         self.showGui(canvas)
         ts.clear()
@@ -492,10 +509,11 @@ class TestLabeling(EOTSVTestCase):
 
     def test_label_shortcut_type_model(self):
 
-        field = QgsField('myint', QMetaType.Int)
+        field = QgsField('myint', QMetaType.Type.Int)
         model = LabelShortcutTypeModel(field)
 
-        tester = QAbstractItemModelTester(model)
+        # tester = QAbstractItemModelTester(model)
+        QAbstractItemModelTester(model, model)
 
         if False:
             view = QListView()
@@ -506,8 +524,8 @@ class TestLabeling(EOTSVTestCase):
         cb.setModel(model)
 
         def onIndexChanged(index):
-            ts = cb.currentData(Qt.UserRole)
-            assert isinstance(ts, LabelShortcutType)
+            ts = cb.currentData(Qt.ItemDataRole.UserRole)
+            self.assertIsInstance(ts, LabelShortcutType)
             print(f'Selected {ts}')
 
         cb.currentIndexChanged.connect(onIndexChanged)
@@ -525,8 +543,8 @@ class TestLabeling(EOTSVTestCase):
         lyr = TestObjects.createVectorLayer()
 
         examples = [
-            ([LabelShortcutType.SourceImage, 'date', QMetaType.QDate], {}),
-            ([LabelShortcutType.SourceImage, 'path', QMetaType.QString], {}),
+            ([LabelShortcutType.SourceImage, 'date', QMetaType.Type.QDate], {}),
+            ([LabelShortcutType.SourceImage, 'path', QMetaType.Type.QString], {}),
         ]
 
         ql_fields = []
@@ -599,31 +617,31 @@ class TestLabeling(EOTSVTestCase):
         with edit(vl):
             # setup different classification schemes
             # EOTSV QuickLayer Classification Scheme
-            field = QgsField('cs_ql_str', QMetaType.QString)
+            field = QgsField('cs_ql_str', QMetaType.Type.QString)
             setup = createWidgetSetup(labelType=LabelShortcutType.Classification, classification=cs)
             field.setEditorWidgetSetup(setup)
             vl.addAttribute(field)
 
-            field = QgsField('cs_ql_int', QMetaType.Int)
+            field = QgsField('cs_ql_int', QMetaType.Type.Int)
             setup = createWidgetSetup(labelType=LabelShortcutType.Classification, classification=cs)
             field.setEditorWidgetSetup(setup)
             vl.addAttribute(field)
 
             # Raster Classification Scheme
-            field = QgsField('cs_cs_str', QMetaType.QString)
+            field = QgsField('cs_cs_str', QMetaType.Type.QString)
             field.setEditorWidgetSetup(QgsEditorWidgetSetup(CS_KEY, classSchemeToConfig(cs)))
             vl.addAttribute(field)
 
-            field = QgsField('cs_cs_int', QMetaType.Int)
+            field = QgsField('cs_cs_int', QMetaType.Type.Int)
             field.setEditorWidgetSetup(QgsEditorWidgetSetup(CS_KEY, classSchemeToConfig(cs)))
             vl.addAttribute(field)
 
             # QGIS Classification
-            field = QgsField('cs_qgis_str', QMetaType.QString)
+            field = QgsField('cs_qgis_str', QMetaType.Type.QString)
             field.setEditorWidgetSetup(QgsEditorWidgetSetup('Classification', {}))
             vl.addAttribute(field)
 
-            field = QgsField('cs_qgis_int', QMetaType.Int)
+            field = QgsField('cs_qgis_int', QMetaType.Type.Int)
             field.setEditorWidgetSetup(QgsEditorWidgetSetup('Classification', {}))
             vl.addAttribute(field)
 
@@ -683,8 +701,8 @@ class TestLabeling(EOTSVTestCase):
                     field: QgsField
                     fidx = vl.fields().lookupField(field.name())
 
-                    if field.name() == 'DOY':
-                        s = ""
+                    # if field.name() == 'DOY':
+                    #     s = ""
                     transformer = GenericPropertyTransformer(field)
                     if isQuickLabelField(field):
                         self.assertIsInstance(field, QgsField)
@@ -702,14 +720,15 @@ class TestLabeling(EOTSVTestCase):
 
                         if value is None:
                             print(
-                                f'fid: {feature.id()}: {field.name()} ({field.typeName()}) value is None.\nExpression={expr}')
+                                f'fid: {feature.id()}: {field.name()} ({field.typeName()}) '
+                                f'value is None.\nExpression={expr}')
                             print(ctx.variablesToMap())
-                            s = ""
+                            # s = ""
                         else:
                             value2 = transformer.transform(ctx, value)
                             print(f'fid: {feature.id()}: Set {field.name()} ({field.typeName()}) = {value2}')
-                            assert vl.changeAttributeValue(feature.id(), fidx, value2)
-                    s = ""
+                            self.assertTrue(vl.changeAttributeValue(feature.id(), fidx, value2))
+                    # s = ""
         TS.clear()
 
 

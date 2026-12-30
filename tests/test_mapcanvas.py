@@ -19,7 +19,7 @@
 import unittest
 
 from qgis.PyQt.QtCore import QPoint
-from qgis.PyQt.QtWidgets import QMenu
+from qgis.PyQt.QtWidgets import QMenu, QVBoxLayout, QWidget
 from qgis.core import QgsProject, QgsRasterLayer, QgsWkbTypes
 from qgis.gui import QgsFontButton, QgsMapCanvas
 
@@ -68,7 +68,7 @@ class TestMapCanvas(EOTSVTestCase):
     def test_contextMenu(self):
         files = example_raster_files()
         lyr1 = QgsRasterLayer(files[0])
-        lyr2 = QgsRasterLayer(files[1])
+        # lyr2 = QgsRasterLayer(files[1])
 
         canvas = MapCanvas()
         canvas.setWindowTitle('timeseriesviewer.MapCanvas')
@@ -99,7 +99,7 @@ class TestMapCanvas(EOTSVTestCase):
     def test_mapcanvasInfoItem(self):
 
         mc = MapCanvas()
-        vl = TestObjects.createVectorLayer(QgsWkbTypes.Polygon)
+        vl = TestObjects.createVectorLayer(QgsWkbTypes.Type.Polygon)
         mc.setLayers([vl])
         mc.setDestinationCrs(vl.crs())
         mc.setExtent(mc.fullExtent())
@@ -149,7 +149,7 @@ class TestMapCanvas(EOTSVTestCase):
     def test_mapcanvas(self):
         files = example_raster_files()
         lyr1 = QgsRasterLayer(files[0])
-        lyr2 = QgsRasterLayer(files[1])
+        # lyr2 = QgsRasterLayer(files[1])
 
         canvas = MapCanvas()
         canvas.setWindowTitle('timeseriesviewer.MapCanvas')
@@ -204,11 +204,11 @@ class TestMapCanvas(EOTSVTestCase):
         lyr = ts[0][0].asRasterLayer()
         canvas.setLayers([lyr])
 
-        assert len(p1.mapLayers()) == 1
-        assert len(p0.mapLayers()) == 0
+        self.assertEqual(len(p1.mapLayers()), 1)
+        self.assertEqual(len(p0.mapLayers()), 0)
         canvas.onOpenLayersInQGIS([lyr])
-        assert len(p1.mapLayers()) == 1
-        assert len(p0.mapLayers()) == 1
+        self.assertEqual(len(p1.mapLayers()), 1)
+        self.assertEqual(len(p0.mapLayers()), 1)
 
         QgsProject.instance().removeAllMapLayers()
 

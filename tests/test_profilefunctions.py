@@ -1,10 +1,12 @@
 import json
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 from qgis.PyQt.QtWidgets import QTableView
 from qgis.core import QgsFeature
 
+from eotimeseriesviewer import spectralindices
 from eotimeseriesviewer.spectralindices import spectral_index_acronyms, SpectralIndexBandIdentifierModel, \
     SpectralIndexConstantModel
 from eotimeseriesviewer.temporalprofile.temporalprofile import TemporalProfileUtils
@@ -15,12 +17,27 @@ start_app()
 
 class ProfileFunctionTestCases(EOTSVTestCase):
 
+    @patch.object(spectralindices, 'has_spyndex', False)
+    def test_without_spyndex(self):
+        self.assertEqual(spectralindices.spectral_indices(), {})
+        self.assertEqual(spectralindices.band_acronyms('sentinel2a'), [])
+        model = SpectralIndexConstantModel()
+        model.loadFromSpyndex()
+        self.assertEqual(model.rowCount(), 0)
+
+        values = np.array([[1, 2], [3, 4]])
+        for expr in (1, '1'):
+            np.testing.assert_array_equal(TemporalProfileUtils.bandOrIndex(expr, values, {}), values[:, 0])
+        with self.assertRaisesRegex(ModuleNotFoundError, 'pip install spyndex'):
+            TemporalProfileUtils.bandOrIndex('NDVI', values, {})
+
+    @unittest.skipUnless(spectralindices.has_spyndex, 'Requires spyndex')
     def test_constantModel(self):
 
         model = SpectralIndexConstantModel()
         model.loadFromSpyndex()
         data1 = model.asMap()
-        self.assertIsInstance(data1, dict)
+        self.assertIn('C1', data1)
         dump = json.dumps(data1)
         self.assertIsInstance(dump, str)
         data2 = json.loads(dump)
@@ -35,12 +52,14 @@ class ProfileFunctionTestCases(EOTSVTestCase):
         view.setModel(model)
         self.showGui(view)
 
+    @unittest.skipUnless(spectralindices.has_spyndex, 'Requires spyndex')
     def test_BandAcronymModel(self):
         model = SpectralIndexBandIdentifierModel()
-        # model.loadFromSpyndex('landsat8')
         model.loadFromSpyndex()
 
         data1 = model.asMap()
+        self.assertIn('N', data1)
+        self.assertNotIn('T1', data1)
 
         dump = json.dumps(data1)
         self.assertIsInstance(dump, str)
@@ -70,6 +89,7 @@ class ProfileFunctionTestCases(EOTSVTestCase):
 
         ts.clear()
 
+    @unittest.skipUnless(spectralindices.has_spyndex, 'Requires spyndex')
     def test_bandOrIndex(self):
 
         lyr = TestObjects.createProfileLayer()
@@ -92,8 +112,8 @@ class ProfileFunctionTestCases(EOTSVTestCase):
                 band_lookup = specs['band_lookup']
 
                 n, nb = band_values.shape
-                if specs['nb'] != nb:
-                    s = ""
+                # if specs['nb'] != nb:
+                #     s = ""
                 self.assertEqual(nb, specs['nb'])
 
                 # b(1) or b('1') -> return 1st band
@@ -112,14 +132,15 @@ class ProfileFunctionTestCases(EOTSVTestCase):
                     if band_acronym in band_lookup:
                         self.assertTrue(np.all(result == band_values[:, band_lookup[band_acronym]]))
                     else:
-                        s = ""
+                        # s = ""
                         self.assertTrue(np.all(np.isnan(result)))
 
                 result = TemporalProfileUtils.bandOrIndex('NDVI', band_values, specs)
 
                 if 'N' in band_lookup and 'R' in band_lookup:
-                    ndvi = ((band_values[:, band_lookup['N']] - band_values[:, band_lookup['R']]) /
-                            (band_values[:, band_lookup['N']] + band_values[:, band_lookup['R']]))
+                    nir = band_values[:, band_lookup['N']]
+                    red = band_values[:, band_lookup['R']]
+                    ndvi = (nir - red) / (nir + red)
                     self.assertTrue(np.all(result == ndvi))
                 else:
                     self.assertTrue(np.all(np.isnan(result)))
@@ -143,11 +164,19 @@ class ProfileFunctionTestCases(EOTSVTestCase):
                 else:
                     self.assertTrue(np.all(np.isnan(result)))
 
+    def test_band_expression_rejects_statements(self):
+        for source in ['b(1); y = b(2)', 'b(1)\nimport os']:
+            with self.subTest(source=source):
+                code, error = TemporalProfileUtils.prepareBandExpression(source)
+                self.assertIsNone(code)
+                self.assertTrue(error)
+
     def test_profile_python_function(self):
 
         tpData = TestObjects.createTemporalProfileDict()
 
-        all_values = tpData[TemporalProfileUtils.Values]
+        # all_values = tpData[TemporalProfileUtils.Values]
+        tpData[TemporalProfileUtils.Values]
         values_by_sid = {}
         for i, sid in enumerate(tpData[TemporalProfileUtils.SensorIDs]):
             values = []
@@ -158,7 +187,7 @@ class ProfileFunctionTestCases(EOTSVTestCase):
             values_by_sid[sid] = np.asarray(values)
 
         f = QgsFeature()
-        expressions = {'*': 'b("EVI")'}
+        expressions = {'*': 'b("EVI")' if spectralindices.has_spyndex else 'b(1)'}
         expressions = {k: TemporalProfileUtils.prepareBandExpression(v)[0] for k, v in expressions.items()}
 
         results = TemporalProfileUtils.applyExpressions(tpData, f, expressions)
@@ -168,7 +197,8 @@ class ProfileFunctionTestCases(EOTSVTestCase):
         n = results['n']
         errors = results['errors']
         self.assertEqual(errors, [])
-        sidx = results['sensor_indices']
+        # sidx = results['sensor_indices']
+        results['sensor_indices']
 
         self.assertIsInstance(x, np.ndarray)
         self.assertIsInstance(y, np.ndarray)

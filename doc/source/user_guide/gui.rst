@@ -194,15 +194,33 @@ A detailed overview on the map visualization options is described in :ref:`here 
 
     Screencast of map visualization
 
+Layer Styling Panel
+===================
+
+Open :menuselection:`View --> Panels --> Layer Styling` and select a layer in a
+map view. The panel follows the active map view and layer. Styling a sensor
+updates the images from that sensor in the same map view.
+
+Use *Symbology* to change a vector symbol or a raster's bands and color stretch.
+Vector layers also offer *Labels*. Raster layers offer *Transparency* and,
+when supported by the provider, *Histogram*. Use *Raster Band* to change
+individual bands or choose a predefined band combination.
+
+The panel adds tabs for registered styling tools that support the selected
+layer. A tool stays open when you change dates if it supports the next image.
+
+Clear *Live update* to apply edits with the *Apply* button. Use *History* to
+undo or redo edits for the selected layer and *Styles* to manage named styles.
+
 .. _gui_sensor_panel:
 
 Sensors / Products Panel
 ========================
 
-This panel show details on the *sensors* or *image product* types the time series
-consists of, e.g. the number of bands and the spatial resolution.
-
-For better handling, the *sensor names* can be changed.
+This panel lists the sensors and image products in the time series.
+Use the checkbox beside a sensor name to show or hide all its observation dates
+on the maps. A partial check means that some dates or individual images are
+hidden. Click a partially checked box to show them all.
 
 .. figure:: /img/sensor_panel.gif
 
