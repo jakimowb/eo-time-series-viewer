@@ -10,6 +10,7 @@
 * added layer styling panel
 * spectral indices are now calculated using the spyndex package (Awesome Spectral Indices, Montero 2023)
 * fixed a bug that changed the QGIS CRS when first data was loaded into EOTSV
+* FORCEProductImportDialog: fixed selection of FORCE product root directory
 
 ## EOTSV 2.4 (2026-02-13)
 

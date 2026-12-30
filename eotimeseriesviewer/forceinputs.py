@@ -198,6 +198,7 @@ class FORCEProductImportDialog(QDialog):
         self.mProductType.setModel(self.mModel)
         self.mProductType.currentIndexChanged.connect(self.updateInfo)
         self.mFileWidget.fileChanged.connect(self.updateInfo)
+        self.mFileWidget.setStorageMode(QgsFileWidget.StorageMode.GetDirectory)
         self.mTileIdWidget.fileChanged.connect(self.updateInfo)
         self.mDateMin.dateChanged.connect(self.updateInfo)
         self.mDateMax.dateChanged.connect(self.updateInfo)
