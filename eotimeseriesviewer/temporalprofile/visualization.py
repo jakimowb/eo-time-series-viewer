@@ -1050,7 +1050,9 @@ class TemporalProfileDock(QgsDockWidget):
         self.actionAcceptCandidate.setEnabled(self.mVis.hasCandidates())
         selectedLayers = self.mTreeView.selectedLayers()
 
-        self.actionShowAttributeTable.setEnabled(len(selectedLayers) > 0)
+        has_selected_layers = len(selectedLayers) > 0
+        self.actionShowAttributeTable.setEnabled(has_selected_layers)
+        self.actionSaveTemporalProfiles.setEnabled(has_selected_layers)
         b = False
         for lyr in selectedLayers:
             lyr: QgsVectorLayer
